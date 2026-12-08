@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.models.earnings import EarningsReportResponse
+from app.models.earnings import EarningsReportResponse, UpcomingEarningsResponse
 from app.services.earnings_service import EarningsService, TickerNotFoundError
 
 router = APIRouter(prefix="/earnings", tags=["Earnings Analytics"])
@@ -14,6 +14,19 @@ _default_service = EarningsService()
 
 def get_earnings_service() -> EarningsService:
     return _default_service
+
+
+@router.get(
+    "/upcoming",
+    response_model=UpcomingEarningsResponse,
+    summary="Upcoming earnings calendar for tracked liquid US equities",
+)
+def get_upcoming_earnings(
+    days: int = Query(default=60, ge=1, le=120, description="Lookahead window in calendar days"),
+    refresh: bool = Query(default=False, description="Bypass cache and refresh calendar"),
+    service: EarningsService = Depends(get_earnings_service),
+) -> UpcomingEarningsResponse:
+    return service.get_upcoming_earnings(days=days, force_refresh=refresh)
 
 
 @router.get(

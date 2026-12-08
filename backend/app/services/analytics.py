@@ -256,3 +256,116 @@ def classify_options_valuation(
     if ratio <= 0.85:
         return "Cheap"
     return "Fair"
+
+
+def _norm_cdf(x: float) -> float:
+    """Standard normal cumulative distribution function via math.erf (zero SciPy dependency)."""
+    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
+
+
+def _norm_pdf(x: float) -> float:
+    """Standard normal probability density function."""
+    return math.exp(-0.5 * x * x) / math.sqrt(2.0 * math.pi)
+
+
+def bs_option_price(
+    spot: float,
+    strike: float,
+    time_years: float,
+    rate: float,
+    sigma: float,
+    option_type: Literal["call", "put"],
+) -> float:
+    """European Black-Scholes option price (call or put)."""
+    if spot <= 0 or strike <= 0 or time_years <= 0 or sigma <= 0:
+        return 0.0
+
+    sqrt_t = math.sqrt(time_years)
+    d1 = (math.log(spot / strike) + (rate + 0.5 * sigma * sigma) * time_years) / (sigma * sqrt_t)
+    d2 = d1 - sigma * sqrt_t
+    discount = math.exp(-rate * time_years)
+
+    if option_type == "call":
+        return spot * _norm_cdf(d1) - strike * discount * _norm_cdf(d2)
+    return strike * discount * _norm_cdf(-d2) - spot * _norm_cdf(-d1)
+
+
+def bs_vega(
+    spot: float,
+    strike: float,
+    time_years: float,
+    rate: float,
+    sigma: float,
+) -> float:
+    """Black-Scholes Vega (dPrice / dSigma)."""
+    if spot <= 0 or strike <= 0 or time_years <= 0 or sigma <= 0:
+        return 0.0
+    sqrt_t = math.sqrt(time_years)
+    d1 = (math.log(spot / strike) + (rate + 0.5 * sigma * sigma) * time_years) / (sigma * sqrt_t)
+    return spot * _norm_pdf(d1) * sqrt_t
+
+
+def solve_implied_volatility(
+    market_price: float,
+    spot: float,
+    strike: float,
+    time_years: float,
+    rate: float,
+    option_type: Literal["call", "put"],
+    *,
+    tol: float = 1e-6,
+    max_iter: int = 100,
+    sigma_low: float = 0.01,
+    sigma_high: float = 5.0,
+) -> float | None:
+    """
+    Solve Black-Scholes Implied Volatility from a market option price using
+    safeguarded Newton-Raphson with bisection fallback.
+
+    Returns annualized volatility as a decimal (e.g. 0.42 = 42%), or None if
+    the market price violates no-arbitrage bounds.
+    """
+    if market_price <= 0 or spot <= 0 or strike <= 0 or time_years <= 0:
+        return None
+
+    discount = math.exp(-rate * time_years)
+    intrinsic = (
+        max(0.0, spot - strike * discount)
+        if option_type == "call"
+        else max(0.0, strike * discount - spot)
+    )
+    if market_price <= intrinsic + 1e-8:
+        return None
+
+    low_price = bs_option_price(spot, strike, time_years, rate, sigma_low, option_type)
+    high_price = bs_option_price(spot, strike, time_years, rate, sigma_high, option_type)
+    if market_price < low_price or market_price > high_price:
+        return None
+
+    # Initial guess via Brenner-Subrahmanyam ATM approximation clamped to bracket
+    guess = math.sqrt(2.0 * math.pi / time_years) * (market_price / spot)
+    sigma = min(max(guess, sigma_low + 0.01), sigma_high - 0.01)
+
+    lo, hi = sigma_low, sigma_high
+    for _ in range(max_iter):
+        price = bs_option_price(spot, strike, time_years, rate, sigma, option_type)
+        diff = price - market_price
+        if abs(diff) < tol:
+            return round(sigma, 4)
+
+        if diff > 0:
+            hi = sigma
+        else:
+            lo = sigma
+
+        vega = bs_vega(spot, strike, time_years, rate, sigma)
+        if vega > 1e-8:
+            candidate = sigma - diff / vega
+            if lo < candidate < hi:
+                sigma = candidate
+                continue
+
+        # Bisection fallback keeps convergence guaranteed
+        sigma = 0.5 * (lo + hi)
+
+    return round(0.5 * (lo + hi), 4)

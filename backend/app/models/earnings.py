@@ -61,6 +61,10 @@ class OptionsImpliedMove(BaseModel):
     )
     pre_earnings_atm_iv: float | None = Field(None, description="Annualized ATM IV of pre-earnings expiry")
     post_earnings_atm_iv: float | None = Field(None, description="Annualized ATM IV of post-earnings expiry")
+    iv_source: Literal["black_scholes_solver", "market_feed", "unavailable"] = Field(
+        "unavailable",
+        description="Whether ATM IV was solved from option mid prices via Black-Scholes or read from feed",
+    )
     pure_earnings_implied_move_pct: float | None = Field(
         None,
         description="Isolated 1-SD single-event earnings implied move (%) via forward variance decomposition or near-term straddle",
@@ -81,6 +85,22 @@ class EarningsReportResponse(BaseModel):
     summary: EarningsSummary
     options_implied: OptionsImpliedMove | None = None
     events: list[EarningsEvent]
+
+
+class UpcomingEarningsItem(BaseModel):
+    ticker: str
+    earnings_date: str = Field(..., description="Expected next earnings date (YYYY-MM-DD)")
+    session: Literal["BMO", "AMC", "TBD"] = "TBD"
+    days_until: int = Field(..., description="Calendar days until earnings release")
+    eps_estimate: float | None = None
+
+
+class UpcomingEarningsResponse(BaseModel):
+    as_of: str
+    window_days: int
+    watchlist_size: int
+    cached: bool = False
+    items: list[UpcomingEarningsItem]
 
 
 class HealthResponse(BaseModel):

@@ -2,22 +2,29 @@
 Earnings data orchestration service.
 
 Fetches market prices, historical earnings dates, and options chains via yfinance,
-delegates calculations to pure analytics functions, and caches results in SQLite.
+delegates calculations to pure analytics functions (including Black-Scholes IV solving),
+and caches results in SQLite.
 """
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import math
 import re
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
 import pandas as pd
 import yfinance as yf
 
 from app.config import settings
 from app.db.cache import SQLiteCache
-from app.models.earnings import EarningsReportResponse, OptionsImpliedMove
+from app.models.earnings import (
+    EarningsReportResponse,
+    OptionsImpliedMove,
+    UpcomingEarningsItem,
+    UpcomingEarningsResponse,
+)
 from app.services.analytics import (
     DailyBar,
     RawEarningsRelease,
@@ -25,9 +32,34 @@ from app.services.analytics import (
     compute_earnings_events,
     compute_earnings_summary,
     decompose_pure_earnings_move,
+    solve_implied_volatility,
 )
 
 TICKER_PATTERN = re.compile(r"^[A-Z0-9.\-]{1,10}$")
+DEFAULT_RISK_FREE_RATE = 0.04  # ~4% annualized US T-bill baseline
+
+DEFAULT_WATCHLIST: tuple[str, ...] = (
+    "NVDA",
+    "AAPL",
+    "MSFT",
+    "AMZN",
+    "META",
+    "GOOGL",
+    "TSLA",
+    "AMD",
+    "AVGO",
+    "NFLX",
+    "ORCL",
+    "CRM",
+    "COST",
+    "JPM",
+    "GS",
+    "PLTR",
+    "COIN",
+    "MU",
+    "ADBE",
+    "QCOM",
+)
 
 
 class TickerNotFoundError(ValueError):
@@ -59,8 +91,14 @@ def _extract_atm_snapshot(
     ticker: yf.Ticker,
     expiry: str,
     spot_price: float,
-) -> dict[str, float | None] | None:
-    """Return ATM strike, call/put mid prices, and average ATM implied volatility for an expiry."""
+    dte_days: int,
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
+) -> dict[str, Any] | None:
+    """
+    Return ATM strike, call/put mid prices, and annualized ATM implied volatility.
+    Prefers solving IV directly from option mid prices via Black-Scholes so stale
+    off-hours feed IV values never corrupt term-structure decomposition.
+    """
     chain = ticker.option_chain(expiry)
     calls = chain.calls
     puts = chain.puts
@@ -80,18 +118,53 @@ def _extract_atm_snapshot(
     if call_mid is None or put_mid is None:
         return None
 
-    ivs: list[float] = []
-    for raw_iv in (call_row.get("impliedVolatility"), put_row.get("impliedVolatility")):
-        iv = _safe_float(raw_iv)
-        if iv is not None and 0.01 < iv < 5.0:
-            ivs.append(iv)
-    atm_iv = round(sum(ivs) / len(ivs), 4) if ivs else None
+    # 1. Primary: solve IV directly from call & put mid prices using Black-Scholes
+    time_years = max(dte_days, 1) / 365.0
+    solved_ivs: list[float] = []
+    call_iv = solve_implied_volatility(
+        market_price=call_mid,
+        spot=spot_price,
+        strike=atm_strike,
+        time_years=time_years,
+        rate=risk_free_rate,
+        option_type="call",
+    )
+    put_iv = solve_implied_volatility(
+        market_price=put_mid,
+        spot=spot_price,
+        strike=atm_strike,
+        time_years=time_years,
+        rate=risk_free_rate,
+        option_type="put",
+    )
+    if call_iv is not None:
+        solved_ivs.append(call_iv)
+    if put_iv is not None:
+        solved_ivs.append(put_iv)
+
+    iv_source: Literal["black_scholes_solver", "market_feed", "unavailable"] = "unavailable"
+    atm_iv: float | None = None
+
+    if solved_ivs:
+        atm_iv = round(sum(solved_ivs) / len(solved_ivs), 4)
+        iv_source = "black_scholes_solver"
+    else:
+        # 2. Fallback: market feed IV if within sensible bounds
+        feed_ivs: list[float] = []
+        for raw_iv in (call_row.get("impliedVolatility"), put_row.get("impliedVolatility")):
+            iv = _safe_float(raw_iv)
+            if iv is not None and 0.01 < iv < 5.0:
+                feed_ivs.append(iv)
+        if feed_ivs:
+            atm_iv = round(sum(feed_ivs) / len(feed_ivs), 4)
+            iv_source = "market_feed"
 
     return {
         "atm_strike": atm_strike,
         "call_mid": round(call_mid, 2),
         "put_mid": round(put_mid, 2),
         "atm_iv": atm_iv,
+        "iv_source": iv_source,
     }
 
 
@@ -120,6 +193,86 @@ class EarningsService:
         report = self._fetch_and_compute(ticker_symbol, quarters=quarters)
         self.cache.set(cache_key, report.model_dump(), ttl_seconds=self.ttl_seconds)
         return report
+
+    def get_upcoming_earnings(
+        self,
+        days: int = 60,
+        force_refresh: bool = False,
+        watchlist: tuple[str, ...] = DEFAULT_WATCHLIST,
+    ) -> UpcomingEarningsResponse:
+        cache_key = f"upcoming:d{days}:w{len(watchlist)}"
+        if not force_refresh:
+            cached_payload = self.cache.get(cache_key)
+            if cached_payload is not None:
+                cached_payload["cached"] = True
+                return UpcomingEarningsResponse.model_validate(cached_payload)
+
+        response = self._fetch_upcoming_calendar(days=days, watchlist=watchlist)
+        # Cache calendar for 6 hours (upcoming earnings dates rarely shift intra-day)
+        self.cache.set(cache_key, response.model_dump(), ttl_seconds=max(self.ttl_seconds, 21600))
+        return response
+
+    def _fetch_single_upcoming(self, ticker_symbol: str, today: date, days: int) -> UpcomingEarningsItem | None:
+        try:
+            ed_df = yf.Ticker(ticker_symbol).get_earnings_dates(limit=6)
+        except Exception:
+            return None
+
+        if ed_df is None or ed_df.empty:
+            return None
+
+        best: UpcomingEarningsItem | None = None
+        for ts, row in ed_df.iterrows():
+            ts_pd = pd.Timestamp(ts)
+            ts_ny = ts_pd.tz_convert("America/New_York") if ts_pd.tzinfo is not None else ts_pd
+            ev_date = ts_ny.date()
+            eps_act = _safe_float(row.get("Reported EPS"))
+            if ev_date < today or eps_act is not None:
+                continue
+
+            delta = (ev_date - today).days
+            if delta > days:
+                continue
+
+            session: Literal["BMO", "AMC", "TBD"] = "BMO" if ts_ny.hour < 12 else "AMC"
+            candidate = UpcomingEarningsItem(
+                ticker=ticker_symbol,
+                earnings_date=ev_date.isoformat(),
+                session=session,
+                days_until=delta,
+                eps_estimate=_safe_float(row.get("EPS Estimate")),
+            )
+            if best is None or candidate.days_until < best.days_until:
+                best = candidate
+
+        return best
+
+    def _fetch_upcoming_calendar(
+        self,
+        days: int,
+        watchlist: tuple[str, ...],
+    ) -> UpcomingEarningsResponse:
+        today = date.today()
+        items: list[UpcomingEarningsItem] = []
+
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            futures = {
+                pool.submit(self._fetch_single_upcoming, sym, today, days): sym
+                for sym in watchlist
+            }
+            for fut in as_completed(futures):
+                item = fut.result()
+                if item is not None:
+                    items.append(item)
+
+        items.sort(key=lambda x: (x.days_until, x.ticker))
+        return UpcomingEarningsResponse(
+            as_of=today.isoformat(),
+            window_days=days,
+            watchlist_size=len(watchlist),
+            cached=False,
+            items=items,
+        )
 
     def _fetch_and_compute(self, ticker_symbol: str, quarters: int) -> EarningsReportResponse:
         ticker = yf.Ticker(ticker_symbol)
@@ -165,7 +318,7 @@ class EarningsService:
             if ev_date > today:
                 continue
 
-            session = "BMO" if ts_ny.hour < 12 else "AMC"
+            session: Literal["BMO", "AMC"] = "BMO" if ts_ny.hour < 12 else "AMC"
             releases.append(
                 RawEarningsRelease(
                     earnings_date=ev_date,
@@ -222,7 +375,7 @@ class EarningsService:
 
         if next_earnings_date is not None:
             for exp_str, exp_d in exp_dates:
-                if exp_d < next_earnings_date and (exp_d - as_of_date).days >= 3:
+                if exp_d < next_earnings_date and (exp_d - as_of_date).days >= 7:
                     pre_exp = (exp_str, exp_d)
                 elif exp_d >= next_earnings_date:
                     selected_exp = (exp_str, exp_d)
@@ -233,27 +386,29 @@ class EarningsService:
             selected_exp = exp_dates[0]
             is_earnings_exp = False
 
-        post_snap = _extract_atm_snapshot(ticker, selected_exp[0], spot_price)
+        dte_days = max(0, (selected_exp[1] - as_of_date).days)
+        post_snap = _extract_atm_snapshot(ticker, selected_exp[0], spot_price, dte_days=dte_days)
         if post_snap is None:
             return None
 
         pre_iv: float | None = None
         pre_exp_str: str | None = None
         if is_earnings_exp and pre_exp is not None:
-            pre_snap = _extract_atm_snapshot(ticker, pre_exp[0], spot_price)
+            pre_dte = max(1, (pre_exp[1] - as_of_date).days)
+            pre_snap = _extract_atm_snapshot(ticker, pre_exp[0], spot_price, dte_days=pre_dte)
             if pre_snap is not None and pre_snap["atm_iv"] is not None:
                 pre_iv = float(pre_snap["atm_iv"])
                 pre_exp_str = pre_exp[0]
 
-        call_mid = float(post_snap["call_mid"])  # type: ignore[arg-type]
-        put_mid = float(post_snap["put_mid"])  # type: ignore[arg-type]
-        atm_strike = float(post_snap["atm_strike"])  # type: ignore[arg-type]
+        call_mid = float(post_snap["call_mid"])
+        put_mid = float(post_snap["put_mid"])
+        atm_strike = float(post_snap["atm_strike"])
         post_iv = float(post_snap["atm_iv"]) if post_snap["atm_iv"] is not None else None
+        iv_source = post_snap["iv_source"]
 
         straddle_price = round(call_mid + put_mid, 2)
         straddle_pct = round((straddle_price / spot_price) * 100.0, 2)
         total_implied_pct = round(straddle_pct * 0.85, 2)
-        dte_days = max(0, (selected_exp[1] - as_of_date).days)
 
         pure_move_pct, note = decompose_pure_earnings_move(
             is_earnings_expiry=is_earnings_exp,
@@ -280,6 +435,7 @@ class EarningsService:
             pre_earnings_expiry=pre_exp_str,
             pre_earnings_atm_iv=pre_iv,
             post_earnings_atm_iv=post_iv,
+            iv_source=iv_source,
             pure_earnings_implied_move_pct=pure_move_pct,
             valuation_vs_history=valuation,
             note=note,

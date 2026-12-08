@@ -10,11 +10,13 @@ import pytest
 from app.services.analytics import (
     DailyBar,
     RawEarningsRelease,
+    bs_option_price,
     classify_gap_behavior,
     classify_options_valuation,
     compute_earnings_events,
     compute_earnings_summary,
     decompose_pure_earnings_move,
+    solve_implied_volatility,
 )
 
 
@@ -125,3 +127,36 @@ def test_near_term_expiry_uses_straddle_fallback() -> None:
     assert classify_options_valuation(pure_move, 5.0) == "Rich"
     assert classify_options_valuation(3.5, 5.0) == "Cheap"
     assert classify_options_valuation(5.2, 5.0) == "Fair"
+
+
+def test_black_scholes_put_call_parity() -> None:
+    spot, strike, t_yr, rate, sigma = 130.87, 130.0, 102 / 365.0, 0.04, 0.55
+    call_px = bs_option_price(spot, strike, t_yr, rate, sigma, "call")
+    put_px = bs_option_price(spot, strike, t_yr, rate, sigma, "put")
+    rhs = spot - strike * math.exp(-rate * t_yr)
+    assert math.isclose(call_px - put_px, rhs, rel_tol=1e-9, abs_tol=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("opt_type", "true_sigma"),
+    [
+        ("call", 0.22),
+        ("put", 0.22),
+        ("call", 0.58),
+        ("put", 0.58),
+        ("call", 1.35),
+        ("put", 1.35),
+    ],
+)
+def test_solve_implied_volatility_round_trip(opt_type: str, true_sigma: float) -> None:
+    spot, strike, t_yr, rate = 150.0, 150.0, 45 / 365.0, 0.04
+    price = bs_option_price(spot, strike, t_yr, rate, true_sigma, opt_type)  # type: ignore[arg-type]
+    solved = solve_implied_volatility(price, spot, strike, t_yr, rate, opt_type)  # type: ignore[arg-type]
+    assert solved is not None
+    assert math.isclose(solved, true_sigma, abs_tol=1e-3)
+
+
+def test_solve_implied_volatility_rejects_arbitrage_violation() -> None:
+    # Call trading below intrinsic value (spot=120, strike=100 -> intrinsic ~20)
+    assert solve_implied_volatility(5.0, 120.0, 100.0, 0.25, 0.04, "call") is None
+

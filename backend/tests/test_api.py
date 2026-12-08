@@ -9,7 +9,13 @@ from fastapi.testclient import TestClient
 from app.api.v1.earnings import get_earnings_service
 from app.db.cache import SQLiteCache
 from app.main import app
-from app.models.earnings import EarningsEvent, EarningsReportResponse, EarningsSummary
+from app.models.earnings import (
+    EarningsEvent,
+    EarningsReportResponse,
+    EarningsSummary,
+    UpcomingEarningsItem,
+    UpcomingEarningsResponse,
+)
 from app.services.earnings_service import EarningsService, TickerNotFoundError
 
 
@@ -19,6 +25,25 @@ class StubEarningsService(EarningsService):
     def __init__(self, cache: SQLiteCache) -> None:
         super().__init__(cache=cache, ttl_seconds=3600)
         self.fetch_calls = 0
+        self.upcoming_calls = 0
+
+    def _fetch_upcoming_calendar(self, days: int, watchlist: tuple[str, ...]) -> UpcomingEarningsResponse:
+        self.upcoming_calls += 1
+        return UpcomingEarningsResponse(
+            as_of="2026-12-08",
+            window_days=days,
+            watchlist_size=len(watchlist),
+            cached=False,
+            items=[
+                UpcomingEarningsItem(
+                    ticker="ORCL",
+                    earnings_date="2026-12-10",
+                    session="AMC",
+                    days_until=2,
+                    eps_estimate=1.48,
+                )
+            ],
+        )
 
     def _fetch_and_compute(self, ticker_symbol: str, quarters: int) -> EarningsReportResponse:
         self.fetch_calls += 1
@@ -102,5 +127,17 @@ def test_earnings_endpoint_cache_and_errors(tmp_path: Path) -> None:
         # Invalid ticker characters -> 400
         r400 = client.get("/api/v1/earnings/BAD$$$")
         assert r400.status_code == 400
+
+        # Upcoming calendar endpoint -> miss then hit
+        u1 = client.get("/api/v1/earnings/upcoming?days=30")
+        assert u1.status_code == 200
+        assert u1.json()["cached"] is False
+        assert u1.json()["items"][0]["ticker"] == "ORCL"
+        assert stub.upcoming_calls == 1
+
+        u2 = client.get("/api/v1/earnings/upcoming?days=30")
+        assert u2.status_code == 200
+        assert u2.json()["cached"] is True
+        assert stub.upcoming_calls == 1
     finally:
         app.dependency_overrides.clear()
