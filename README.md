@@ -2,19 +2,32 @@
 
 US equities earnings & macroeconomic catalyst historical reaction engine with options implied-move analytics.
 
-## Current Status — Phase 0 (Data Verification)
-- Verified free US market & earnings data pipeline (`scripts/phase0_verify.py`) with BMO/AMC-aware reaction day mapping (`Gap & Go / Fade`, 1D/5D/20D drift, ATM straddle implied move).
-- Verified free US macro data series via FRED public CSV (`CPIAUCSL`, `DFF`, `DGS10`).
-- Drafted initial REST API contract (`docs/API_CONTRACT.md`).
+## Architecture Overview
+- `backend/app/services/analytics.py` — Pure financial analytics & event-study engine (zero I/O; clean boundary for Phase 2 Rust/PyO3 migration).
+- `backend/app/services/earnings_service.py` — Market data ingestion (OHLCV, BMO/AMC earnings calendar, ATM options term structure).
+- `backend/app/db/cache.py` — SQLite TTL cache (WAL mode; easily swappable to PostgreSQL/Redis).
+- `backend/app/api/v1/earnings.py` — FastAPI v1 REST endpoints + automatic Swagger UI (`/docs`).
 
 ## Quick Start (Local)
+
 ```powershell
+# 1. Create virtual environment and install dependencies
 python -m venv .venv
 .\.venv\Scripts\activate
 pip install -r requirements.txt
 
-python scripts/phase0_verify.py NVDA AAPL TSLA --quarters 12 --macro
+# 2. Run the FastAPI backend (Swagger UI: http://127.0.0.1:8000/docs)
+$env:PYTHONPATH = "backend"
+uvicorn app.main:app --reload --port 8000
+
+# 3. Run the automated test suite
+pytest -v
 ```
+
+### Example API Calls
+- `GET http://127.0.0.1:8000/health`
+- `GET http://127.0.0.1:8000/api/v1/earnings/NVDA?quarters=12`
+- `GET http://127.0.0.1:8000/api/v1/earnings/AAPL?quarters=12&refresh=true`
 
 ## Docs
 - [Project Summary (TR)](PROJE_OZETI.md)

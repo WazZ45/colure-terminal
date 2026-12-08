@@ -1,0 +1,88 @@
+"""Pydantic response schemas for earnings analytics endpoints."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class EarningsEvent(BaseModel):
+    earnings_date: str = Field(..., description="Announcement date (YYYY-MM-DD, US/Eastern)")
+    session: Literal["BMO", "AMC"] = Field(..., description="Before Market Open or After Market Close")
+    reaction_date: str = Field(..., description="First regular trading day reacting to the release (T0)")
+    eps_estimate: float | None = Field(None, description="Consensus EPS estimate")
+    eps_actual: float | None = Field(None, description="Reported EPS")
+    eps_surprise_pct: float | None = Field(None, description="EPS surprise percentage")
+    gap_pct: float = Field(..., description="Overnight open gap: (Open[T0] - Close[T-1]) / Close[T-1] * 100")
+    intraday_pct: float = Field(..., description="Regular-session move: (Close[T0] - Open[T0]) / Open[T0] * 100")
+    day1_move_pct: float = Field(..., description="Close-to-close Day-1 reaction (%)")
+    abs_move_pct: float = Field(..., description="Absolute Day-1 realized move (%)")
+    gap_behavior: Literal[
+        "Gap-Up & Go",
+        "Gap-Up & Fade",
+        "Gap-Down & Go",
+        "Gap-Down & Bounce",
+        "Flat Open",
+    ]
+    drift_5d_pct: float | None = Field(None, description="Post-earnings drift from T0 close to T0+5 close (%)")
+    drift_20d_pct: float | None = Field(None, description="Post-earnings drift from T0 close to T0+20 close (%)")
+
+
+class EarningsSummary(BaseModel):
+    avg_realized_move_pct: float | None = Field(None, description="Mean absolute Day-1 earnings move (%)")
+    median_realized_move_pct: float | None = Field(None, description="Median absolute Day-1 earnings move (%)")
+    eps_beat_rate_pct: float | None = Field(None, description="Percentage of quarters beating EPS consensus")
+    gap_up_count: int = Field(0, description="Number of gap-up opens (>= +0.5%)")
+    gap_up_fade_rate_pct: float | None = Field(None, description="% of gap-ups that closed below their open")
+    gap_down_count: int = Field(0, description="Number of gap-down opens (<= -0.5%)")
+    gap_down_bounce_rate_pct: float | None = Field(None, description="% of gap-downs that closed above their open")
+    avg_drift_5d_pct: float | None = Field(None, description="Average 5-trading-day post-earnings drift (%)")
+    avg_drift_20d_pct: float | None = Field(None, description="Average 20-trading-day post-earnings drift (%)")
+
+
+class OptionsImpliedMove(BaseModel):
+    spot_price: float
+    next_earnings_date: str | None = None
+    selected_expiry: str = Field(..., description="Options expiration date used (YYYY-MM-DD)")
+    dte_days: int = Field(..., description="Calendar days to selected expiration")
+    is_earnings_expiry: bool = Field(..., description="Whether selected expiry falls on/after next earnings")
+    atm_strike: float
+    call_mid: float
+    put_mid: float
+    straddle_price: float
+    straddle_pct: float = Field(..., description="Raw ATM straddle cost as % of spot")
+    total_expiry_implied_move_pct: float = Field(
+        ...,
+        description="Total implied move through selected expiry (~0.85 * ATM straddle %)",
+    )
+    pre_earnings_expiry: str | None = Field(
+        None, description="Pre-earnings expiry used as baseline for term-structure decomposition"
+    )
+    pre_earnings_atm_iv: float | None = Field(None, description="Annualized ATM IV of pre-earnings expiry")
+    post_earnings_atm_iv: float | None = Field(None, description="Annualized ATM IV of post-earnings expiry")
+    pure_earnings_implied_move_pct: float | None = Field(
+        None,
+        description="Isolated 1-SD single-event earnings implied move (%) via forward variance decomposition or near-term straddle",
+    )
+    valuation_vs_history: Literal["Rich", "Fair", "Cheap", "N/A"] = Field(
+        "N/A",
+        description="Comparison of pure earnings implied move vs historical avg realized move",
+    )
+    note: str | None = Field(None, description="Methodological context for options implied move calculation")
+
+
+class EarningsReportResponse(BaseModel):
+    ticker: str
+    as_of: str
+    spot_price: float
+    quarters_analyzed: int
+    cached: bool = False
+    summary: EarningsSummary
+    options_implied: OptionsImpliedMove | None = None
+    events: list[EarningsEvent]
+
+
+class HealthResponse(BaseModel):
+    status: Literal["ok"] = "ok"
+    version: str

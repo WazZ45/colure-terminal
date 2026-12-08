@@ -9,6 +9,12 @@ __pycache__/
 .env
 .env.local
 
+# Local cache / databases
+*.db
+*.sqlite
+*.sqlite3
+data/
+
 # Rust (Phase 2)
 target/
 
