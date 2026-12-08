@@ -11,7 +11,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import math
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Literal
 
 import pandas as pd
@@ -277,7 +277,9 @@ class EarningsService:
     def _fetch_and_compute(self, ticker_symbol: str, quarters: int) -> EarningsReportResponse:
         ticker = yf.Ticker(ticker_symbol)
 
-        hist = ticker.history(period="6y", auto_adjust=True)
+        today = date.today()
+        start_date = (today - timedelta(days=365 * 6 + 30)).isoformat()
+        hist = ticker.history(start=start_date, auto_adjust=True)
         if hist is None or hist.empty:
             raise TickerNotFoundError(f"No historical price data found for '{ticker_symbol}'.")
 
@@ -297,7 +299,6 @@ class EarningsService:
         if ed_df is None or ed_df.empty:
             raise TickerNotFoundError(f"No earnings calendar data found for '{ticker_symbol}'.")
 
-        today = date.today()
         next_earnings_date: date | None = None
         releases: list[RawEarningsRelease] = []
 
