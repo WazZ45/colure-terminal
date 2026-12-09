@@ -1,0 +1,357 @@
+"""Deterministic tests for Earnings Memory PNG Card API, card renderer, and static dashboard."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+import app.api.v1.cards as cards_api
+import app.services.card_renderer as card_renderer
+from app.api.v1.cards import router as cards_router
+from app.api.v1.earnings import get_earnings_service
+from app.db.cache import SQLiteCache
+from app.models.earnings import (
+    EarningsEvent,
+    EarningsReportResponse,
+    EarningsSummary,
+    OptionsImpliedMove,
+)
+from app.services.card_renderer import (
+    BrowserNotFoundError,
+    CardRenderError,
+    render_card_html,
+    render_card_png_bytes,
+)
+from app.services.earnings_service import EarningsService, TickerNotFoundError
+
+FAKE_PNG_BYTES = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDRfake-catalyst-card"
+
+
+def _sample_report(
+    ticker: str = "AVGO",
+    *,
+    include_options: bool = True,
+    include_events: bool = True,
+) -> EarningsReportResponse:
+    events = (
+        [
+            EarningsEvent(
+                earnings_date="2026-09-03",
+                session="AMC",
+                reaction_date="2026-09-04",
+                eps_estimate=1.21,
+                eps_actual=1.28,
+                eps_surprise_pct=5.8,
+                gap_pct=6.2,
+                intraday_pct=2.1,
+                day1_move_pct=8.4,
+                abs_move_pct=8.4,
+                gap_behavior="Gap-Up & Go",
+                drift_5d_pct=3.1,
+                drift_20d_pct=7.4,
+            ),
+            EarningsEvent(
+                earnings_date="2026-06-04",
+                session="AMC",
+                reaction_date="2026-06-05",
+                eps_estimate=1.10,
+                eps_actual=1.14,
+                eps_surprise_pct=3.6,
+                gap_pct=-3.5,
+                intraday_pct=1.4,
+                day1_move_pct=-2.2,
+                abs_move_pct=2.2,
+                gap_behavior="Gap-Down & Bounce",
+                drift_5d_pct=-0.8,
+                drift_20d_pct=2.5,
+            ),
+        ]
+        if include_events
+        else []
+    )
+
+    options_implied = (
+        OptionsImpliedMove(
+            spot_price=182.45,
+            next_earnings_date="2026-12-10",
+            selected_expiry="2026-12-18",
+            dte_days=9,
+            is_earnings_expiry=True,
+            atm_strike=182.5,
+            call_mid=7.40,
+            put_mid=7.10,
+            straddle_price=14.50,
+            straddle_pct=7.95,
+            total_expiry_implied_move_pct=6.76,
+            pre_earnings_expiry=None,
+            pre_earnings_atm_iv=None,
+            post_earnings_atm_iv=0.612,
+            iv_source="black_scholes_solver",
+            pure_earnings_implied_move_pct=6.45,
+            valuation_vs_history="Rich",
+            note="Near-term expiry; ATM straddle implies single-event earnings move.",
+        )
+        if include_options
+        else None
+    )
+
+    summary = (
+        EarningsSummary(
+            avg_realized_move_pct=5.3,
+            median_realized_move_pct=5.3,
+            eps_beat_rate_pct=100.0,
+            gap_up_count=1,
+            gap_up_fade_rate_pct=0.0,
+            gap_down_count=1,
+            gap_down_bounce_rate_pct=100.0,
+            avg_drift_5d_pct=1.15,
+            avg_drift_20d_pct=4.95,
+        )
+        if include_events
+        else EarningsSummary()
+    )
+
+    return EarningsReportResponse(
+        ticker=ticker,
+        as_of="2026-12-08",
+        spot_price=182.45,
+        quarters_analyzed=len(events),
+        cached=False,
+        summary=summary,
+        options_implied=options_implied,
+        events=events,
+    )
+
+
+class StubEarningsService(EarningsService):
+    """Deterministic stub with zero external network calls."""
+
+    def __init__(self, cache: SQLiteCache) -> None:
+        super().__init__(cache=cache, ttl_seconds=3600)
+        self.calls: list[tuple[str, int, bool]] = []
+
+    def get_earnings_report(
+        self,
+        raw_ticker: str,
+        quarters: int = 12,
+        force_refresh: bool = False,
+    ) -> EarningsReportResponse:
+        self.calls.append((raw_ticker, quarters, force_refresh))
+        return super().get_earnings_report(
+            raw_ticker=raw_ticker,
+            quarters=quarters,
+            force_refresh=force_refresh,
+        )
+
+    def _fetch_and_compute(self, ticker_symbol: str, quarters: int) -> EarningsReportResponse:
+        if ticker_symbol == "MISSING":
+            raise TickerNotFoundError(f"No data for '{ticker_symbol}'")
+        return _sample_report(ticker=ticker_symbol)
+
+
+def _build_test_app(stub: StubEarningsService) -> FastAPI:
+    test_app = FastAPI()
+    test_app.include_router(cards_router, prefix="/api/v1")
+    test_app.dependency_overrides[get_earnings_service] = lambda: stub
+    return test_app
+
+
+# --- HTML Renderer Unit Tests ---
+
+
+def test_render_card_html_full_report() -> None:
+    report = _sample_report("AVGO").model_dump()
+    html_out = render_card_html(report)
+
+    assert "<!DOCTYPE html>" in html_out
+    assert "AVGO" in html_out
+    assert "$182.45" in html_out
+    assert "±6.45%" in html_out
+    assert "Rich" in html_out
+    assert "<svg" in html_out
+    assert "2026-09-03" in html_out
+    assert "2026-06-04" in html_out
+    assert "CATALYST TERMINAL" in html_out
+
+
+def test_render_card_html_handles_missing_options_and_none_summary() -> None:
+    report = _sample_report("NVDA", include_options=False, include_events=True).model_dump()
+    report["summary"]["eps_beat_rate_pct"] = None
+    report["summary"]["gap_down_bounce_rate_pct"] = None
+    report["summary"]["avg_drift_20d_pct"] = None
+
+    html_out = render_card_html(report)
+    assert "NVDA" in html_out
+    assert "Options chain unavailable" in html_out
+    assert "N/A" in html_out
+    assert "<svg" in html_out
+
+
+def test_render_card_html_handles_empty_events_and_pydantic_model() -> None:
+    report_model = _sample_report("EMPTY", include_options=False, include_events=False)
+    html_out = render_card_html(report_model)  # type: ignore[arg-type]
+
+    assert "EMPTY" in html_out
+    assert "No historical earnings events available" in html_out
+    assert "No recent quarters available" in html_out
+
+
+def test_render_card_html_escapes_untrusted_text() -> None:
+    report = _sample_report("AVGO").model_dump()
+    report["ticker"] = "<script>alert(1)</script>"
+    html_out = render_card_html(report)
+
+    assert "<script>alert(1)</script>" not in html_out
+    assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_out
+
+
+# --- PNG Renderer Unit Tests (Mocked Headless Browser) ---
+
+
+def test_render_card_png_bytes_success(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    fake_browser = tmp_path / "msedge.exe"
+    fake_browser.write_text("", encoding="utf-8")
+    captured_cmd: list[str] = []
+
+    def fake_run(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        captured_cmd.extend(cmd)
+        screenshot_arg = next(a for a in cmd if a.startswith("--screenshot="))
+        out_path = Path(screenshot_arg.split("=", 1)[1])
+        out_path.write_bytes(FAKE_PNG_BYTES)
+        return subprocess.CompletedProcess(cmd, returncode=0, stdout=b"", stderr=b"")
+
+    monkeypatch.setattr(card_renderer, "_find_browser", lambda: fake_browser)
+    monkeypatch.setattr(card_renderer.subprocess, "run", fake_run)
+
+    result = render_card_png_bytes(_sample_report("AVGO").model_dump())
+    assert result == FAKE_PNG_BYTES
+    assert "--headless=new" in captured_cmd
+    assert "--window-size=1200,675" in captured_cmd
+
+
+def test_render_card_png_bytes_raises_when_browser_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("CATALYST_BROWSER_PATH", raising=False)
+    monkeypatch.setattr(card_renderer, "EDGE_CANDIDATES", ())
+    monkeypatch.setattr(card_renderer.shutil, "which", lambda _name: None)
+
+    with pytest.raises(BrowserNotFoundError):
+        render_card_png_bytes(_sample_report("AVGO").model_dump())
+
+
+def test_render_card_png_bytes_raises_on_browser_failure(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake_browser = tmp_path / "msedge.exe"
+    fake_browser.write_text("", encoding="utf-8")
+
+    def fake_fail(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.CompletedProcess(cmd, returncode=1, stdout=b"", stderr=b"crash")
+
+    monkeypatch.setattr(card_renderer, "_find_browser", lambda: fake_browser)
+    monkeypatch.setattr(card_renderer.subprocess, "run", fake_fail)
+
+    with pytest.raises(CardRenderError, match="exited with code 1"):
+        render_card_png_bytes(_sample_report("AVGO").model_dump())
+
+
+def test_render_card_png_bytes_raises_on_timeout(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    fake_browser = tmp_path / "msedge.exe"
+    fake_browser.write_text("", encoding="utf-8")
+
+    def fake_timeout(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        raise subprocess.TimeoutExpired(cmd=cmd, timeout=5)
+
+    monkeypatch.setattr(card_renderer, "_find_browser", lambda: fake_browser)
+    monkeypatch.setattr(card_renderer.subprocess, "run", fake_timeout)
+
+    with pytest.raises(CardRenderError, match="timed out"):
+        render_card_png_bytes(_sample_report("AVGO").model_dump(), timeout_seconds=5)
+
+
+# --- FastAPI Card Endpoint Tests ---
+
+
+def test_card_png_endpoint_inline_and_download(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cache = SQLiteCache(tmp_path / "cards_cache.sqlite3")
+    stub = StubEarningsService(cache=cache)
+    test_app = _build_test_app(stub)
+
+    rendered_tickers: list[str] = []
+
+    def fake_renderer(report: dict[str, Any]) -> bytes:
+        rendered_tickers.append(str(report["ticker"]))
+        return FAKE_PNG_BYTES
+
+    monkeypatch.setattr(cards_api, "render_card_png_bytes", fake_renderer)
+    client = TestClient(test_app)
+
+    # Default inline rendering
+    r_inline = client.get("/api/v1/earnings/avgo/card.png")
+    assert r_inline.status_code == 200
+    assert r_inline.headers["content-type"] == "image/png"
+    assert r_inline.headers["content-disposition"] == 'inline; filename="AVGO_earnings_card.png"'
+    assert r_inline.content == FAKE_PNG_BYTES
+    assert rendered_tickers == ["AVGO"]
+
+    # Download mode + custom quarters & refresh
+    r_dl = client.get("/api/v1/earnings/AVGO/card.png?download=true&quarters=8&refresh=true")
+    assert r_dl.status_code == 200
+    assert r_dl.headers["content-type"] == "image/png"
+    assert r_dl.headers["content-disposition"] == 'attachment; filename="AVGO_earnings_card.png"'
+    assert r_dl.headers["cache-control"] == "no-cache"
+    assert r_dl.content == FAKE_PNG_BYTES
+    assert stub.calls[-1] == ("AVGO", 8, True)
+
+
+def test_card_png_endpoint_error_codes(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    cache = SQLiteCache(tmp_path / "cards_err_cache.sqlite3")
+    stub = StubEarningsService(cache=cache)
+    test_app = _build_test_app(stub)
+    client = TestClient(test_app)
+
+    # 404 unknown ticker
+    r404 = client.get("/api/v1/earnings/MISSING/card.png")
+    assert r404.status_code == 404
+
+    # 400 invalid ticker characters
+    r400 = client.get("/api/v1/earnings/BAD$$$/card.png")
+    assert r400.status_code == 400
+
+    # 503 browser unavailable
+    def raise_no_browser(_report: dict[str, Any]) -> bytes:
+        raise BrowserNotFoundError("Headless Edge not installed")
+
+    monkeypatch.setattr(cards_api, "render_card_png_bytes", raise_no_browser)
+    r503 = client.get("/api/v1/earnings/NVDA/card.png")
+    assert r503.status_code == 503
+    assert "Headless Edge not installed" in r503.json()["detail"]
+
+
+# --- Static Web Dashboard Asset Sanity Checks ---
+
+
+def test_static_dashboard_assets_present_and_wired() -> None:
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
+    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    assert "CATALYST TERMINAL" in index_html
+    assert "Download PNG Card" in index_html
+    assert "Macro Catalysts" in index_html
+    assert "/api/v1/earnings/upcoming" in app_js
+    assert "/api/v1/earnings/" in app_js
+    assert "/card.png?download=true" in app_js
+    assert "/api/v1/macro/" in app_js
+    assert "--bg-base" in styles_css

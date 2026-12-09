@@ -1,0 +1,15 @@
+[package]
+name = "catalyst_engine"
+version = "0.1.0"
+edition = "2021"
+description = "High-performance Rust quantitative pricing & event-study engine for Catalyst Terminal"
+
+[lib]
+name = "catalyst_engine"
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
