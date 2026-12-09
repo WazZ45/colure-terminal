@@ -106,3 +106,4 @@ class UpcomingEarningsResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     version: str
+    rust_engine: bool = False

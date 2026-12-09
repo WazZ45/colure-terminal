@@ -14,6 +14,7 @@ from app.api.v1.earnings import router as earnings_router
 from app.api.v1.macro import router as macro_router
 from app.config import settings
 from app.models.earnings import HealthResponse
+from app.services.rust_bridge import get_rust_engine
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -48,4 +49,8 @@ def serve_dashboard() -> FileResponse:
 
 @app.get("/health", response_model=HealthResponse, tags=["System"])
 def health_check() -> HealthResponse:
-    return HealthResponse(status="ok", version=settings.app_version)
+    return HealthResponse(
+        status="ok",
+        version=settings.app_version,
+        rust_engine=get_rust_engine() is not None,
+    )

@@ -38,6 +38,7 @@ from app.services.providers import (
     ProviderError,
     YFinanceProvider,
 )
+from app.services.rust_bridge import get_rust_engine
 
 logger = logging.getLogger(__name__)
 
@@ -134,9 +135,13 @@ def _extract_atm_snapshot(
         return None
 
     # 1. Primary: solve IV directly from call & put mid prices using Black-Scholes
+    #    (automatically uses compiled Rust engine when available, else pure Python)
     time_years = max(dte_days, 1) / 365.0
+    rust_engine = get_rust_engine()
+    iv_solver = rust_engine.solve_implied_volatility if rust_engine is not None else solve_implied_volatility
+
     solved_ivs: list[float] = []
-    call_iv = solve_implied_volatility(
+    call_iv = iv_solver(
         market_price=call_mid,
         spot=spot_price,
         strike=atm_strike,
@@ -144,7 +149,7 @@ def _extract_atm_snapshot(
         rate=risk_free_rate,
         option_type="call",
     )
-    put_iv = solve_implied_volatility(
+    put_iv = iv_solver(
         market_price=put_mid,
         spot=spot_price,
         strike=atm_strike,
