@@ -11,6 +11,7 @@ pub enum OptionType {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[repr(C)]
 pub struct Greeks {
     pub price: f64,
     pub delta: f64,
@@ -417,5 +418,22 @@ mod tests {
             decompose_pure_earnings_move(true, 3, 8.99, None, Some(1.46)),
             Some(8.99)
         );
+    }
+
+    #[test]
+    fn test_greeks_call_put_identities() {
+        // AVGO-like 3 DTE earnings ATM option
+        let (spot, strike, t, r, sigma) = (312.04, 312.5, 3.0 / 365.0, 0.04, 1.4631);
+        let call_g = bs_greeks(spot, strike, t, r, sigma, OptionType::Call).unwrap();
+        let put_g = bs_greeks(spot, strike, t, r, sigma, OptionType::Put).unwrap();
+
+        // Put-call Delta identity: Delta_call - Delta_put == 1.0
+        assert!(((call_g.delta - put_g.delta) - 1.0).abs() < 1e-12);
+        // Same Gamma and Vega for Call and Put at identical strike/expiry
+        assert!((call_g.gamma - put_g.gamma).abs() < 1e-12);
+        assert!((call_g.vega - put_g.vega).abs() < 1e-12);
+        // ATM Call delta should be ~0.50 and theta should be strongly negative before earnings
+        assert!(call_g.delta > 0.45 && call_g.delta < 0.60);
+        assert!(call_g.theta_annual < 0.0);
     }
 }

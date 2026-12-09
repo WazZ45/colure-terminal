@@ -89,3 +89,15 @@ def test_rust_batch_iv_and_event_summary() -> None:
     assert summary["count"] == 12
     assert summary["up_rate_pct"] == 50.0
     assert summary["exceed_rate_pct"] == 50.0
+
+
+def test_rust_greeks_via_ffi() -> None:
+    engine = _require_rust()
+    call_g = engine.bs_greeks(312.04, 312.5, 3 / 365.0, 0.04, 1.4631, "call")
+    put_g = engine.bs_greeks(312.04, 312.5, 3 / 365.0, 0.04, 1.4631, "put")
+    assert call_g is not None and put_g is not None
+    assert math.isclose(call_g["delta"] - put_g["delta"], 1.0, abs_tol=1e-3)
+    assert math.isclose(call_g["gamma"], put_g["gamma"], abs_tol=1e-5)
+    assert math.isclose(call_g["vega_per_1pct"], put_g["vega_per_1pct"], abs_tol=1e-3)
+    assert call_g["theta_daily"] < 0
+    assert engine.bs_greeks(0.0, 100.0, 0.1, 0.04, 0.3, "call") is None

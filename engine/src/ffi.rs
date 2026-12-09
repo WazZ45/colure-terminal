@@ -6,7 +6,8 @@
 use std::slice;
 
 use crate::black_scholes::{
-    bs_option_price, bs_vega, decompose_pure_earnings_move, solve_implied_volatility, OptionType,
+    bs_greeks, bs_option_price, bs_vega, decompose_pure_earnings_move, solve_implied_volatility,
+    Greeks, OptionType,
 };
 use crate::event_study::{summarize_event_moves, EventStudySummary};
 
@@ -40,6 +41,24 @@ pub extern "C" fn catalyst_bs_vega(
     sigma: f64,
 ) -> f64 {
     bs_vega(spot, strike, time_years, rate, sigma)
+}
+
+#[no_mangle]
+pub extern "C" fn catalyst_bs_greeks(
+    spot: f64,
+    strike: f64,
+    time_years: f64,
+    rate: f64,
+    sigma: f64,
+    is_call: i32,
+) -> Greeks {
+    bs_greeks(spot, strike, time_years, rate, sigma, parse_opt_type(is_call)).unwrap_or(Greeks {
+        price: f64::NAN,
+        delta: f64::NAN,
+        gamma: f64::NAN,
+        vega: f64::NAN,
+        theta_annual: f64::NAN,
+    })
 }
 
 #[no_mangle]

@@ -23,6 +23,16 @@ logger = logging.getLogger(__name__)
 ROOT_DIR = Path(__file__).resolve().parents[3]
 
 
+class _GreeksC(ctypes.Structure):
+    _fields_ = [
+        ("price", ctypes.c_double),
+        ("delta", ctypes.c_double),
+        ("gamma", ctypes.c_double),
+        ("vega", ctypes.c_double),
+        ("theta_annual", ctypes.c_double),
+    ]
+
+
 class _EventStudySummaryC(ctypes.Structure):
     _fields_ = [
         ("count", ctypes.c_size_t),
@@ -92,6 +102,16 @@ class RustEngine:
         ]
         lib.catalyst_bs_vega.restype = ctypes.c_double
 
+        lib.catalyst_bs_greeks.argtypes = [
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.c_double,
+            ctypes.c_int,
+        ]
+        lib.catalyst_bs_greeks.restype = _GreeksC
+
         lib.catalyst_solve_iv.argtypes = [
             ctypes.c_double,
             ctypes.c_double,
@@ -156,6 +176,29 @@ class RustEngine:
         sigma: float,
     ) -> float:
         return float(self._lib.catalyst_bs_vega(spot, strike, time_years, rate, sigma))
+
+    def bs_greeks(
+        self,
+        spot: float,
+        strike: float,
+        time_years: float,
+        rate: float,
+        sigma: float,
+        option_type: Literal["call", "put"],
+    ) -> dict[str, float] | None:
+        g = self._lib.catalyst_bs_greeks(
+            spot, strike, time_years, rate, sigma, 1 if option_type == "call" else 0
+        )
+        if math.isnan(g.price):
+            return None
+        return {
+            "price": round(float(g.price), 4),
+            "delta": round(float(g.delta), 4),
+            "gamma": round(float(g.gamma), 6),
+            "vega_per_1pct": round(float(g.vega) / 100.0, 4),
+            "theta_daily": round(float(g.theta_annual) / 365.0, 4),
+            "theta_annual": round(float(g.theta_annual), 4),
+        }
 
     def solve_implied_volatility(
         self,
