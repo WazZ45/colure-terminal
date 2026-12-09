@@ -1,0 +1,337 @@
+"""
+Macroeconomic catalyst backtest orchestration service.
+
+Loads verified FOMC, CPI, and NFP release calendars from local curated JSON,
+fetches daily asset & ^VIX OHLC bars via yfinance (explicit start_date) and
+optional keyless FRED public CSV series (CPIAUCSL, DFF, DGS10), delegates
+calculations to pure analytics functions, and caches results in SQLite.
+"""
+
+from __future__ import annotations
+
+import csv
+import io
+import json
+import logging
+import math
+from datetime import date
+from pathlib import Path
+from typing import Any, cast
+from urllib.error import URLError
+from urllib.request import Request, urlopen
+
+import pandas as pd
+import yfinance as yf
+
+from app.config import settings
+from app.db.cache import SQLiteCache
+from app.models.macro import (
+    MacroAsset,
+    MacroEventType,
+    MacroReportResponse,
+    MacroUpcomingResponse,
+)
+from app.services.analytics import DailyBar
+from app.services.macro_analytics import (
+    compute_macro_reactions,
+    compute_macro_summary,
+    filter_upcoming_macro_events,
+)
+
+logger = logging.getLogger(__name__)
+
+SUPPORTED_EVENT_TYPES: tuple[MacroEventType, ...] = ("FOMC", "CPI", "NFP")
+SUPPORTED_ASSETS: tuple[MacroAsset, ...] = ("SPY", "QQQ", "TLT", "GLD", "IWM")
+VIX_SYMBOL = "^VIX"
+
+# Keyless public FRED graph CSV endpoint (no API key required)
+FRED_CSV_URL_TEMPLATE = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
+FRED_SERIES_IDS: tuple[str, ...] = ("CPIAUCSL", "DFF", "DGS10")
+EVENT_TO_FRED_SERIES: dict[MacroEventType, str] = {
+    "FOMC": "DFF",
+    "CPI": "CPIAUCSL",
+    "NFP": "DGS10",
+}
+
+DEFAULT_CALENDAR_PATH = Path(__file__).resolve().parents[1] / "data" / "macro_calendar.json"
+DEFAULT_START_DATE = "2021-12-01"
+FRED_CACHE_TTL_SECONDS = 21600  # 6 hours
+
+
+class MacroDataUnavailableError(RuntimeError):
+    """Raised when required upstream market data for a macro backtest cannot be fetched."""
+
+
+def load_macro_calendar(calendar_path: Path = DEFAULT_CALENDAR_PATH) -> dict[str, Any]:
+    """Load and validate the curated macro catalyst release calendar JSON."""
+    if not calendar_path.exists():
+        raise FileNotFoundError(f"Macro calendar file not found: {calendar_path}")
+
+    with calendar_path.open("r", encoding="utf-8") as fh:
+        data = json.load(fh)
+
+    events = data.get("events")
+    if not isinstance(events, dict):
+        raise ValueError("Invalid macro calendar format: missing 'events' mapping.")
+
+    for ev_type in SUPPORTED_EVENT_TYPES:
+        if ev_type not in events or not isinstance(events[ev_type].get("dates"), list):
+            raise ValueError(f"Invalid macro calendar format: missing dates for '{ev_type}'.")
+
+    return data
+
+
+def parse_fred_csv(
+    csv_text: str,
+    series_id: str,
+    min_date: date | None = None,
+) -> dict[date, float]:
+    """Parse a FRED public graph CSV payload into a {date: float} mapping."""
+    result: dict[date, float] = {}
+    reader = csv.DictReader(io.StringIO(csv_text))
+    if not reader.fieldnames:
+        return result
+
+    date_col = "observation_date" if "observation_date" in reader.fieldnames else "DATE"
+    if date_col not in reader.fieldnames or series_id not in reader.fieldnames:
+        return result
+
+    for row in reader:
+        raw_date = (row.get(date_col) or "").strip()
+        raw_val = (row.get(series_id) or "").strip()
+        if not raw_date or not raw_val or raw_val == ".":
+            continue
+        try:
+            obs_date = date.fromisoformat(raw_date)
+            val = float(raw_val)
+        except ValueError:
+            continue
+        if math.isnan(val) or math.isinf(val):
+            continue
+        if min_date is not None and obs_date < min_date:
+            continue
+        result[obs_date] = round(val, 4)
+
+    return result
+
+
+def _fmt_vix_key(val: float | None) -> str:
+    return "none" if val is None else f"{val:.2f}"
+
+
+class MacroService:
+    def __init__(
+        self,
+        cache: SQLiteCache | None = None,
+        ttl_seconds: int | None = None,
+        calendar_path: Path = DEFAULT_CALENDAR_PATH,
+        start_date: str = DEFAULT_START_DATE,
+    ) -> None:
+        self.cache = cache or SQLiteCache(settings.cache_db_path)
+        self.ttl_seconds = ttl_seconds if ttl_seconds is not None else settings.earnings_cache_ttl_seconds
+        self.calendar_path = calendar_path
+        self.start_date = start_date
+        self._calendar_cache: dict[str, Any] | None = None
+
+    def _get_calendar(self, force_reload: bool = False) -> dict[str, Any]:
+        if self._calendar_cache is None or force_reload:
+            self._calendar_cache = load_macro_calendar(self.calendar_path)
+        return self._calendar_cache
+
+    def get_macro_report(
+        self,
+        event_type: str,
+        asset: str = "SPY",
+        vix_min: float | None = None,
+        vix_max: float | None = None,
+        force_refresh: bool = False,
+    ) -> MacroReportResponse:
+        norm_event = event_type.strip().upper()
+        if norm_event not in SUPPORTED_EVENT_TYPES:
+            raise ValueError(
+                f"Unsupported macro event type '{event_type}'. Supported: {', '.join(SUPPORTED_EVENT_TYPES)}"
+            )
+
+        norm_asset = asset.strip().upper()
+        if norm_asset not in SUPPORTED_ASSETS:
+            raise ValueError(
+                f"Unsupported asset '{asset}'. Supported: {', '.join(SUPPORTED_ASSETS)}"
+            )
+
+        if vix_min is not None and vix_min < 0:
+            raise ValueError("vix_min must be non-negative.")
+        if vix_max is not None and vix_max < 0:
+            raise ValueError("vix_max must be non-negative.")
+        if vix_min is not None and vix_max is not None and vix_min > vix_max:
+            raise ValueError("vix_min cannot be greater than vix_max.")
+
+        ev_literal = cast(MacroEventType, norm_event)
+        asset_literal = cast(MacroAsset, norm_asset)
+
+        cache_key = (
+            f"macro:report:{ev_literal}:{asset_literal}:"
+            f"vmin={_fmt_vix_key(vix_min)}:vmax={_fmt_vix_key(vix_max)}"
+        )
+        if not force_refresh:
+            cached_payload = self.cache.get(cache_key)
+            if cached_payload is not None:
+                cached_payload["cached"] = True
+                return MacroReportResponse.model_validate(cached_payload)
+
+        report = self._fetch_and_compute_report(
+            event_type=ev_literal,
+            asset=asset_literal,
+            vix_min=vix_min,
+            vix_max=vix_max,
+            force_refresh=force_refresh,
+        )
+        self.cache.set(cache_key, report.model_dump(), ttl_seconds=self.ttl_seconds)
+        return report
+
+    def get_upcoming_macro(
+        self,
+        days: int = 60,
+        *,
+        as_of: date | None = None,
+        force_refresh: bool = False,
+    ) -> MacroUpcomingResponse:
+        if days < 1:
+            raise ValueError("days must be at least 1.")
+
+        ref_date = as_of or date.today()
+        cache_key = f"macro:upcoming:{ref_date.isoformat()}:d{days}"
+        if not force_refresh:
+            cached_payload = self.cache.get(cache_key)
+            if cached_payload is not None:
+                cached_payload["cached"] = True
+                return MacroUpcomingResponse.model_validate(cached_payload)
+
+        calendar = self._get_calendar(force_reload=force_refresh)
+        items = filter_upcoming_macro_events(calendar["events"], as_of=ref_date, days=days)
+        response = MacroUpcomingResponse(
+            as_of=ref_date.isoformat(),
+            window_days=days,
+            cached=False,
+            items=items,
+        )
+        self.cache.set(cache_key, response.model_dump(), ttl_seconds=max(self.ttl_seconds, 21600))
+        return response
+
+    def _fetch_daily_bars(self, symbol: str, start_date: str) -> list[DailyBar]:
+        """Fetch daily OHLC bars from yfinance using an explicit start_date."""
+        try:
+            hist = yf.Ticker(symbol).history(start=start_date, auto_adjust=True)
+        except Exception as exc:
+            raise MacroDataUnavailableError(f"Failed to fetch daily bars for '{symbol}': {exc}") from exc
+
+        if hist is None or hist.empty:
+            raise MacroDataUnavailableError(f"No historical price data found for '{symbol}'.")
+
+        hist = hist.copy()
+        hist.index = pd.to_datetime(hist.index).tz_localize(None).normalize()
+
+        bars: list[DailyBar] = []
+        for ts, row in hist.iterrows():
+            open_px = float(row["Open"])
+            close_px = float(row["Close"])
+            if math.isnan(open_px) or math.isnan(close_px):
+                continue
+            bars.append(DailyBar(trading_date=ts.date(), open=open_px, close=close_px))
+
+        if not bars:
+            raise MacroDataUnavailableError(f"No valid OHLC bars returned for '{symbol}'.")
+        return bars
+
+    def _fetch_fred_series(
+        self,
+        series_id: str,
+        *,
+        force_refresh: bool = False,
+    ) -> dict[date, float]:
+        """
+        Fetch a public FRED series CSV without any API key.
+        Returns an empty dict gracefully if FRED is unreachable.
+        """
+        cache_key = f"macro:fred:{series_id}"
+        if not force_refresh:
+            cached = self.cache.get(cache_key)
+            if cached is not None and isinstance(cached.get("values"), dict):
+                return {date.fromisoformat(k): float(v) for k, v in cached["values"].items()}
+
+        url = FRED_CSV_URL_TEMPLATE.format(series_id=series_id)
+        min_date = date.fromisoformat(self.start_date)
+        try:
+            req = Request(url, headers={"User-Agent": "CatalystTerminal/0.1"})
+            with urlopen(req, timeout=8.0) as resp:
+                csv_text = resp.read().decode("utf-8", errors="replace")
+            parsed = parse_fred_csv(csv_text, series_id=series_id, min_date=min_date)
+            if parsed:
+                self.cache.set(
+                    cache_key,
+                    {"values": {d.isoformat(): v for d, v in parsed.items()}},
+                    ttl_seconds=FRED_CACHE_TTL_SECONDS,
+                )
+            return parsed
+        except (URLError, TimeoutError, OSError) as exc:
+            logger.warning("Optional FRED fetch failed for %s: %s", series_id, exc)
+            return {}
+
+    def _fetch_and_compute_report(
+        self,
+        *,
+        event_type: MacroEventType,
+        asset: MacroAsset,
+        vix_min: float | None,
+        vix_max: float | None,
+        force_refresh: bool = False,
+    ) -> MacroReportResponse:
+        calendar = self._get_calendar()
+        event_meta = calendar["events"][event_type]
+        event_name = str(event_meta["name"])
+        event_dates = [date.fromisoformat(d) for d in event_meta["dates"]]
+
+        asset_bars = self._fetch_daily_bars(asset, start_date=self.start_date)
+
+        vix_bars: list[DailyBar] = []
+        try:
+            vix_bars = self._fetch_daily_bars(VIX_SYMBOL, start_date=self.start_date)
+        except MacroDataUnavailableError:
+            if vix_min is not None or vix_max is not None:
+                raise
+            logger.warning("Optional ^VIX bars unavailable; proceeding without VIX context.")
+
+        paired_series = EVENT_TO_FRED_SERIES[event_type]
+        fred_series_map: dict[str, dict[date, float]] = {}
+        latest_fred_values: dict[str, float | None] = {}
+        for series_id in FRED_SERIES_IDS:
+            observations = self._fetch_fred_series(series_id, force_refresh=force_refresh)
+            fred_series_map[series_id] = observations
+            if observations:
+                latest_date = max(observations.keys())
+                latest_fred_values[series_id] = observations[latest_date]
+            else:
+                latest_fred_values[series_id] = None
+
+        reactions = compute_macro_reactions(
+            bars=asset_bars,
+            event_dates=event_dates,
+            vix_bars=vix_bars,
+            vix_min=vix_min,
+            vix_max=vix_max,
+            fred_series_values=fred_series_map.get(paired_series),
+        )
+        summary = compute_macro_summary(reactions)
+
+        return MacroReportResponse(
+            event_type=event_type,
+            event_name=event_name,
+            asset=asset,
+            as_of=asset_bars[-1].trading_date.isoformat(),
+            vix_min=vix_min,
+            vix_max=vix_max,
+            fred_series=paired_series,
+            latest_fred_values=latest_fred_values,
+            cached=False,
+            summary=summary,
+            events=reactions,
+        )

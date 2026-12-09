@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Catalyst Terminal — Earnings Memory &amp; Macro Event Analytics</title>
+  <link rel="stylesheet" href="/static/styles.css" onerror="this.onerror=null;this.href='styles.css';" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-mark" aria-hidden="true">CT</div>
+        <div>
+          <div class="brand-name">CATALYST TERMINAL</div>
+          <div class="brand-sub">Earnings Memory &amp; Options Event Study</div>
+        </div>
+      </div>
+
+      <nav class="mode-tabs" role="tablist" aria-label="Analytics Workspace">
+        <button id="tab-earnings" class="mode-tab active" role="tab" aria-selected="true" data-tab="earnings">
+          Earnings Memory
+        </button>
+        <button id="tab-macro" class="mode-tab" role="tab" aria-selected="false" data-tab="macro">
+          Macro Catalysts
+          <span class="tab-pill">FOMC · CPI · NFP</span>
+        </button>
+      </nav>
+
+      <div class="topbar-status">
+        <span id="api-status-dot" class="status-dot status-checking" title="API Status"></span>
+        <span id="api-status-text" class="mono">API</span>
+      </div>
+    </header>
+
+    <!-- EARNINGS WORKSPACE -->
+    <main id="workspace-earnings" class="workspace active">
+      <!-- Sidebar: Upcoming Earnings Catalysts -->
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <div>
+            <h2 class="panel-title">Upcoming Catalysts</h2>
+            <p id="upcoming-meta" class="panel-meta">Next 60 days · Tracked US equities</p>
+          </div>
+          <select id="upcoming-days" class="select-compact" aria-label="Upcoming window days">
+            <option value="14">14D</option>
+            <option value="30">30D</option>
+            <option value="60" selected>60D</option>
+            <option value="90">90D</option>
+          </select>
+        </div>
+
+        <div id="upcoming-list" class="upcoming-list" aria-live="polite">
+          <div class="skeleton-row"></div>
+          <div class="skeleton-row"></div>
+          <div class="skeleton-row"></div>
+          <div class="skeleton-row"></div>
+        </div>
+      </aside>
+
+      <!-- Main Earnings Content -->
+      <section class="content">
+        <!-- Command & Search Bar -->
+        <div class="command-bar">
+          <form id="ticker-form" class="search-form" autocomplete="off">
+            <div class="input-group">
+              <span class="input-prefix mono">$</span>
+              <input
+                id="ticker-input"
+                type="text"
+                placeholder="Ticker (e.g. NVDA, AVGO, AAPL)"
+                value="NVDA"
+                maxlength="10"
+                spellcheck="false"
+                aria-label="Ticker symbol"
+              />
+            </div>
+
+            <select id="quarters-select" class="select-input" aria-label="Quarters to analyze">
+              <option value="4">4 Quarters</option>
+              <option value="8">8 Quarters</option>
+              <option value="12" selected>12 Quarters</option>
+              <option value="16">16 Quarters</option>
+              <option value="20">20 Quarters</option>
+            </select>
+
+            <button type="submit" class="btn btn-primary" id="analyze-btn">Analyze</button>
+            <button type="button" class="btn btn-ghost" id="refresh-btn" title="Bypass cache and fetch fresh data">
+              Refresh
+            </button>
+          </form>
+
+          <div class="card-actions">
+            <button type="button" class="btn btn-ghost" id="preview-card-btn" disabled>
+              Preview Card
+            </button>
+            <a
+              id="download-card-btn"
+              class="btn btn-accent disabled"
+              href="/api/v1/earnings/NVDA/card.png?download=true&quarters=12"
+              download="NVDA_earnings_card.png"
+              aria-disabled="true"
+            >
+              Download PNG Card
+            </a>
+          </div>
+        </div>
+
+        <!-- Quick Watchlist Chips -->
+        <div class="quick-bar">
+          <span class="quick-label">Quick Watch:</span>
+          <div id="quick-tickers" class="chip-row">
+            <button type="button" class="chip" data-ticker="NVDA">NVDA</button>
+            <button type="button" class="chip" data-ticker="AVGO">AVGO</button>
+            <button type="button" class="chip" data-ticker="AAPL">AAPL</button>
+            <button type="button" class="chip" data-ticker="MSFT">MSFT</button>
+            <button type="button" class="chip" data-ticker="META">META</button>
+            <button type="button" class="chip" data-ticker="AMZN">AMZN</button>
+            <button type="button" class="chip" data-ticker="TSLA">TSLA</button>
+            <button type="button" class="chip" data-ticker="ORCL">ORCL</button>
+            <button type="button" class="chip" data-ticker="AMD">AMD</button>
+            <button type="button" class="chip" data-ticker="NFLX">NFLX</button>
+          </div>
+        </div>
+
+        <!-- Error Banner -->
+        <div id="earnings-error" class="alert-banner hidden" role="alert"></div>
+
+        <!-- Loading State -->
+        <div id="earnings-loading" class="loading-panel hidden">
+          <div class="spinner" aria-hidden="true"></div>
+          <div>
+            <div class="loading-title">Computing Earnings Event Study &amp; Black-Scholes IV...</div>
+            <div class="loading-sub">Aligning BMO/AMC reaction dates and options term structure</div>
+          </div>
+        </div>
+
+        <!-- Report Container -->
+        <div id="earnings-report" class="report-stack hidden">
+          <!-- Ticker Hero Banner -->
+          <div class="hero-card">
+            <div class="hero-left">
+              <div class="hero-ticker-row">
+                <h1 id="hero-ticker" class="hero-ticker">--</h1>
+                <span id="hero-cache-badge" class="badge badge-muted">LIVE</span>
+                <span id="hero-next-earnings" class="badge badge-amber">NEXT EARNINGS: TBD</span>
+              </div>
+              <div id="hero-sub" class="hero-sub">Event study across -- quarters</div>
+            </div>
+            <div class="hero-right">
+              <div id="hero-spot" class="hero-spot mono">$0.00</div>
+              <div id="hero-asof" class="hero-asof">Close as of --</div>
+            </div>
+          </div>
+
+          <!-- KPI Cards -->
+          <div class="kpi-grid">
+            <article class="kpi-card kpi-highlight">
+              <div class="kpi-head">
+                <span id="kpi-implied-label">Implied Move</span>
+                <span id="kpi-val-tag" class="tag tag-na">N/A</span>
+              </div>
+              <div id="kpi-implied-val" class="kpi-val mono text-amber">N/A</div>
+              <div id="kpi-implied-sub" class="kpi-sub">Options chain unavailable</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span>Avg Realized Move</span>
+                <span id="kpi-exceed-tag" class="tag tag-neutral">--</span>
+              </div>
+              <div id="kpi-realized-val" class="kpi-val mono">N/A</div>
+              <div id="kpi-realized-sub" class="kpi-sub">Median --</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span>EPS Beat Rate</span>
+                <span id="kpi-up-tag" class="tag tag-neutral">--</span>
+              </div>
+              <div id="kpi-beat-val" class="kpi-val mono">N/A</div>
+              <div id="kpi-beat-sub" class="kpi-sub">Day-1 positive closes --</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span>Intraday Profile</span>
+                <span id="kpi-style-tag" class="tag tag-fair">--</span>
+              </div>
+              <div id="kpi-ft-val" class="kpi-val mono">N/A</div>
+              <div id="kpi-ft-sub" class="kpi-sub">Gap-Up Fade -- · Gap-Dn Bounce --</div>
+            </article>
+
+            <article class="kpi-card">
+              <div class="kpi-head">
+                <span>Post-Earnings Drift</span>
+                <span class="tag tag-neutral">5D / 20D</span>
+              </div>
+              <div id="kpi-drift-val" class="kpi-val mono">N/A</div>
+              <div id="kpi-drift-sub" class="kpi-sub">20D Avg Drift: --</div>
+            </article>
+          </div>
+
+          <!-- Chart + Takeaways Grid -->
+          <div class="chart-panel">
+            <div class="panel-header-row">
+              <div>
+                <h2 class="panel-title">Historical Day-1 Earnings Move (%) vs Options Implied Band</h2>
+                <p id="chart-subtitle" class="panel-meta">Close-to-Close Reaction · Chronological Quarters</p>
+              </div>
+              <div class="segmented-control" role="group" aria-label="Chart metric selector">
+                <button type="button" class="seg-btn active" data-metric="day1_move_pct">Day-1 Move</button>
+                <button type="button" class="seg-btn" data-metric="gap_pct">Overnight Gap</button>
+                <button type="button" class="seg-btn" data-metric="drift_5d_pct">5D Drift</button>
+              </div>
+            </div>
+
+            <div class="chart-stage">
+              <div id="earnings-chart-container" class="svg-wrapper"></div>
+              <div id="chart-tooltip" class="chart-tooltip hidden" role="status"></div>
+            </div>
+
+            <div id="options-note-bar" class="note-bar hidden"></div>
+          </div>
+
+          <!-- 12-Quarter Breakdown Table -->
+          <div class="table-panel">
+            <div class="panel-header-row">
+              <div>
+                <h2 class="panel-title">Historical Earnings Breakdown</h2>
+                <p id="table-meta" class="panel-meta">BMO / AMC reaction-day aligned · Most recent first</p>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Earnings Date</th>
+                    <th>Session</th>
+                    <th>Reaction Day</th>
+                    <th class="num">EPS Est</th>
+                    <th class="num">EPS Act</th>
+                    <th class="num">Surprise</th>
+                    <th class="num">Gap %</th>
+                    <th class="num">Intraday %</th>
+                    <th class="num">Day-1 %</th>
+                    <th class="num">5D Drift</th>
+                    <th class="num">20D Drift</th>
+                    <th>Gap Behavior</th>
+                  </tr>
+                </thead>
+                <tbody id="events-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- MACRO CATALYSTS WORKSPACE -->
+    <main id="workspace-macro" class="workspace">
+      <aside class="sidebar">
+        <div class="sidebar-header">
+          <div>
+            <h2 class="panel-title">Upcoming Macro Releases</h2>
+            <p id="macro-upcoming-meta" class="panel-meta">Next 60 days · FOMC, CPI, NFP</p>
+          </div>
+        </div>
+        <div id="macro-upcoming-list" class="upcoming-list">
+          <div class="empty-mini">Select the Macro Catalysts tab to query upcoming macro events.</div>
+        </div>
+      </aside>
+
+      <section class="content">
+        <div class="command-bar macro-controls">
+          <div class="control-group">
+            <span class="control-label">Event</span>
+            <div id="macro-event-pills" class="chip-row">
+              <button type="button" class="chip active" data-event="FOMC">FOMC</button>
+              <button type="button" class="chip" data-event="CPI">CPI</button>
+              <button type="button" class="chip" data-event="NFP">NFP</button>
+            </div>
+          </div>
+
+          <div class="control-group">
+            <span class="control-label">Asset</span>
+            <div id="macro-asset-pills" class="chip-row">
+              <button type="button" class="chip active" data-asset="SPY">SPY</button>
+              <button type="button" class="chip" data-asset="QQQ">QQQ</button>
+              <button type="button" class="chip" data-asset="TLT">TLT</button>
+              <button type="button" class="chip" data-asset="GLD">GLD</button>
+              <button type="button" class="chip" data-asset="IWM">IWM</button>
+            </div>
+          </div>
+
+          <div class="control-group vix-group">
+            <span class="control-label">Prior VIX</span>
+            <input id="macro-vix-min" type="number" step="1" min="0" max="100" placeholder="Min" class="vix-input mono" aria-label="VIX minimum" />
+            <span class="vix-sep">–</span>
+            <input id="macro-vix-max" type="number" step="1" min="0" max="100" placeholder="Max" class="vix-input mono" aria-label="VIX maximum" />
+            <button type="button" id="macro-run-btn" class="btn btn-primary">Run Study</button>
+          </div>
+        </div>
+
+        <div id="macro-loading" class="loading-panel hidden">
+          <div class="spinner" aria-hidden="true"></div>
+          <div>
+            <div class="loading-title">Loading Macroeconomic Event Study...</div>
+            <div class="loading-sub">Querying /api/v1/macro/ historical asset reactions</div>
+          </div>
+        </div>
+
+        <div id="macro-empty" class="empty-state-panel hidden">
+          <div class="empty-icon" aria-hidden="true">◇</div>
+          <h3 id="macro-empty-title">Macro Catalyst Endpoint Not Yet Wired</h3>
+          <p id="macro-empty-desc">
+            The Macro Catalyst UI is ready for <code>/api/v1/macro/{event_type}</code> and <code>/api/v1/macro/upcoming</code>.
+            Once the backend router is mounted, historical FOMC, CPI, and NFP distributions with VIX regime filtering will appear here automatically.
+          </p>
+          <button type="button" id="macro-retry-btn" class="btn btn-ghost">Retry Connection</button>
+        </div>
+
+        <div id="macro-report" class="report-stack hidden">
+          <div class="kpi-grid macro-kpi-grid">
+            <article class="kpi-card">
+              <div class="kpi-head"><span>Events Analyzed</span></div>
+              <div id="macro-kpi-count" class="kpi-val mono">--</div>
+              <div id="macro-kpi-filter" class="kpi-sub">All VIX regimes</div>
+            </article>
+            <article class="kpi-card kpi-highlight">
+              <div class="kpi-head"><span>Avg Absolute Move</span></div>
+              <div id="macro-kpi-abs" class="kpi-val mono text-amber">--</div>
+              <div id="macro-kpi-median" class="kpi-sub">Median Move: --</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-head"><span>Avg Day-1 Move</span></div>
+              <div id="macro-kpi-avg" class="kpi-val mono">--</div>
+              <div id="macro-kpi-up" class="kpi-sub">Up Rate: --</div>
+            </article>
+            <article class="kpi-card">
+              <div class="kpi-head"><span>Avg 5D Drift</span></div>
+              <div id="macro-kpi-drift" class="kpi-val mono">--</div>
+              <div id="macro-kpi-asset" class="kpi-sub">Post-event drift</div>
+            </article>
+          </div>
+
+          <div class="chart-panel">
+            <div class="panel-header-row">
+              <div>
+                <h2 id="macro-chart-title" class="panel-title">Macro Event Day-1 Reaction (%)</h2>
+                <p id="macro-chart-sub" class="panel-meta">Historical release-day returns</p>
+              </div>
+            </div>
+            <div class="chart-stage">
+              <div id="macro-chart-container" class="svg-wrapper"></div>
+            </div>
+          </div>
+
+          <div class="table-panel">
+            <div class="panel-header-row">
+              <div>
+                <h2 class="panel-title">Historical Release Reactions</h2>
+                <p class="panel-meta">Prior-close VIX used to prevent look-ahead bias</p>
+              </div>
+            </div>
+            <div class="table-scroll">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Event Date</th>
+                    <th>Reaction Date</th>
+                    <th class="num">Day-1 Move</th>
+                    <th class="num">5D Drift</th>
+                    <th class="num">Prior VIX</th>
+                    <th class="num">Macro Value</th>
+                  </tr>
+                </thead>
+                <tbody id="macro-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <span>Black-Scholes ATM IV Solver · BMO/AMC Aligned Event Studies · Informational analytics only — not financial advice.</span>
+      <span class="mono">CATALYST TERMINAL</span>
+    </footer>
+  </div>
+
+  <!-- PNG Card Preview Modal -->
+  <div id="card-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-backdrop" id="modal-backdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modal-title" class="panel-title">Earnings Memory Card Preview</h3>
+        <div class="modal-actions">
+          <a id="modal-download-link" class="btn btn-accent btn-sm" href="#" download>Download PNG</a>
+          <button type="button" id="modal-close-btn" class="btn btn-ghost btn-sm" aria-label="Close preview">Close</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div id="modal-loading" class="loading-panel">
+          <div class="spinner" aria-hidden="true"></div>
+          <div class="loading-title">Rendering 2400×1350 retina PNG card...</div>
+        </div>
+        <div id="modal-error" class="alert-banner hidden"></div>
+        <img id="modal-img" class="modal-card-img hidden" alt="Rendered Earnings Memory PNG Card" />
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js" defer onerror="var s=document.createElement('script');s.src='app.js';document.body.appendChild(s);"></script>
+</body>
+</html>

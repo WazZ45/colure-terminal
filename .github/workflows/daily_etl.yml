@@ -1,0 +1,93 @@
+name: Daily Catalyst Cache ETL
+
+on:
+  schedule:
+    # Run Monday–Friday at 22:00 UTC (after US market close / AMC earnings)
+    - cron: "0 22 * * 1-5"
+  workflow_dispatch:
+    inputs:
+      tickers:
+        description: "Optional comma-separated tickers (leave empty for default watchlist)"
+        required: false
+        default: ""
+        type: string
+      quarters:
+        description: "Historical quarters to analyze"
+        required: false
+        default: "12"
+        type: string
+      delay:
+        description: "Polite delay in seconds between ticker fetches"
+        required: false
+        default: "1.5"
+        type: string
+      force_refresh:
+        description: "Force refresh even if cache entries are still fresh"
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-catalyst-etl
+  cancel-in-progress: false
+
+jobs:
+  warm-cache:
+    name: Pre-warm SQLiteCache
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Restore previous SQLite cache (for stale-cache resilience)
+        uses: actions/cache@v4
+        with:
+          path: data/cache.sqlite3
+          key: catalyst-sqlite-cache-${{ github.run_id }}
+          restore-keys: |
+            catalyst-sqlite-cache-
+
+      - name: Run polite batch ETL
+        env:
+          PYTHONPATH: backend
+          CACHE_DB_PATH: data/cache.sqlite3
+          EARNINGS_CACHE_TTL_SECONDS: "86400"
+          INPUT_TICKERS: ${{ github.event.inputs.tickers }}
+          INPUT_QUARTERS: ${{ github.event.inputs.quarters || '12' }}
+          INPUT_DELAY: ${{ github.event.inputs.delay || '1.5' }}
+          INPUT_FORCE_REFRESH: ${{ github.event.inputs.force_refresh || 'true' }}
+        run: |
+          ARGS=(--quarters "$INPUT_QUARTERS" --delay "$INPUT_DELAY" --include-upcoming --allow-partial)
+          if [ -n "$INPUT_TICKERS" ]; then
+            ARGS+=(--tickers "$INPUT_TICKERS")
+          else
+            ARGS+=(--watchlist)
+          fi
+          if [ "$INPUT_FORCE_REFRESH" = "true" ]; then
+            ARGS+=(--force-refresh)
+          fi
+          python scripts/batch_etl.py "${ARGS[@]}"
+
+      - name: Upload warmed SQLite cache artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: catalyst-sqlite-cache
+          path: data/cache.sqlite3
+          retention-days: 7

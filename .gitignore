@@ -18,7 +18,7 @@ __pycache__/
 *.db
 *.sqlite
 *.sqlite3
-data/
+/data/
 cards/
 
 # Rust (Phase 2)

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.models.earnings import EarningsReportResponse, UpcomingEarningsResponse
 from app.services.earnings_service import EarningsService, TickerNotFoundError
+from app.services.providers import ProviderError
 
 router = APIRouter(prefix="/earnings", tags=["Earnings Analytics"])
 
@@ -48,5 +49,10 @@ def get_ticker_earnings(
         )
     except TickerNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ProviderError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Upstream market data temporarily unavailable: {exc}",
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
