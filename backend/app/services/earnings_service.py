@@ -13,8 +13,9 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
 import re
+import threading
 from datetime import date, datetime, timedelta
-from typing import Any, Literal
+from typing import Any, Callable, Literal
 
 from app.config import settings
 from app.db.cache import SQLiteCache
@@ -268,10 +269,31 @@ class EarningsService:
         cache: SQLiteCache | None = None,
         ttl_seconds: int | None = None,
         provider: MarketDataProvider | None = None,
+        stale_while_revalidate: bool = False,
     ) -> None:
         self.cache = cache or SQLiteCache(settings.cache_db_path)
         self.ttl_seconds = ttl_seconds if ttl_seconds is not None else settings.earnings_cache_ttl_seconds
         self.provider: MarketDataProvider = provider or YFinanceProvider()
+        self.stale_while_revalidate = stale_while_revalidate
+        self._refresh_lock = threading.Lock()
+        self._refreshing_keys: set[str] = set()
+
+    def _schedule_background_refresh(self, cache_key: str, refresh_fn: Callable[[], None]) -> None:
+        with self._refresh_lock:
+            if cache_key in self._refreshing_keys:
+                return
+            self._refreshing_keys.add(cache_key)
+
+        def _worker() -> None:
+            try:
+                refresh_fn()
+            except Exception as exc:
+                logger.warning("Background SWR refresh failed for %s: %s", cache_key, exc)
+            finally:
+                with self._refresh_lock:
+                    self._refreshing_keys.discard(cache_key)
+
+        threading.Thread(target=_worker, name=f"swr-{cache_key}", daemon=True).start()
 
     def get_earnings_report(
         self,
@@ -286,8 +308,16 @@ class EarningsService:
         cache_key = f"earnings:{ticker_symbol}:q{quarters}"
         cached_payload, is_stale = self.cache.get_with_meta(cache_key)
 
-        if not force_refresh and cached_payload is not None and not is_stale:
-            return _hydrate_cached_report(cached_payload)
+        if not force_refresh and cached_payload is not None:
+            if not is_stale:
+                return _hydrate_cached_report(cached_payload)
+            if self.stale_while_revalidate:
+                def _bg_refresh() -> None:
+                    fresh = self._fetch_and_compute(ticker_symbol, quarters=quarters)
+                    self.cache.set(cache_key, fresh.model_dump(), ttl_seconds=self.ttl_seconds)
+
+                self._schedule_background_refresh(cache_key, _bg_refresh)
+                return _hydrate_cached_report(cached_payload)
 
         try:
             report = self._fetch_and_compute(ticker_symbol, quarters=quarters)
@@ -313,9 +343,18 @@ class EarningsService:
         cache_key = f"upcoming:d{days}:w{len(watchlist)}"
         cached_payload, is_stale = self.cache.get_with_meta(cache_key)
 
-        if not force_refresh and cached_payload is not None and not is_stale:
-            cached_payload["cached"] = True
-            return UpcomingEarningsResponse.model_validate(cached_payload)
+        if not force_refresh and cached_payload is not None:
+            if not is_stale:
+                cached_payload["cached"] = True
+                return UpcomingEarningsResponse.model_validate(cached_payload)
+            if self.stale_while_revalidate:
+                def _bg_refresh_upcoming() -> None:
+                    fresh = self._fetch_upcoming_calendar(days=days, watchlist=watchlist)
+                    self.cache.set(cache_key, fresh.model_dump(), ttl_seconds=max(self.ttl_seconds, 21600))
+
+                self._schedule_background_refresh(cache_key, _bg_refresh_upcoming)
+                cached_payload["cached"] = True
+                return UpcomingEarningsResponse.model_validate(cached_payload)
 
         try:
             response = self._fetch_upcoming_calendar(days=days, watchlist=watchlist)
@@ -399,6 +438,9 @@ class EarningsService:
     def _fetch_and_compute(self, ticker_symbol: str, quarters: int) -> EarningsReportResponse:
         today = date.today()
         start_date = (today - timedelta(days=365 * 6 + 30)).isoformat()
+
+        # Validate ticker existence & fetch prices first via fast crumb-free v8/chart (~0.3-0.7s).
+        # Invalid/unknown tickers fail fast (404) without ever touching or blocking yfinance!
         bars = self.provider.get_daily_bars(ticker_symbol, start_date=start_date)
         if not bars:
             raise TickerNotFoundError(f"No historical price data found for '{ticker_symbol}'.")
@@ -452,12 +494,14 @@ class EarningsService:
         as_of_date: date,
         next_earnings_date: date | None,
         avg_realized_move_pct: float | None,
+        expirations: list[str] | None = None,
     ) -> OptionsImpliedMove | None:
-        try:
-            expirations = list(self.provider.get_options_expirations(ticker_symbol) or [])
-        except ProviderError as exc:
-            logger.warning("Options expirations unavailable for %s: %s", ticker_symbol, exc)
-            return None
+        if expirations is None:
+            try:
+                expirations = list(self.provider.get_options_expirations(ticker_symbol) or [])
+            except ProviderError as exc:
+                logger.warning("Options expirations unavailable for %s: %s", ticker_symbol, exc)
+                return None
 
         if not expirations:
             return None

@@ -32,6 +32,8 @@ from app.models.macro import (
     MacroUpcomingResponse,
 )
 from app.services.analytics import DailyBar
+from app.services.providers.base import ProviderError
+from app.services.providers.yfinance_provider import fetch_yahoo_v8_daily_bars
 from app.services.macro_analytics import (
     compute_macro_reactions,
     compute_macro_summary,
@@ -218,7 +220,14 @@ class MacroService:
         return response
 
     def _fetch_daily_bars(self, symbol: str, start_date: str) -> list[DailyBar]:
-        """Fetch daily OHLC bars from yfinance using an explicit start_date."""
+        """Fetch daily OHLC bars via crumb-free Yahoo v8 chart with yfinance fallback."""
+        try:
+            v8_bars = fetch_yahoo_v8_daily_bars(symbol, start_date=start_date)
+            if v8_bars:
+                return v8_bars
+        except ProviderError as exc:
+            logger.warning("Direct Yahoo v8 chart failed for macro symbol %s (%s); falling back to yfinance", symbol, exc)
+
         try:
             hist = yf.Ticker(symbol).history(start=start_date, auto_adjust=True)
         except Exception as exc:

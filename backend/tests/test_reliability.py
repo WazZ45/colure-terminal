@@ -439,6 +439,108 @@ def test_upcoming_earnings_serves_stale_cache_when_all_upstream_fetches_fail(tmp
     assert len(stale.items) == 2
 
 
+def test_stale_while_revalidate_returns_immediately_and_refreshes_in_background(
+    tmp_path: Path,
+) -> None:
+    import time
+
+    cache = SQLiteCache(tmp_path / "swr.sqlite3")
+    provider = InMemoryMarketProvider()
+    service = EarningsService(
+        cache=cache,
+        ttl_seconds=3600,
+        provider=provider,
+        stale_while_revalidate=True,
+    )
+
+    first = service.get_earnings_report("NVDA", quarters=12)
+    assert first.spot_price == 100.0
+
+    # Expire cache and update upstream price -> SWR should return old price immediately
+    # while refreshing cache asynchronously in background
+    _expire_cache_entry(cache, "earnings:NVDA:q12")
+    provider.spot_override = 142.0
+
+    stale_fast = service.get_earnings_report("NVDA", quarters=12)
+    assert stale_fast.cached is True
+    assert stale_fast.spot_price == 100.0
+
+    # Wait briefly for background daemon thread to finish updating SQLite cache
+    deadline = time.time() + 2.0
+    updated_spot = 100.0
+    while time.time() < deadline:
+        payload, is_stale = cache.get_with_meta("earnings:NVDA:q12")
+        if payload is not None and not is_stale and payload.get("spot_price") == 142.0:
+            updated_spot = payload["spot_price"]
+            break
+        time.sleep(0.02)
+
+    assert updated_spot == 142.0
+
+
+def test_fetch_yahoo_v8_daily_bars_parses_adjusted_ohlc(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.services.providers.yfinance_provider as yf_mod
+
+    class FakeResp:
+        status_code = 200
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict[str, Any]:
+            return {
+                "chart": {
+                    "result": [
+                        {
+                            "timestamp": [1733754600, 1733841000],
+                            "indicators": {
+                                "quote": [{"open": [200.0, 210.0], "close": [205.0, 220.0]}],
+                                "adjclose": [{"adjclose": [102.5, 110.0]}],
+                            },
+                        }
+                    ],
+                    "error": None,
+                }
+            }
+
+    monkeypatch.setattr(yf_mod.requests, "get", lambda *a, **kw: FakeResp())
+    bars = yf_mod.fetch_yahoo_v8_daily_bars("AMD", start_date="2024-01-01")
+    assert len(bars) == 2
+    assert bars[0].open == pytest.approx(100.0)
+    assert bars[0].close == pytest.approx(102.5)
+    assert bars[1].open == pytest.approx(105.0)
+    assert bars[1].close == pytest.approx(110.0)
+
+
+def test_invalid_ticker_fails_fast_without_calling_earnings_or_options(tmp_path: Path) -> None:
+    cache = SQLiteCache(tmp_path / "failfast.sqlite3")
+    calls: list[str] = []
+
+    class TrackingEmptyProvider:
+        def get_daily_bars(self, ticker: str, start_date: str) -> list[DailyBar]:
+            calls.append("bars")
+            return []
+
+        def get_earnings_dates(self, ticker: str, limit: int = 24) -> list[RawEarningsRelease]:
+            calls.append("earnings")
+            return []
+
+        def get_options_expirations(self, ticker: str) -> list[str]:
+            calls.append("expirations")
+            return []
+
+        def get_option_chain(self, ticker: str, expiry: str) -> OptionChainData | None:
+            calls.append("chain")
+            return None
+
+    service = EarningsService(cache=cache, ttl_seconds=3600, provider=TrackingEmptyProvider())
+    with pytest.raises(TickerNotFoundError):
+        service.get_earnings_report("NOPE999", quarters=12)
+
+    # Must stop immediately after empty daily bars without touching earnings/options
+    assert calls == ["bars"]
+
+
 # ---------------------------------------------------------------------------
 # 4. batch_etl.py execution & CLI parsing tests
 # ---------------------------------------------------------------------------

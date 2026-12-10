@@ -10,7 +10,7 @@ from app.services.providers import ProviderError
 
 router = APIRouter(prefix="/earnings", tags=["Earnings Analytics"])
 
-_default_service = EarningsService()
+_default_service = EarningsService(stale_while_revalidate=True)
 
 
 def get_earnings_service() -> EarningsService:

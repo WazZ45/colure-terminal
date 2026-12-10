@@ -1,8 +1,11 @@
-"""Shareable PNG Earnings Card REST endpoints."""
+"""Shareable PNG Earnings Card REST endpoints with lightweight in-memory PNG cache."""
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import re
+import threading
+import time
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
@@ -17,6 +20,15 @@ from app.services.earnings_service import EarningsService, TickerNotFoundError
 router = APIRouter(prefix="/earnings", tags=["Cards"])
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]")
+_PNG_CACHE_MAX = 32
+_PNG_CACHE_TTL_SECONDS = 1800
+_PNG_CACHE_LOCK = threading.Lock()
+_PNG_CACHE: OrderedDict[tuple[str, int, str, float], tuple[bytes, float]] = OrderedDict()
+
+
+def _clear_png_cache() -> None:
+    with _PNG_CACHE_LOCK:
+        _PNG_CACHE.clear()
 
 
 def _safe_filename_ticker(ticker: str) -> str:
@@ -55,12 +67,30 @@ def get_earnings_card_png(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    try:
-        png_bytes = render_card_png_bytes(report.model_dump())
-    except BrowserNotFoundError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
-    except CardRenderError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    png_key = (report.ticker, quarters, report.as_of, float(report.spot_price))
+    png_bytes: bytes | None = None
+    now = time.time()
+
+    if not refresh:
+        with _PNG_CACHE_LOCK:
+            cached = _PNG_CACHE.get(png_key)
+            if cached is not None and cached[1] > now:
+                _PNG_CACHE.move_to_end(png_key)
+                png_bytes = cached[0]
+
+    if png_bytes is None:
+        try:
+            png_bytes = render_card_png_bytes(report.model_dump())
+        except BrowserNotFoundError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+        except CardRenderError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+        with _PNG_CACHE_LOCK:
+            _PNG_CACHE[png_key] = (png_bytes, now + _PNG_CACHE_TTL_SECONDS)
+            _PNG_CACHE.move_to_end(png_key)
+            while len(_PNG_CACHE) > _PNG_CACHE_MAX:
+                _PNG_CACHE.popitem(last=False)
 
     disposition = "attachment" if download else "inline"
     filename = f"{_safe_filename_ticker(report.ticker)}_earnings_card.png"

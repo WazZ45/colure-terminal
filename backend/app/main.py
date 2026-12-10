@@ -4,10 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from contextlib import asynccontextmanager
+import logging
+import os
+import threading
+from typing import AsyncIterator
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+import yfinance as yf
 
 from app.api.v1.cards import router as cards_router
 from app.api.v1.earnings import router as earnings_router
@@ -16,7 +23,25 @@ from app.config import settings
 from app.models.earnings import HealthResponse
 from app.services.rust_bridge import get_rust_engine
 
+logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+
+def _warmup_yfinance_session() -> None:
+    """Pre-establish yfinance cookie/crumb session in background so first cold query is ~1.5s."""
+    try:
+        _ = yf.Ticker("SPY").options
+        logger.info("yfinance session warm-up complete")
+    except Exception as exc:
+        logger.debug("yfinance session warm-up skipped: %s", exc)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    if os.getenv("PYTEST_CURRENT_TEST") is None and os.getenv("CATALYST_DISABLE_WARMUP") != "1":
+        threading.Thread(target=_warmup_yfinance_session, name="yf-warmup", daemon=True).start()
+    yield
+
 
 app = FastAPI(
     title=settings.app_name,
@@ -25,6 +50,7 @@ app = FastAPI(
         "Event-driven historical earnings & macroeconomic catalyst analytics API "
         "for US equities and options markets."
     ),
+    lifespan=lifespan,
 )
 
 app.add_middleware(

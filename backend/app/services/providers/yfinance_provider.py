@@ -8,11 +8,13 @@ with structured logging.
 
 from __future__ import annotations
 
+from datetime import date, datetime, timezone
 import json
 import logging
 import math
 import time
 from typing import Any, Callable, Literal, TypeVar
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
@@ -102,8 +104,120 @@ def _df_to_contracts(df: pd.DataFrame) -> tuple[OptionContract, ...]:
     return tuple(contracts)
 
 
+_YAHOO_V8_CHART_HOSTS: tuple[str, ...] = (
+    "https://query1.finance.yahoo.com",
+    "https://query2.finance.yahoo.com",
+)
+_YAHOO_V8_HEADERS: dict[str, str] = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json",
+}
+_NY_TZ = ZoneInfo("America/New_York")
+
+
+def fetch_yahoo_v8_daily_bars(
+    ticker: str,
+    start_date: str,
+    *,
+    timeout: float = 8.0,
+) -> list[DailyBar]:
+    """
+    Fetch daily split/dividend-adjusted OHLC bars directly from Yahoo's public
+    v8 chart endpoint (no cookie/crumb handshake required — immune to yfinance's
+    transient crumb timeouts and false 'possibly delisted' empty frames).
+    """
+    start_dt = datetime.fromisoformat(start_date).replace(tzinfo=timezone.utc)
+    period1 = int(start_dt.timestamp())
+    period2 = int(time.time()) + 86400
+
+    last_exc: Exception | None = None
+    for host in _YAHOO_V8_CHART_HOSTS:
+        url = f"{host}/v8/finance/chart/{ticker}"
+        try:
+            resp = requests.get(
+                url,
+                params={
+                    "period1": period1,
+                    "period2": period2,
+                    "interval": "1d",
+                    "events": "div,splits",
+                },
+                headers=_YAHOO_V8_HEADERS,
+                timeout=timeout,
+            )
+            if resp.status_code == 404:
+                return []
+            if resp.status_code == 429 or resp.status_code >= 500:
+                last_exc = requests.HTTPError(f"HTTP {resp.status_code} from {host}")
+                continue
+            resp.raise_for_status()
+            payload = resp.json()
+        except (requests.RequestException, ValueError) as exc:
+            last_exc = exc
+            continue
+
+        chart = payload.get("chart") or {}
+        if chart.get("error"):
+            err_code = str(chart["error"].get("code") or "")
+            if "not found" in err_code.lower():
+                return []
+            last_exc = RuntimeError(str(chart["error"]))
+            continue
+
+        results = chart.get("result") or []
+        if not results:
+            return []
+
+        r0 = results[0]
+        timestamps = r0.get("timestamp") or []
+        indicators = r0.get("indicators") or {}
+        quote_list = indicators.get("quote") or []
+        if not timestamps or not quote_list:
+            return []
+
+        quote = quote_list[0]
+        opens = quote.get("open") or []
+        closes = quote.get("close") or []
+        adj_list = indicators.get("adjclose") or []
+        adjcloses = adj_list[0].get("adjclose") if adj_list and isinstance(adj_list[0], dict) else None
+
+        by_date: dict[date, DailyBar] = {}
+        for i, ts in enumerate(timestamps):
+            if i >= len(opens) or i >= len(closes):
+                break
+            raw_open = _safe_float(opens[i])
+            raw_close = _safe_float(closes[i])
+            if raw_open is None or raw_close is None or raw_open <= 0 or raw_close <= 0:
+                continue
+
+            adj_open = raw_open
+            adj_close = raw_close
+            if adjcloses is not None and i < len(adjcloses):
+                raw_adj = _safe_float(adjcloses[i])
+                if raw_adj is not None and raw_adj > 0:
+                    factor = raw_adj / raw_close
+                    adj_open = raw_open * factor
+                    adj_close = raw_adj
+
+            bar_date = datetime.fromtimestamp(int(ts), tz=_NY_TZ).date()
+            by_date[bar_date] = DailyBar(
+                trading_date=bar_date,
+                open=float(adj_open),
+                close=float(adj_close),
+            )
+
+        return [by_date[d] for d in sorted(by_date)]
+
+    if last_exc is not None:
+        raise ProviderError(f"Yahoo v8 chart fetch failed for '{ticker}': {last_exc}") from last_exc
+    return []
+
+
 class YFinanceProvider:
-    """``MarketDataProvider`` backed by Yahoo Finance (``yfinance``)."""
+    """``MarketDataProvider`` backed by Yahoo Finance (direct v8 chart + ``yfinance``)."""
 
     def __init__(
         self,
@@ -117,6 +231,7 @@ class YFinanceProvider:
         self.base_delay = max(0.0, base_delay)
         self.backoff_factor = max(1.0, backoff_factor)
         self._sleep = sleep_fn
+        self._custom_factory = ticker_factory is not None
         self._ticker_factory: Callable[[str], Any] = ticker_factory or yf.Ticker
 
     def _call_with_retry(self, operation: str, ticker: str, fn: Callable[[], T]) -> T:
@@ -165,6 +280,15 @@ class YFinanceProvider:
         ) from last_exc
 
     def get_daily_bars(self, ticker: str, start_date: str) -> list[DailyBar]:
+        # Primary path: crumb-free Yahoo v8 chart endpoint.
+        # If it succeeds with [] (HTTP 404 / Not Found), return immediately without
+        # triggering yfinance fallback (prevents 30-50s crumb lockups on bad tickers).
+        if not self._custom_factory:
+            try:
+                return fetch_yahoo_v8_daily_bars(ticker, start_date=start_date)
+            except ProviderError as exc:
+                logger.warning("Direct Yahoo v8 chart failed for %s (%s); falling back to yfinance", ticker, exc)
+
         def _fetch() -> pd.DataFrame | None:
             yf_ticker = self._ticker_factory(ticker)
             return yf_ticker.history(start=start_date, auto_adjust=True)
