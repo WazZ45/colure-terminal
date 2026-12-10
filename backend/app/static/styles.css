@@ -1141,6 +1141,107 @@ html, body {
 }
 
 /* ============================================================
+   6B. SEC EDGAR QUARTERLY FINANCIALS PANEL
+   ============================================================ */
+.fundamentals-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.xbrl-badge {
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--amber);
+}
+
+.fundamentals-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 20px 14px;
+  background-color: var(--bg-surface-1);
+}
+
+.fundamentals-state-text {
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.fundamentals-empty .fundamentals-state-text {
+  color: var(--text-muted);
+}
+
+.spinner-sm {
+  width: 14px;
+  height: 14px;
+  border-width: 2px;
+}
+
+.fundamentals-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background-color: var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.fundamentals-split {
+  display: grid;
+  grid-template-columns: minmax(280px, 42fr) minmax(0, 58fr);
+  align-items: stretch;
+}
+
+.fundamentals-chart-pane {
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background-color: var(--bg-surface-1);
+}
+
+.fundamentals-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background-color: var(--bg-base);
+  border-bottom: 1px solid var(--border);
+}
+
+.fundamentals-subhead-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-secondary);
+}
+
+.fundamentals-subhead-meta {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.fundamentals-chart-stage {
+  padding: 8px 8px 6px;
+}
+
+.fundamentals-table-pane {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.fundamentals-table th,
+.fundamentals-table td {
+  padding: 5.5px 8px;
+  font-size: 11.5px;
+}
+
+/* ============================================================
    7. MACRO CATALYSTS TOOLBAR
    ============================================================ */
 .macro-toolbar {
@@ -1355,6 +1456,16 @@ html, body {
   .metrics-matrix {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .fundamentals-split {
+    grid-template-columns: 1fr;
+  }
+  .fundamentals-chart-pane {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .fundamentals-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 920px) {
@@ -1380,7 +1491,8 @@ html, body {
 
 @media (max-width: 600px) {
   .metrics-matrix,
-  .macro-matrix {
+  .macro-matrix,
+  .fundamentals-summary {
     grid-template-columns: 1fr;
   }
   .search-box input {

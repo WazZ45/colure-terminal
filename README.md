@@ -8,7 +8,8 @@ US equities earnings & macroeconomic catalyst event-study platform with a **Rust
 - `backend/app/services/analytics.py` & `macro_analytics.py` — Pure I/O-free earnings & macro event-study engines (BMO/AMC alignment, Gap & Go/Fade, 5D/20D drift, look-ahead-free `T-1` VIX regime filters).
 - `backend/app/services/providers/` — Swappable `MarketDataProvider` protocol with exponential-backoff retry `YFinanceProvider`.
 - `backend/app/db/cache.py` — SQLite WAL-mode TTL cache with **stale-while-revalidate** fallback on upstream failures.
-- `backend/app/static/` & `backend/app/services/card_renderer.py` — Dark-mode web terminal UI + `GET /api/v1/earnings/{ticker}/card.png` retina card generator.
+- `backend/app/services/sec_edgar.py` & `backend/app/api/v1/fundamentals.py` — Keyless official **SEC EDGAR US-GAAP XBRL** quarterly fundamentals (`10-Q` + derived `10-K` Q4, YoY growth, Gross/Net/Operating margins) with 24h SQLite SWR caching.
+- `backend/app/static/`, `card_renderer.py` & `macro_card_renderer.py` — Koyfin/Finviz charcoal terminal UI (`IBM Plex Sans/Mono`) + 2400×1350 retina PNG data cards for both **Earnings** and **Macro Catalysts**.
 - `scripts/batch_etl.py` & `.github/workflows/daily_etl.yml` — Polite rate-limited daily cache pre-warmer.
 
 ## Benchmark: Pure Python vs Compiled Rust (`50,000` Option Contracts, Newton-Raphson IV)
@@ -39,7 +40,7 @@ python scripts/batch_etl.py --tickers NVDA,AVGO,AAPL,MSFT,META,AMZN,TSLA,ORCL,AM
 $env:PYTHONPATH = "backend"
 uvicorn app.main:app --reload --port 8000
 
-# 5. Run automated tests (56 Python + 6 Rust = 62 tests)
+# 5. Run automated tests (93 Python + 7 Rust = 100 tests)
 pytest -v
 ```
 
@@ -48,9 +49,11 @@ pytest -v
 - `GET /health` — Service health & native Rust engine status (`rust_engine: true|false`)
 - `GET /api/v1/earnings/upcoming?days=60` — Tracked upcoming earnings catalysts
 - `GET /api/v1/earnings/{ticker}?quarters=12` — Historical earnings reaction & options implied move
-- `GET /api/v1/earnings/{ticker}/card.png?download=true` — Shareable 2400×1350 retina PNG data card
+- `GET /api/v1/earnings/{ticker}/card.png?download=true` — Shareable 2400×1350 retina PNG earnings card
+- `GET /api/v1/fundamentals/{ticker}?quarters=8` — Keyless SEC EDGAR XBRL quarterly revenue, YoY %, and margins
 - `GET /api/v1/macro/upcoming?days=60` — Upcoming FOMC, CPI, and NFP release dates
 - `GET /api/v1/macro/{event_type}?asset=SPY&vix_max=20` — Macro catalyst event study with `T-1` VIX regime filters
+- `GET /api/v1/macro/{event_type}/card.png?asset=SPY&download=true` — Shareable 2400×1350 retina PNG macro card
 
 ## Docs
 - [Rust Engine Guide (TR)](docs/RUST_ENGINE_GUIDE.md)

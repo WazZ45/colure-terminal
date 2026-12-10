@@ -18,7 +18,9 @@ import yfinance as yf
 
 from app.api.v1.cards import router as cards_router
 from app.api.v1.earnings import router as earnings_router
+from app.api.v1.fundamentals import router as fundamentals_router
 from app.api.v1.macro import router as macro_router
+from app.api.v1.macro_cards import router as macro_cards_router
 from app.config import settings
 from app.models.earnings import HealthResponse
 from app.services.rust_bridge import get_rust_engine
@@ -63,7 +65,9 @@ app.add_middleware(
 
 app.include_router(earnings_router, prefix="/api/v1")
 app.include_router(cards_router, prefix="/api/v1")
+app.include_router(fundamentals_router, prefix="/api/v1")
 app.include_router(macro_router, prefix="/api/v1")
+app.include_router(macro_cards_router, prefix="/api/v1")
 
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 

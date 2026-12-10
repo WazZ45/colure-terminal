@@ -1,0 +1,56 @@
+"""SEC EDGAR US-GAAP XBRL fundamentals v1 REST endpoints."""
+
+from __future__ import annotations
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+
+from app.models.fundamentals import FundamentalsResponse
+from app.services.sec_edgar import (
+    FundamentalsNotFoundError,
+    FundamentalsService,
+    SecEdgarUnavailableError,
+)
+
+router = APIRouter(prefix="/fundamentals", tags=["SEC Fundamentals"])
+
+_default_service = FundamentalsService(stale_while_revalidate=True)
+
+
+def get_fundamentals_service() -> FundamentalsService:
+    return _default_service
+
+
+@router.get(
+    "/{ticker}",
+    response_model=FundamentalsResponse,
+    summary="Quarterly US-GAAP XBRL fundamentals from SEC EDGAR (revenue, YoY growth, margins)",
+)
+def get_ticker_fundamentals(
+    ticker: str,
+    quarters: int = Query(
+        default=8,
+        ge=4,
+        le=16,
+        description="Number of most recent fiscal quarters to return (4..16)",
+    ),
+    refresh: bool = Query(
+        default=False,
+        description="Bypass cache and fetch fresh SEC EDGAR filings",
+    ),
+    service: FundamentalsService = Depends(get_fundamentals_service),
+) -> FundamentalsResponse:
+    try:
+        return service.get_fundamentals(
+            raw_ticker=ticker,
+            quarters=quarters,
+            force_refresh=refresh,
+        )
+    except FundamentalsNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except SecEdgarUnavailableError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"SEC EDGAR data temporarily unavailable: {exc}",
+        ) from exc

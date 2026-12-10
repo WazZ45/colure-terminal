@@ -312,6 +312,106 @@
               </table>
             </div>
           </div>
+
+          <!-- SEC EDGAR Quarterly Financials Panel (Non-Blocking Parallel XBRL Fetch) -->
+          <div id="fundamentals-panel" class="panel fundamentals-panel" aria-label="SEC EDGAR Quarterly Financials">
+            <div class="panel-head">
+              <div class="panel-head-text">
+                <h2 class="panel-title">SEC EDGAR QUARTERLY FINANCIALS</h2>
+                <span id="fundamentals-meta" class="panel-meta mono">CIK -- · 8Q XBRL</span>
+              </div>
+              <div class="fundamentals-badges">
+                <span id="fundamentals-trend-tag" class="val-tag val-na mono hidden">--</span>
+                <span id="fundamentals-xbrl-badge" class="engine-badge xbrl-badge mono" title="SEC EDGAR XBRL Company Facts">XBRL</span>
+              </div>
+            </div>
+
+            <!-- Inline Non-Blocking Loading State -->
+            <div id="fundamentals-loading" class="fundamentals-state hidden">
+              <div class="spinner spinner-sm" aria-hidden="true"></div>
+              <span id="fundamentals-loading-text" class="fundamentals-state-text">Fetching SEC EDGAR XBRL quarterly filings...</span>
+            </div>
+
+            <!-- Inline Unavailable State -->
+            <div id="fundamentals-unavailable" class="fundamentals-state fundamentals-empty hidden">
+              <span id="fundamentals-unavailable-text" class="fundamentals-state-text">SEC EDGAR XBRL financials unavailable for this ticker.</span>
+            </div>
+
+            <!-- Populated SEC EDGAR Content -->
+            <div id="fundamentals-content" class="fundamentals-content hidden">
+              <!-- Compact 4-Column Summary Strip -->
+              <div class="fundamentals-summary" aria-label="SEC EDGAR Key Fundamental Metrics">
+                <div class="metric-cell metric-accent">
+                  <div class="metric-head">
+                    <span class="metric-label">Latest Rev</span>
+                    <span id="fund-quarters-tag" class="metric-micro mono">--Q</span>
+                  </div>
+                  <div id="fund-rev-val" class="metric-val mono text-amber">N/A</div>
+                  <div id="fund-rev-sub" class="metric-sub mono">Period --</div>
+                </div>
+
+                <div class="metric-cell">
+                  <div class="metric-head">
+                    <span class="metric-label">Rev YoY %</span>
+                    <span id="fund-yoy-tag" class="metric-micro mono">YOY</span>
+                  </div>
+                  <div id="fund-yoy-val" class="metric-val mono">N/A</div>
+                  <div id="fund-yoy-sub" class="metric-sub mono">Revenue trajectory</div>
+                </div>
+
+                <div class="metric-cell">
+                  <div class="metric-head">
+                    <span class="metric-label">Net Margin %</span>
+                    <span class="metric-micro mono">LATEST</span>
+                  </div>
+                  <div id="fund-net-margin-val" class="metric-val mono">N/A</div>
+                  <div id="fund-net-margin-sub" class="metric-sub mono">Avg: --</div>
+                </div>
+
+                <div class="metric-cell">
+                  <div class="metric-head">
+                    <span class="metric-label">Gross Margin %</span>
+                    <span class="metric-micro mono">GAAP</span>
+                  </div>
+                  <div id="fund-gross-margin-val" class="metric-val mono">N/A</div>
+                  <div id="fund-gross-margin-sub" class="metric-sub mono">Op Margin: --</div>
+                </div>
+              </div>
+
+              <!-- Split Layout: Inline SVG Revenue Chart + Dense 8-Quarter Table -->
+              <div class="fundamentals-split">
+                <div class="fundamentals-chart-pane">
+                  <div class="fundamentals-subhead">
+                    <span class="fundamentals-subhead-title">Quarterly Revenue ($B / $M)</span>
+                    <span id="fund-chart-meta" class="fundamentals-subhead-meta mono">Chronological</span>
+                  </div>
+                  <div class="chart-stage fundamentals-chart-stage">
+                    <div id="fundamentals-chart-container" class="svg-wrapper"></div>
+                    <div id="fundamentals-chart-tooltip" class="chart-tooltip hidden" role="status"></div>
+                  </div>
+                </div>
+
+                <div class="fundamentals-table-pane">
+                  <div class="table-scroll">
+                    <table class="data-table fundamentals-table">
+                      <thead>
+                        <tr>
+                          <th>PERIOD</th>
+                          <th>FORM</th>
+                          <th class="num">REVENUE</th>
+                          <th class="num">REV YOY</th>
+                          <th class="num">NET INC</th>
+                          <th class="num">NET MARG</th>
+                          <th class="num">GROSS MARG</th>
+                        </tr>
+                      </thead>
+                      <tbody id="fundamentals-tbody"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </section>
     </main>

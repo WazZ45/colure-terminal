@@ -396,3 +396,56 @@ def test_static_dashboard_assets_present_and_wired() -> None:
     assert "#1A1E25" in styles_css
     assert "#252A34" in styles_css
     assert "radial-gradient" not in styles_css
+
+
+def test_static_dashboard_v3_sec_fundamentals_and_macro_card() -> None:
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
+    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    # SEC EDGAR Quarterly Financials DOM elements
+    assert 'id="fundamentals-panel"' in index_html
+    assert "SEC EDGAR QUARTERLY FINANCIALS" in index_html
+    assert 'id="fundamentals-meta"' in index_html
+    assert 'id="fundamentals-trend-tag"' in index_html
+    assert 'id="fundamentals-xbrl-badge"' in index_html
+    assert ">XBRL<" in index_html
+    assert 'id="fundamentals-loading"' in index_html
+    assert 'id="fundamentals-unavailable"' in index_html
+    assert 'id="fundamentals-content"' in index_html
+    assert 'id="fund-rev-val"' in index_html
+    assert 'id="fund-yoy-val"' in index_html
+    assert 'id="fund-net-margin-val"' in index_html
+    assert 'id="fund-gross-margin-val"' in index_html
+    assert 'id="fundamentals-chart-container"' in index_html
+    assert 'id="fundamentals-tbody"' in index_html
+    for col in ("PERIOD", "FORM", "REVENUE", "REV YOY", "NET INC", "NET MARG", "GROSS MARG"):
+        assert f">{col}<" in index_html
+
+    # SEC EDGAR parallel fetch, AbortController cancellation, and schema fields
+    assert "/api/v1/fundamentals/" in app_js
+    assert "?quarters=8" in app_js
+    assert "fundamentalsAbortController" in app_js
+    assert "loadFundamentals(" in app_js
+    assert "latest_revenue_musd" in app_js
+    assert "latest_revenue_yoy_pct" in app_js
+    assert "latest_net_margin_pct" in app_js
+    assert "latest_gross_margin_pct" in app_js
+    assert "revenue_trend" in app_js
+    assert "operating_margin_pct" in app_js
+
+    # Macro Catalysts PNG Card export & tab-aware topbar sync
+    assert "buildMacroCardUrl" in app_js
+    assert "syncTopbarCardActions" in app_js
+    assert "/card.png?" in app_js
+    assert "Macro Catalyst Card" in app_js
+    assert "vix_min" in app_js
+    assert "vix_max" in app_js
+    assert "macro_card.png" in app_js
+
+    # SEC EDGAR styles adhere to institutional charcoal theme
+    assert ".fundamentals-summary" in styles_css
+    assert ".fundamentals-split" in styles_css
+    assert ".xbrl-badge" in styles_css
+    assert "radial-gradient" not in styles_css
