@@ -24,6 +24,8 @@ from app.models.earnings import (
     EarningsReportResponse,
     OptionGreeks,
     OptionsImpliedMove,
+    ScreenerResponse,
+    ScreenerRow,
     UpcomingEarningsItem,
     UpcomingEarningsResponse,
 )
@@ -247,11 +249,18 @@ def _compute_atm_greeks(
     )
 
 
-def _hydrate_cached_report(cached_payload: dict[str, Any]) -> EarningsReportResponse:
-    """Validate a cached report payload and hydrate missing ATM Greeks locally if IV is present."""
+def _hydrate_cached_report(
+    cached_payload: dict[str, Any],
+    cache: SQLiteCache | None = None,
+) -> EarningsReportResponse:
+    """Validate a cached report payload and hydrate missing ATM Greeks & company name locally."""
     payload = dict(cached_payload)
     payload["cached"] = True
     report = EarningsReportResponse.model_validate(payload)
+    if report.company_name is None and cache is not None:
+        from app.services.providers.sec_earnings_fast import lookup_cached_company_name
+
+        report.company_name = lookup_cached_company_name(report.ticker, cache)
     oi = report.options_implied
     if oi is not None and oi.atm_greeks is None and oi.post_earnings_atm_iv is not None:
         oi.atm_greeks = _compute_atm_greeks(
@@ -261,6 +270,85 @@ def _hydrate_cached_report(cached_payload: dict[str, Any]) -> EarningsReportResp
             post_iv=oi.post_earnings_atm_iv,
         )
     return report
+
+
+def merge_scraped_eps_into_report(
+    report: EarningsReportResponse,
+    scraped_releases: list[RawEarningsRelease],
+) -> tuple[EarningsReportResponse, bool]:
+    """
+    Merge historical EPS estimate/actual/surprise values from a full calendar scrape
+    onto fast-path SEC 8-K events (matching within ±4 calendar days) and recompute summary.
+    """
+    candidates = [
+        rel
+        for rel in scraped_releases
+        if rel.eps_actual is not None or rel.eps_estimate is not None
+    ]
+    if not candidates or not report.events:
+        return report, False
+
+    used_indices: set[int] = set()
+    updated_events = []
+    changed = False
+
+    for ev in report.events:
+        if ev.eps_actual is not None and ev.eps_estimate is not None:
+            updated_events.append(ev)
+            continue
+
+        try:
+            ev_date = date.fromisoformat(ev.earnings_date)
+        except ValueError:
+            updated_events.append(ev)
+            continue
+
+        best_idx: int | None = None
+        best_diff = 999
+        for idx, rel in enumerate(candidates):
+            if idx in used_indices:
+                continue
+            diff = abs((rel.earnings_date - ev_date).days)
+            if diff <= 4 and diff < best_diff:
+                best_diff = diff
+                best_idx = idx
+
+        if best_idx is None:
+            updated_events.append(ev)
+            continue
+
+        used_indices.add(best_idx)
+        rel = candidates[best_idx]
+        new_est = ev.eps_estimate if ev.eps_estimate is not None else rel.eps_estimate
+        new_act = ev.eps_actual if ev.eps_actual is not None else rel.eps_actual
+        new_surp = ev.eps_surprise_pct if ev.eps_surprise_pct is not None else rel.eps_surprise_pct
+
+        if (new_est, new_act, new_surp) != (ev.eps_estimate, ev.eps_actual, ev.eps_surprise_pct):
+            changed = True
+            updated_events.append(
+                ev.model_copy(
+                    update={
+                        "eps_estimate": new_est,
+                        "eps_actual": new_act,
+                        "eps_surprise_pct": new_surp,
+                    }
+                )
+            )
+        else:
+            updated_events.append(ev)
+
+    if not changed:
+        return report, False
+
+    new_summary = compute_earnings_summary(updated_events)
+    enriched = report.model_copy(
+        update={
+            "events": updated_events,
+            "summary": new_summary,
+            "cached": False,
+        }
+    )
+    return enriched, True
 
 
 class EarningsService:
@@ -273,7 +361,7 @@ class EarningsService:
     ) -> None:
         self.cache = cache or SQLiteCache(settings.cache_db_path)
         self.ttl_seconds = ttl_seconds if ttl_seconds is not None else settings.earnings_cache_ttl_seconds
-        self.provider: MarketDataProvider = provider or YFinanceProvider()
+        self.provider: MarketDataProvider = provider or YFinanceProvider(cache=self.cache)
         self.stale_while_revalidate = stale_while_revalidate
         self._refresh_lock = threading.Lock()
         self._refreshing_keys: set[str] = set()
@@ -306,21 +394,35 @@ class EarningsService:
             raise ValueError(f"Invalid ticker symbol: '{raw_ticker}'")
 
         cache_key = f"earnings:{ticker_symbol}:q{quarters}"
+        neg_key = f"notfound:{ticker_symbol}"
+
+        if not force_refresh and self.cache.get(neg_key) is not None:
+            raise TickerNotFoundError(f"No historical price data found for '{ticker_symbol}'.")
+
         cached_payload, is_stale = self.cache.get_with_meta(cache_key)
 
         if not force_refresh and cached_payload is not None:
             if not is_stale:
-                return _hydrate_cached_report(cached_payload)
+                return _hydrate_cached_report(cached_payload, self.cache)
             if self.stale_while_revalidate:
                 def _bg_refresh() -> None:
                     fresh = self._fetch_and_compute(ticker_symbol, quarters=quarters)
                     self.cache.set(cache_key, fresh.model_dump(), ttl_seconds=self.ttl_seconds)
 
                 self._schedule_background_refresh(cache_key, _bg_refresh)
-                return _hydrate_cached_report(cached_payload)
+                return _hydrate_cached_report(cached_payload, self.cache)
 
         try:
             report = self._fetch_and_compute(ticker_symbol, quarters=quarters)
+        except TickerNotFoundError:
+            if cached_payload is not None:
+                logger.warning(
+                    "Upstream returned empty for %s; serving stale cached report",
+                    ticker_symbol,
+                )
+                return _hydrate_cached_report(cached_payload, self.cache)
+            self.cache.set(neg_key, {"missing": True}, ttl_seconds=600)
+            raise
         except Exception as exc:
             if cached_payload is not None:
                 logger.warning(
@@ -328,11 +430,44 @@ class EarningsService:
                     ticker_symbol,
                     exc,
                 )
-                return _hydrate_cached_report(cached_payload)
+                return _hydrate_cached_report(cached_payload, self.cache)
             raise
 
+        self.cache.delete(neg_key)
         self.cache.set(cache_key, report.model_dump(), ttl_seconds=self.ttl_seconds)
+
+        if (
+            self.stale_while_revalidate
+            and getattr(self.provider, "supports_background_eps_enrichment", False)
+            and any(ev.eps_actual is None for ev in report.events[4:])
+        ):
+            self._schedule_background_eps_enrichment(cache_key, ticker_symbol, quarters)
+
         return report
+
+    def _schedule_background_eps_enrichment(
+        self,
+        cache_key: str,
+        ticker_symbol: str,
+        quarters: int,
+    ) -> None:
+        scrape_fn = getattr(self.provider, "get_scraped_earnings_dates", None)
+        if not callable(scrape_fn):
+            return
+
+        def _bg_enrich() -> None:
+            scraped = scrape_fn(ticker_symbol, limit=quarters + 12, background=True)
+            if not scraped:
+                return
+            cached_payload, _ = self.cache.get_with_meta(cache_key)
+            if cached_payload is None:
+                return
+            current_report = EarningsReportResponse.model_validate(cached_payload)
+            enriched_report, changed = merge_scraped_eps_into_report(current_report, scraped)
+            if changed:
+                self.cache.set(cache_key, enriched_report.model_dump(), ttl_seconds=self.ttl_seconds)
+
+        self._schedule_background_refresh(f"enrich:{cache_key}", _bg_enrich)
 
     def get_upcoming_earnings(
         self,
@@ -371,6 +506,135 @@ class EarningsService:
         # Cache calendar for 6 hours (upcoming earnings dates rarely shift intra-day)
         self.cache.set(cache_key, response.model_dump(), ttl_seconds=max(self.ttl_seconds, 21600))
         return response
+
+    def get_screener(
+        self,
+        quarters: int = 12,
+        watchlist: tuple[str, ...] = DEFAULT_WATCHLIST,
+    ) -> ScreenerResponse:
+        """
+        Aggregate cross-ticker catalyst metrics strictly from local SQLite cache
+        with zero external network calls.
+        """
+        today = date.today()
+        items: list[ScreenerRow] = []
+        seen: set[str] = set()
+
+        for raw_sym in watchlist:
+            sym = raw_sym.strip().upper()
+            if not sym or sym in seen:
+                continue
+            seen.add(sym)
+
+            cache_key = f"earnings:{sym}:q{quarters}"
+            cached_payload, is_stale = self.cache.get_with_meta(cache_key)
+            if cached_payload is None:
+                continue
+
+            try:
+                report = _hydrate_cached_report(cached_payload, self.cache)
+            except Exception as exc:
+                logger.warning("Skipping invalid cached report for %s in screener: %s", sym, exc)
+                continue
+
+            oi = report.options_implied
+            summary = report.summary
+            events = report.events
+
+            next_earnings_date = oi.next_earnings_date if oi is not None else None
+            days_until_earnings: int | None = None
+            if next_earnings_date:
+                try:
+                    days_until_earnings = (date.fromisoformat(next_earnings_date) - today).days
+                except ValueError:
+                    days_until_earnings = None
+
+            implied_move_pct: float | None = None
+            is_pure_implied = False
+            if oi is not None:
+                if oi.pure_earnings_implied_move_pct is not None:
+                    implied_move_pct = oi.pure_earnings_implied_move_pct
+                    is_pure_implied = True
+                elif oi.total_expiry_implied_move_pct is not None:
+                    implied_move_pct = oi.total_expiry_implied_move_pct
+                    is_pure_implied = False
+
+            valuation_vs_history: Literal["Rich", "Fair", "Cheap", "N/A"] = (
+                oi.valuation_vs_history if oi is not None else "N/A"
+            )
+
+            up_rate_pct: float | None = None
+            if events:
+                up_days = sum(1 for e in events if e.day1_move_pct > 0)
+                up_rate_pct = round(up_days / len(events) * 100.0, 1)
+
+            exceed_rate_pct: float | None = None
+            if implied_move_pct is not None and events:
+                exceed_count = sum(1 for e in events if abs(e.day1_move_pct) > implied_move_pct)
+                exceed_rate_pct = round(exceed_count / len(events) * 100.0, 1)
+
+            gap_events = [e for e in events if e.gap_behavior != "Flat Open"]
+            follow_through_pct: float | None = None
+            intraday_style: Literal["Momentum", "Mean-Rev", "Balanced", "N/A"] = "N/A"
+            if gap_events:
+                follow_through_count = sum(1 for e in gap_events if e.gap_behavior.endswith("& Go"))
+                follow_through_pct = round(follow_through_count / len(gap_events) * 100.0, 1)
+                if follow_through_pct >= 55.0:
+                    intraday_style = "Momentum"
+                elif follow_through_pct <= 45.0:
+                    intraday_style = "Mean-Rev"
+                else:
+                    intraday_style = "Balanced"
+
+            straddle_theta_daily: float | None = (
+                oi.atm_greeks.straddle_theta_daily
+                if oi is not None and oi.atm_greeks is not None
+                else None
+            )
+
+            items.append(
+                ScreenerRow(
+                    ticker=report.ticker,
+                    company_name=report.company_name,
+                    as_of=report.as_of,
+                    spot_price=report.spot_price,
+                    quarters_analyzed=report.quarters_analyzed,
+                    next_earnings_date=next_earnings_date,
+                    days_until_earnings=days_until_earnings,
+                    implied_move_pct=implied_move_pct,
+                    is_pure_implied=is_pure_implied,
+                    avg_realized_move_pct=summary.avg_realized_move_pct,
+                    median_realized_move_pct=summary.median_realized_move_pct,
+                    valuation_vs_history=valuation_vs_history,
+                    eps_beat_rate_pct=summary.eps_beat_rate_pct,
+                    up_rate_pct=up_rate_pct,
+                    exceed_rate_pct=exceed_rate_pct,
+                    follow_through_pct=follow_through_pct,
+                    intraday_style=intraday_style,
+                    gap_up_fade_rate_pct=summary.gap_up_fade_rate_pct,
+                    avg_drift_5d_pct=summary.avg_drift_5d_pct,
+                    straddle_theta_daily=straddle_theta_daily,
+                    stale=is_stale,
+                )
+            )
+
+        items.sort(
+            key=lambda row: (
+                0 if (row.days_until_earnings is not None and row.days_until_earnings >= 0) else 1,
+                row.days_until_earnings
+                if (row.days_until_earnings is not None and row.days_until_earnings >= 0)
+                else 0,
+                row.ticker,
+            )
+        )
+
+        return ScreenerResponse(
+            as_of=today.isoformat(),
+            quarters=quarters,
+            watchlist_size=len(watchlist),
+            cached_count=len(items),
+            items=items,
+        )
 
     def _fetch_single_upcoming(self, ticker_symbol: str, today: date, days: int) -> UpcomingEarningsItem | None:
         releases = self.provider.get_earnings_dates(ticker_symbol, limit=6)
@@ -445,7 +709,19 @@ class EarningsService:
         if not bars:
             raise TickerNotFoundError(f"No historical price data found for '{ticker_symbol}'.")
 
-        all_releases = self.provider.get_earnings_dates(ticker_symbol, limit=quarters + 12)
+        def _safe_expirations() -> list[str]:
+            try:
+                return list(self.provider.get_options_expirations(ticker_symbol) or [])
+            except ProviderError as exc:
+                logger.warning("Options expirations unavailable for %s: %s", ticker_symbol, exc)
+                return []
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            rel_fut = pool.submit(self.provider.get_earnings_dates, ticker_symbol, quarters + 12)
+            exp_fut = pool.submit(_safe_expirations)
+            all_releases = rel_fut.result()
+            prefetched_expirations = exp_fut.result()
+
         if not all_releases:
             raise TickerNotFoundError(f"No earnings calendar data found for '{ticker_symbol}'.")
 
@@ -473,10 +749,14 @@ class EarningsService:
             as_of_date=bars[-1].trading_date,
             next_earnings_date=next_earnings_date,
             avg_realized_move_pct=summary.avg_realized_move_pct,
+            expirations=prefetched_expirations,
         )
+
+        from app.services.providers.sec_earnings_fast import lookup_cached_company_name
 
         return EarningsReportResponse(
             ticker=ticker_symbol,
+            company_name=lookup_cached_company_name(ticker_symbol, self.cache),
             as_of=bars[-1].trading_date.isoformat(),
             spot_price=spot_price,
             quarters_analyzed=len(events),

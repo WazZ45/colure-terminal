@@ -98,6 +98,7 @@ class OptionsImpliedMove(BaseModel):
 
 class EarningsReportResponse(BaseModel):
     ticker: str
+    company_name: str | None = None
     as_of: str
     spot_price: float
     quarters_analyzed: int
@@ -121,6 +122,48 @@ class UpcomingEarningsResponse(BaseModel):
     watchlist_size: int
     cached: bool = False
     items: list[UpcomingEarningsItem]
+
+
+class ScreenerRow(BaseModel):
+    ticker: str
+    company_name: str | None = None
+    as_of: str
+    spot_price: float
+    quarters_analyzed: int
+    next_earnings_date: str | None = None
+    days_until_earnings: int | None = None
+    implied_move_pct: float | None = None
+    is_pure_implied: bool = False
+    avg_realized_move_pct: float | None = None
+    median_realized_move_pct: float | None = None
+    valuation_vs_history: Literal["Rich", "Fair", "Cheap", "N/A"] = "N/A"
+    eps_beat_rate_pct: float | None = None
+    up_rate_pct: float | None = None
+    exceed_rate_pct: float | None = None
+    follow_through_pct: float | None = None
+    intraday_style: Literal["Momentum", "Mean-Rev", "Balanced", "N/A"] = "N/A"
+    gap_up_fade_rate_pct: float | None = None
+    avg_drift_5d_pct: float | None = None
+    straddle_theta_daily: float | None = None
+    stale: bool = False
+
+
+class ScreenerResponse(BaseModel):
+    as_of: str
+    quarters: int
+    watchlist_size: int
+    cached_count: int
+    items: list[ScreenerRow]
+
+
+class TickerSearchItem(BaseModel):
+    ticker: str
+    company_name: str
+
+
+class TickerSearchResponse(BaseModel):
+    query: str
+    items: list[TickerSearchItem]
 
 
 class HealthResponse(BaseModel):

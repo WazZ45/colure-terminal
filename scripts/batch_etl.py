@@ -76,6 +76,13 @@ def load_watchlist_file(path: Path) -> list[str]:
     return normalize_tickers(raw_lines)
 
 
+TOP_50_WATCHLIST: tuple[str, ...] = DEFAULT_WATCHLIST + (
+    "UBER", "SNOW", "SHOP", "INTC", "CSCO", "IBM", "NOW", "PANW", "CRWD", "NET",
+    "DDOG", "ARM", "SMCI", "MRVL", "TSM", "ASML", "LLY", "UNH", "V", "MA",
+    "BAC", "WFC", "WMT", "HD", "MCD", "DIS", "SBUX", "BA", "CAT", "XOM",
+)
+
+
 def resolve_tickers(
     tickers_arg: Sequence[str] | None,
     watchlist_arg: str | None,
@@ -85,6 +92,8 @@ def resolve_tickers(
     if watchlist_arg is not None:
         if watchlist_arg == "default":
             combined.extend(DEFAULT_WATCHLIST)
+        elif watchlist_arg.lower() == "top50":
+            combined.extend(TOP_50_WATCHLIST)
         else:
             combined.extend(load_watchlist_file(Path(watchlist_arg)))
     if tickers_arg:

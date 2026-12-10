@@ -540,6 +540,11 @@ def test_invalid_ticker_fails_fast_without_calling_earnings_or_options(tmp_path:
     # Must stop immediately after empty daily bars without touching earnings/options
     assert calls == ["bars"]
 
+    # 2nd call hits negative 404 cache without calling upstream provider at all
+    with pytest.raises(TickerNotFoundError):
+        service.get_earnings_report("NOPE999", quarters=12)
+    assert calls == ["bars"]
+
 
 # ---------------------------------------------------------------------------
 # 4. batch_etl.py execution & CLI parsing tests
@@ -674,3 +679,258 @@ def test_batch_etl_cli_argument_and_watchlist_resolution(tmp_path: Path) -> None
     args_default = parser.parse_args(["--watchlist"])
     resolved_default = batch_etl.resolve_tickers(args_default.tickers, args_default.watchlist)
     assert "NVDA" in resolved_default and len(resolved_default) >= 10
+
+
+# ---------------------------------------------------------------------------
+# 5. Sub-2s SEC 8-K Item 2.02 + Yahoo JSON Fast-Path & EPS Enrichment tests
+# ---------------------------------------------------------------------------
+
+
+def test_parse_sec_8k_earnings_events_bmo_amc_and_amendment_dedup() -> None:
+    from app.services.providers.sec_earnings_fast import parse_sec_8k_earnings_events
+
+    submissions = {
+        "filings": {
+            "recent": {
+                "form": ["8-K", "8-K", "10-Q", "8-K", "8-K"],
+                "items": [
+                    ["2.02", "9.01"],  # Follow-up 8-K amendment 4 days after Q4 release -> dropped
+                    ["2.02", "9.01"],  # Q4 AMC release (21:06 UTC -> 16:06 EST)
+                    [],                # Non-8-K -> ignored
+                    ["5.02"],          # 8-K without Item 2.02 -> ignored
+                    "2.02,9.01",       # Q3 BMO release (11:55 UTC -> 07:55 EDT)
+                ],
+                "acceptanceDateTime": [
+                    "2026-12-06T21:15:00.000Z",
+                    "2026-12-02T21:06:39.000Z",
+                    "2026-11-10T20:00:00.000Z",
+                    "2026-10-15T20:30:00.000Z",
+                    "2026-09-02T11:55:39.000Z",
+                ],
+                "filingDate": [
+                    "2026-12-06",
+                    "2026-12-02",
+                    "2026-11-10",
+                    "2026-10-15",
+                    "2026-09-02",
+                ],
+            }
+        }
+    }
+
+    events = parse_sec_8k_earnings_events(submissions)
+    assert events == [
+        (date(2026, 12, 2), "AMC"),
+        (date(2026, 9, 2), "BMO"),
+    ]
+
+
+def test_fetch_fast_earnings_releases_merges_eps_and_falls_back_for_adrs(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.services.providers.sec_earnings_fast as fast_mod
+
+    cache = SQLiteCache(tmp_path / "fast_sec.sqlite3")
+    cache.set(
+        "sec:ticker_cik_map",
+        {
+            "WMT": {"cik": "0000104169", "title": "Walmart Inc."},
+            "SHOP": {"cik": "0001594805", "title": "Shopify Inc."},
+        },
+        ttl_seconds=3600,
+    )
+    monkeypatch.setattr(fast_mod, "_MEM_CIK_MAP", None)
+
+    def _fake_sec_8k(cik: int) -> list[tuple[date, Any]]:
+        if cik == 1594805:
+            # Foreign ADR filing 6-K -> fewer than 4 8-K Item 2.02 events -> triggers fallback
+            return [(date(2025, 2, 11), "BMO")]
+        return [
+            (date(2026, 11, 19), "BMO"),
+            (date(2026, 8, 20), "BMO"),
+            (date(2026, 5, 15), "BMO"),
+            (date(2026, 2, 20), "BMO"),
+            (date(2025, 11, 18), "BMO"),
+        ]
+
+    upcoming_rel = RawEarningsRelease(
+        earnings_date=date(2027, 2, 18),
+        session="AMC",
+        eps_estimate=0.65,
+        eps_actual=None,
+        eps_surprise_pct=None,
+    )
+    recent_eps = [
+        (date(2026, 10, 31), 0.53, 0.58, 9.43),
+        (date(2026, 7, 31), 0.65, 0.67, 3.08),
+    ]
+
+    monkeypatch.setattr(fast_mod, "_fetch_sec_8k_events", _fake_sec_8k)
+    monkeypatch.setattr(
+        fast_mod,
+        "_fetch_yahoo_light_eps_and_next",
+        lambda _sym: (upcoming_rel, recent_eps),
+    )
+
+    # 1. US SEC 8-K filer -> returns upcoming + 5 historical 8-K events with matched EPS
+    wmt_releases = fast_mod.fetch_fast_earnings_releases("WMT", limit=12, cache=cache)
+    assert wmt_releases is not None
+    assert len(wmt_releases) == 6
+    assert wmt_releases[0] == upcoming_rel
+    assert wmt_releases[1] == RawEarningsRelease(
+        earnings_date=date(2026, 11, 19),
+        session="BMO",
+        eps_estimate=0.53,
+        eps_actual=0.58,
+        eps_surprise_pct=9.43,
+    )
+    assert wmt_releases[2].eps_actual == 0.67
+    assert wmt_releases[5].eps_actual is None  # Older quarter before 4Q earnings_history window
+
+    # 2. Foreign ADR (<4 8-K events) -> returns None so YFinanceProvider falls back to HTML scrape
+    assert fast_mod.fetch_fast_earnings_releases("SHOP", limit=12, cache=cache) is None
+
+
+def test_merge_scraped_eps_into_report_populates_older_quarters_and_updates_summary() -> None:
+    from app.services.earnings_service import merge_scraped_eps_into_report
+
+    base_report = EarningsReportResponse(
+        ticker="LLY",
+        as_of="2026-12-07",
+        spot_price=800.0,
+        quarters_analyzed=2,
+        cached=False,
+        summary=EarningsSummary(avg_realized_move_pct=5.0, eps_beat_rate_pct=100.0),
+        options_implied=None,
+        events=[
+            EarningsEvent(
+                earnings_date="2026-10-30",
+                session="BMO",
+                reaction_date="2026-10-30",
+                eps_estimate=1.40,
+                eps_actual=1.52,
+                eps_surprise_pct=8.57,
+                gap_pct=3.0,
+                intraday_pct=2.0,
+                day1_move_pct=5.06,
+                abs_move_pct=5.06,
+                gap_behavior="Gap-Up & Go",
+            ),
+            EarningsEvent(
+                earnings_date="2025-08-07",
+                session="BMO",
+                reaction_date="2025-08-07",
+                eps_estimate=None,
+                eps_actual=None,
+                eps_surprise_pct=None,
+                gap_pct=-3.0,
+                intraday_pct=-1.94,
+                day1_move_pct=-4.88,
+                abs_move_pct=4.88,
+                gap_behavior="Gap-Down & Go",
+            ),
+        ],
+    )
+
+    scraped = [
+        # Slight 1-day calendar offset vs 8-K acceptance date -> matched within ±4 days
+        RawEarningsRelease(
+            earnings_date=date(2025, 8, 8),
+            session="BMO",
+            eps_estimate=2.60,
+            eps_actual=2.45,
+            eps_surprise_pct=-5.77,
+        )
+    ]
+
+    enriched, changed = merge_scraped_eps_into_report(base_report, scraped)
+    assert changed is True
+    assert enriched.events[0].eps_actual == 1.52  # Existing recent EPS preserved
+    assert enriched.events[1].eps_estimate == 2.60
+    assert enriched.events[1].eps_actual == 2.45
+    assert enriched.events[1].eps_surprise_pct == -5.77
+    # 1 beat + 1 miss -> 50.0% beat rate recomputed automatically
+    assert enriched.summary.eps_beat_rate_pct == 50.0
+
+
+def test_yahoo_direct_quote_summary_and_v7_options_parsing(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.services.providers.yahoo_direct as yd_mod
+
+    future_ts = int(
+        pd.Timestamp("2027-02-18 07:10:00", tz="America/New_York").timestamp()
+    )  # 07:10 EST -> BMO
+    exp_near_ts = 1796947200  # 2026-12-11 00:00 UTC
+    exp_far_ts = 1798156800   # 2026-12-25 00:00 UTC
+    calls_made: list[tuple[str, dict[str, Any] | None]] = []
+
+    def _fake_direct_get(path: str, *, params: dict[str, Any] | None = None, timeout: float = 5.0) -> dict[str, Any]:
+        calls_made.append((path, params))
+        if "quoteSummary" in path:
+            return {
+                "quoteSummary": {
+                    "result": [
+                        {
+                            "calendarEvents": {
+                                "earnings": {
+                                    "earningsDate": [{"raw": future_ts, "fmt": "2027-02-18"}],
+                                    "earningsAverage": {"raw": 0.78},
+                                }
+                            },
+                            "earningsHistory": {
+                                "history": [
+                                    {
+                                        "quarter": {"raw": 1793404800, "fmt": "2026-10-31"},
+                                        "epsEstimate": {"raw": 0.64},
+                                        "epsActual": {"raw": 0.65},
+                                        "surprisePercent": {"raw": 0.0216},
+                                    }
+                                ]
+                            },
+                        }
+                    ]
+                }
+            }
+        return {
+            "optionChain": {
+                "result": [
+                    {
+                        "expirationDates": [exp_near_ts, exp_far_ts],
+                        "options": [
+                            {
+                                "expirationDate": exp_near_ts,
+                                "calls": [
+                                    {"strike": 120.0, "bid": 2.4, "ask": 2.6, "lastPrice": 2.5, "impliedVolatility": 0.28}
+                                ],
+                                "puts": [
+                                    {"strike": 120.0, "bid": 2.2, "ask": 2.4, "lastPrice": 2.3, "impliedVolatility": 0.29}
+                                ],
+                            }
+                        ],
+                    }
+                ]
+            }
+        }
+
+    monkeypatch.setattr(yd_mod, "_yahoo_direct_get_json", _fake_direct_get)
+    yd_mod._RECENT_CHAIN_CACHE.clear()
+
+    upcoming, recent_eps = yd_mod.fetch_yahoo_quote_summary_earnings("WMT")
+    assert upcoming == RawEarningsRelease(
+        earnings_date=date(2027, 2, 18),
+        session="BMO",
+        eps_estimate=0.78,
+        eps_actual=None,
+        eps_surprise_pct=None,
+    )
+    assert recent_eps == [(date(2026, 10, 31), 0.64, 0.65, 2.16)]
+
+    exps = yd_mod.fetch_yahoo_v7_options_expirations("WMT")
+    assert exps == ["2026-12-11", "2026-12-25"]
+    assert len(calls_made) == 2
+
+    # Nearest expiry chain was cached from initial /v7/finance/options call -> zero extra network trip!
+    chain_near = yd_mod.fetch_yahoo_v7_option_chain("WMT", "2026-12-11")
+    assert chain_near is not None
+    assert chain_near.calls[0].strike == 120.0
+    assert len(calls_made) == 2

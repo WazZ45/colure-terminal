@@ -3,6 +3,25 @@
 (function () {
   "use strict";
 
+  const VALID_TABS = new Set(["earnings", "macro", "screener"]);
+  const VALID_MACRO_EVENTS = new Set(["FOMC", "CPI", "NFP"]);
+  const VALID_MACRO_ASSETS = new Set(["SPY", "QQQ", "TLT", "GLD", "IWM"]);
+  const VALID_SCREENER_FILTERS = new Set(["all", "rich", "fair", "cheap", "momentum", "mean-rev"]);
+  const VALID_SCREENER_SORT_KEYS = new Set([
+    "ticker",
+    "spot_price",
+    "days_until_earnings",
+    "implied_move_pct",
+    "avg_realized_move_pct",
+    "valuation_vs_history",
+    "eps_beat_rate_pct",
+    "up_rate_pct",
+    "follow_through_pct",
+    "avg_drift_5d_pct",
+    "straddle_theta_daily",
+  ]);
+  const SCREENER_DEFAULT_ASC_KEYS = new Set(["ticker", "days_until_earnings", "straddle_theta_daily"]);
+
   const state = {
     activeTab: "earnings",
     ticker: "NVDA",
@@ -10,13 +29,27 @@
     chartMetric: "day1_move_pct",
     currentReport: null,
     earningsLoading: false,
+    earningsLoadedOnce: false,
+    earningsLoadedQuarters: null,
     currentFundamentals: null,
     upcomingItems: [],
     macroEvent: "FOMC",
     macroAsset: "SPY",
+    macroVixMin: "",
+    macroVixMax: "",
     currentMacroReport: null,
     macroLoading: false,
     macroLoadedOnce: false,
+    lastMacroQueryKey: "",
+    screenerItems: [],
+    screenerMeta: { as_of: null, quarters: 12, watchlist_size: 0, cached_count: 0 },
+    screenerFilter: "all",
+    screenerSearch: "",
+    screenerSortKey: "days_until_earnings",
+    screenerSortDir: "asc",
+    screenerLoading: false,
+    screenerLoadedOnce: false,
+    screenerLoadedQuarters: null,
   };
 
   // --- Utilities ---
@@ -170,23 +203,236 @@
     }
   }
 
+  // --- URL Deep-Linking & History Sync ---
+  function parseUrlState(search = window.location.search) {
+    const params = new URLSearchParams(search || "");
+    const rawTab = (params.get("tab") || "").trim().toLowerCase();
+    const tab = VALID_TABS.has(rawTab) ? rawTab : "earnings";
+
+    const rawTicker = (params.get("ticker") || "").trim().toUpperCase();
+    const ticker = /^[A-Z0-9.\-^]{1,12}$/.test(rawTicker) ? rawTicker : "NVDA";
+
+    const rawQuarters = parseInt(params.get("quarters") || "", 10);
+    const quarters = Number.isInteger(rawQuarters) && rawQuarters >= 1 && rawQuarters <= 20 ? rawQuarters : 12;
+
+    const rawEvent = (params.get("event") || "").trim().toUpperCase();
+    const event = VALID_MACRO_EVENTS.has(rawEvent) ? rawEvent : "FOMC";
+
+    const rawAsset = (params.get("asset") || "").trim().toUpperCase();
+    const asset = VALID_MACRO_ASSETS.has(rawAsset) ? rawAsset : "SPY";
+
+    const rawVixMin = (params.get("vix_min") || "").trim();
+    const vixMin = rawVixMin !== "" && isFiniteNum(rawVixMin) && Number(rawVixMin) >= 0 ? rawVixMin : "";
+
+    const rawVixMax = (params.get("vix_max") || "").trim();
+    const vixMax = rawVixMax !== "" && isFiniteNum(rawVixMax) && Number(rawVixMax) >= 0 ? rawVixMax : "";
+
+    const rawFilter = (params.get("filter") || "").trim().toLowerCase();
+    const filter = VALID_SCREENER_FILTERS.has(rawFilter) ? rawFilter : "all";
+
+    const rawSort = (params.get("sort") || "").trim();
+    const sort = VALID_SCREENER_SORT_KEYS.has(rawSort) ? rawSort : "days_until_earnings";
+
+    const rawDir = (params.get("dir") || "").trim().toLowerCase();
+    const dir =
+      rawDir === "asc" || rawDir === "desc"
+        ? rawDir
+        : SCREENER_DEFAULT_ASC_KEYS.has(sort)
+        ? "asc"
+        : "desc";
+
+    const searchQ = (params.get("search") || params.get("q") || "").trim().toUpperCase().slice(0, 10);
+
+    return { tab, ticker, quarters, event, asset, vixMin, vixMax, filter, sort, dir, search: searchQ };
+  }
+
+  function buildUrlForState() {
+    const params = new URLSearchParams();
+    if (state.activeTab === "macro") {
+      params.set("tab", "macro");
+      params.set("event", state.macroEvent);
+      params.set("asset", state.macroAsset);
+      const vMin = ($("macro-vix-min") ? $("macro-vix-min").value : state.macroVixMin).trim();
+      const vMax = ($("macro-vix-max") ? $("macro-vix-max").value : state.macroVixMax).trim();
+      if (vMin !== "") params.set("vix_min", vMin);
+      if (vMax !== "") params.set("vix_max", vMax);
+    } else if (state.activeTab === "screener") {
+      params.set("tab", "screener");
+      if (state.screenerFilter && state.screenerFilter !== "all") {
+        params.set("filter", state.screenerFilter);
+      }
+      params.set("sort", state.screenerSortKey);
+      params.set("dir", state.screenerSortDir);
+      if (state.quarters !== 12) {
+        params.set("quarters", String(state.quarters));
+      }
+      if (state.screenerSearch) {
+        params.set("search", state.screenerSearch);
+      }
+    } else {
+      params.set("tab", "earnings");
+      params.set("ticker", state.ticker);
+      params.set("quarters", String(state.quarters));
+    }
+    return `${window.location.pathname}?${params.toString()}`;
+  }
+
+  function syncUrlState(mode = "push") {
+    if (!mode || !window.history || typeof window.history.pushState !== "function") return;
+    const nextUrl = buildUrlForState();
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    if (nextUrl === currentUrl) return;
+    const snapshot = { tab: state.activeTab, ticker: state.ticker, quarters: state.quarters };
+    if (mode === "replace") {
+      window.history.replaceState(snapshot, "", nextUrl);
+    } else {
+      window.history.pushState(snapshot, "", nextUrl);
+    }
+  }
+
+  function setQuartersControl(quarters) {
+    const sel = $("quarters-select");
+    if (!sel) return;
+    const valStr = String(quarters);
+    const hasOpt = Array.from(sel.options).some((opt) => opt.value === valStr);
+    if (hasOpt) {
+      sel.value = valStr;
+    }
+  }
+
+  function applyUrlState(parsed, { historyMode = null } = {}) {
+    state.ticker = parsed.ticker;
+    state.quarters = parsed.quarters;
+    state.macroEvent = parsed.event;
+    state.macroAsset = parsed.asset;
+    state.macroVixMin = parsed.vixMin;
+    state.macroVixMax = parsed.vixMax;
+    state.screenerFilter = parsed.filter;
+    state.screenerSortKey = parsed.sort;
+    state.screenerSortDir = parsed.dir;
+    state.screenerSearch = parsed.search;
+
+    if ($("ticker-input")) $("ticker-input").value = parsed.ticker;
+    setQuartersControl(parsed.quarters);
+    if ($("macro-vix-min")) $("macro-vix-min").value = parsed.vixMin;
+    if ($("macro-vix-max")) $("macro-vix-max").value = parsed.vixMax;
+    if ($("screener-search-input")) $("screener-search-input").value = parsed.search;
+
+    syncActiveWatch();
+    syncMacroControls();
+    syncScreenerControls();
+    setTab(parsed.tab, { historyMode: null, autoLoad: false });
+
+    if (parsed.tab === "earnings") {
+      const needsLoad =
+        !state.earningsLoadedOnce ||
+        !state.currentReport ||
+        state.currentReport.ticker !== parsed.ticker ||
+        state.earningsLoadedQuarters !== parsed.quarters;
+      if (needsLoad) {
+        loadEarningsReport(parsed.ticker, parsed.quarters, false);
+      }
+    } else if (parsed.tab === "macro") {
+      if (!state.macroLoadedOnce) {
+        state.macroLoadedOnce = true;
+        loadMacroUpcoming();
+      }
+      const macroKey = `${parsed.event}|${parsed.asset}|${parsed.vixMin}|${parsed.vixMax}`;
+      if (!state.currentMacroReport || state.lastMacroQueryKey !== macroKey) {
+        loadMacroReport();
+      }
+    } else if (parsed.tab === "screener") {
+      if (!state.screenerLoadedOnce || state.screenerLoadedQuarters !== parsed.quarters) {
+        loadScreener(parsed.quarters);
+      } else if (state.screenerMeta.cached_count > 0) {
+        renderScreenerTable();
+      }
+    }
+
+    if (historyMode) {
+      syncUrlState(historyMode);
+    }
+  }
+
+  let copyLinkTimer = null;
+
+  async function copyCurrentLink() {
+    syncUrlState("replace");
+    const url = window.location.href;
+    let copied = false;
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(url);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+
+    if (!copied) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = url;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "-9999px";
+        ta.style.left = "-9999px";
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch {
+        copied = false;
+      }
+    }
+
+    const btn = $("copy-link-btn");
+    if (!btn) return;
+    if (copyLinkTimer) clearTimeout(copyLinkTimer);
+    btn.textContent = copied ? "Copied ✓" : "Copy Failed";
+    btn.classList.toggle("copied", copied);
+    copyLinkTimer = setTimeout(() => {
+      btn.textContent = "Copy Link";
+      btn.classList.remove("copied");
+      copyLinkTimer = null;
+    }, 1500);
+  }
+
   // --- Tab Switching ---
-  function setTab(tab) {
-    state.activeTab = tab;
+  function setTab(tab, options = {}) {
+    const { historyMode = "push", autoLoad = true } = options;
+    const nextTab = VALID_TABS.has(tab) ? tab : "earnings";
+    state.activeTab = nextTab;
+
     document.querySelectorAll(".mode-tab").forEach((btn) => {
-      const active = btn.dataset.tab === tab;
+      const active = btn.dataset.tab === nextTab;
       btn.classList.toggle("active", active);
       btn.setAttribute("aria-selected", active ? "true" : "false");
     });
-    $("workspace-earnings").classList.toggle("active", tab === "earnings");
-    $("workspace-macro").classList.toggle("active", tab === "macro");
-
-    if (tab === "macro" && !state.macroLoadedOnce) {
-      state.macroLoadedOnce = true;
-      loadMacroUpcoming();
-      loadMacroReport();
+    $("workspace-earnings").classList.toggle("active", nextTab === "earnings");
+    $("workspace-macro").classList.toggle("active", nextTab === "macro");
+    const screenerWs = $("workspace-screener");
+    if (screenerWs) {
+      screenerWs.classList.toggle("active", nextTab === "screener");
     }
+
+    if (autoLoad) {
+      if (nextTab === "earnings" && !state.earningsLoadedOnce) {
+        loadEarningsReport(state.ticker, state.quarters, false);
+      } else if (nextTab === "macro" && !state.macroLoadedOnce) {
+        state.macroLoadedOnce = true;
+        loadMacroUpcoming();
+        loadMacroReport();
+      } else if (nextTab === "screener") {
+        loadScreener(state.quarters);
+      }
+    }
+
     syncTopbarCardActions();
+    if (historyMode) {
+      syncUrlState(historyMode);
+    }
   }
 
   // --- Upcoming Earnings Left Rail ---
@@ -249,6 +495,7 @@
         if (sym) {
           $("ticker-input").value = sym;
           loadEarningsReport(sym, state.quarters, false);
+          syncUrlState("push");
         }
       });
     });
@@ -271,8 +518,11 @@
     state.ticker = ticker;
     state.quarters = Number(quarters) || 12;
     state.earningsLoading = true;
+    state.earningsLoadedOnce = true;
+    state.earningsLoadedQuarters = state.quarters;
     state.currentReport = null;
     $("ticker-input").value = ticker;
+    setQuartersControl(state.quarters);
 
     syncActiveWatch();
     renderUpcomingList();
@@ -333,6 +583,9 @@
     const params = new URLSearchParams({ asset: state.macroAsset });
     const vMin = $("macro-vix-min").value.trim();
     const vMax = $("macro-vix-max").value.trim();
+    state.macroVixMin = vMin;
+    state.macroVixMax = vMax;
+    state.lastMacroQueryKey = `${state.macroEvent}|${state.macroAsset}|${vMin}|${vMax}`;
     if (vMin !== "") params.set("vix_min", vMin);
     if (vMax !== "") params.set("vix_max", vMax);
     params.set("download", download ? "true" : "false");
@@ -342,6 +595,16 @@
   function syncTopbarCardActions() {
     const dlBtn = $("download-card-btn");
     const prevBtn = $("preview-card-btn");
+
+    if (state.activeTab === "screener") {
+      dlBtn.classList.add("disabled");
+      dlBtn.setAttribute("aria-disabled", "true");
+      dlBtn.title = "Open a ticker or macro study to export PNG Card";
+      dlBtn.setAttribute("aria-label", "Download PNG Card (unavailable in Screener)");
+      prevBtn.disabled = true;
+      prevBtn.title = "Open a ticker or macro study to preview PNG Card";
+      return;
+    }
 
     if (state.activeTab === "macro") {
       const enabled = Boolean(state.currentMacroReport) && !state.macroLoading;
@@ -353,6 +616,7 @@
       dlBtn.classList.toggle("disabled", !enabled);
       dlBtn.setAttribute("aria-disabled", enabled ? "false" : "true");
       prevBtn.disabled = !enabled;
+      prevBtn.title = `Preview ${state.macroEvent} · ${state.macroAsset} Macro PNG Card`;
       return;
     }
 
@@ -367,6 +631,7 @@
     dlBtn.classList.toggle("disabled", !enabled);
     dlBtn.setAttribute("aria-disabled", enabled ? "false" : "true");
     prevBtn.disabled = !enabled;
+    prevBtn.title = "Preview Earnings Memory PNG Card";
   }
 
   function renderEarningsReport(report) {
@@ -385,6 +650,18 @@
 
     // Compact Ticker Header
     $("hero-ticker").textContent = report.ticker;
+    const companyEl = $("hero-company-name");
+    if (companyEl) {
+      const compName =
+        report.company_name ||
+        (state.currentFundamentals &&
+        state.currentFundamentals.ticker === report.ticker &&
+        state.currentFundamentals.company_name) ||
+        "";
+      companyEl.textContent = compName;
+      companyEl.title = compName;
+      companyEl.classList.toggle("hidden", !compName);
+    }
     $("hero-spot").textContent = `$${Number(report.spot_price || 0).toFixed(2)}`;
     $("hero-asof").textContent = `As of ${report.as_of || "N/A"}`;
 
@@ -751,16 +1028,18 @@
       const exceeds = impliedMove !== null && Math.abs(v) > impliedMove;
       const fill = isPos ? "#22C55E" : "#EF4444";
       const opacity = exceeds ? "0.94" : "0.78";
+      const animCls = isPos ? "bar-anim-up" : "bar-anim-down";
+      const delayMs = idx * 42;
 
       svgParts.push(
-        `<rect class="bar-hit" data-idx="${idx}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="${opacity}" />`
+        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="${opacity}" />`
       );
 
       if (showAllBarLabels) {
         let lblY = isPos ? by - 5 : by + bh + 11;
         lblY = Math.max(12, Math.min(height - padB + 4, lblY));
         svgParts.push(
-          `<text x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</text>`
+          `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</text>`
         );
       }
     });
@@ -905,6 +1184,12 @@
     const summary = data.summary || {};
     const rawQuarters = Array.isArray(data.quarters) ? data.quarters : [];
     const ticker = data.ticker || state.ticker;
+    const companyEl = $("hero-company-name");
+    if (companyEl && data.company_name && ticker === state.ticker && !companyEl.textContent.trim()) {
+      companyEl.textContent = data.company_name;
+      companyEl.title = data.company_name;
+      companyEl.classList.remove("hidden");
+    }
 
     const metaParts = [];
     if (data.company_name) metaParts.push(data.company_name);
@@ -1069,18 +1354,20 @@
       const by = Math.min(yv, zeroY);
       const bh = Math.max(2, Math.abs(yv - zeroY));
       const fill = v >= 0 ? "#E5A93B" : "#EF4444";
+      const animCls = v >= 0 ? "bar-anim-up" : "bar-anim-down";
+      const delayMs = idx * 50;
 
       svgParts.push(
-        `<rect class="bar-hit" data-idx="${idx}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(
+        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(
           1
         )}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="0.84" />`
       );
 
       const lblY = v >= 0 ? Math.max(12, by - 5) : Math.min(height - padB + 4, by + bh + 11);
       svgParts.push(
-        `<text x="${cx.toFixed(1)}" y="${lblY.toFixed(
+        `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(
           1
-        )}" text-anchor="middle" fill="#E6E8EC" font-size="8.5" font-weight="600" font-family="IBM Plex Mono, Consolas, monospace" style="paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;">${escapeHtml(
+        )}" text-anchor="middle" fill="#E6E8EC" font-size="8.5" font-weight="600" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;">${escapeHtml(
           fmtUsdMillionsCompact(v)
         )}</text>`
       );
@@ -1253,6 +1540,7 @@
           if (ev) {
             state.macroEvent = ev;
             syncMacroControls();
+            syncUrlState("push");
             loadMacroReport();
           }
         });
@@ -1293,6 +1581,9 @@
     const params = new URLSearchParams({ asset: state.macroAsset });
     const vMin = $("macro-vix-min").value.trim();
     const vMax = $("macro-vix-max").value.trim();
+    state.macroVixMin = vMin;
+    state.macroVixMax = vMax;
+    state.lastMacroQueryKey = `${state.macroEvent}|${state.macroAsset}|${vMin}|${vMax}`;
     if (vMin !== "") params.set("vix_min", vMin);
     if (vMax !== "") params.set("vix_max", vMax);
 
@@ -1434,8 +1725,10 @@
       const by = Math.min(yv, zeroY);
       const bh = Math.max(2, Math.abs(yv - zeroY));
       const fill = v >= 0 ? "#22C55E" : "#EF4444";
+      const animCls = v >= 0 ? "bar-anim-up" : "bar-anim-down";
+      const delayMs = i * 28;
       parts.push(
-        `<rect class="bar-hit" data-idx="${i}" x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="0.86" />`
+        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${i}" x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="0.86" />`
       );
       if (events.length <= 16 || i % 2 === 0) {
         parts.push(
@@ -1467,27 +1760,518 @@
     });
   }
 
+  // --- Catalyst Screener Workspace ---
+  let screenerAbortController = null;
+  let screenerRequestSeq = 0;
+
+  function syncScreenerControls() {
+    document.querySelectorAll("#screener-filter-pills .seg-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.filter === state.screenerFilter);
+    });
+  }
+
+  function valuationRank(val) {
+    const lower = String(val || "").toLowerCase();
+    if (lower === "rich") return 3;
+    if (lower === "fair") return 2;
+    if (lower === "cheap") return 1;
+    return null;
+  }
+
+  function getFilteredSortedScreenerItems() {
+    const filter = state.screenerFilter;
+    const search = state.screenerSearch.trim().toUpperCase();
+
+    const filtered = state.screenerItems.filter((item) => {
+      if (search) {
+        const symMatch = String(item.ticker || "").toUpperCase().includes(search);
+        const nameMatch = String(item.company_name || "").toUpperCase().includes(search);
+        if (!symMatch && !nameMatch) return false;
+      }
+      if (filter === "rich" || filter === "fair" || filter === "cheap") {
+        return String(item.valuation_vs_history || "").toLowerCase() === filter;
+      }
+      if (filter === "momentum" || filter === "mean-rev") {
+        return String(item.intraday_style || "").toLowerCase() === filter;
+      }
+      return true;
+    });
+
+    const key = state.screenerSortKey;
+    const dir = state.screenerSortDir === "desc" ? -1 : 1;
+
+    return [...filtered].sort((a, b) => {
+      const symCmp = String(a.ticker || "").localeCompare(String(b.ticker || ""));
+
+      if (key === "ticker") {
+        return symCmp * dir;
+      }
+
+      if (key === "valuation_vs_history") {
+        const ra = valuationRank(a.valuation_vs_history);
+        const rb = valuationRank(b.valuation_vs_history);
+        if (ra === null && rb === null) return symCmp;
+        if (ra === null) return 1;
+        if (rb === null) return -1;
+        if (ra !== rb) return (ra - rb) * dir;
+        return symCmp;
+      }
+
+      if (key === "days_until_earnings") {
+        const da = isFiniteNum(a.days_until_earnings) ? Number(a.days_until_earnings) : null;
+        const db = isFiniteNum(b.days_until_earnings) ? Number(b.days_until_earnings) : null;
+        if (da === null && db === null) return symCmp;
+        if (da === null) return 1;
+        if (db === null) return -1;
+        const aUpcoming = da >= 0;
+        const bUpcoming = db >= 0;
+        if (aUpcoming !== bUpcoming) return aUpcoming ? -1 : 1;
+        if (da !== db) return (da - db) * dir;
+        return symCmp;
+      }
+
+      const va = isFiniteNum(a[key]) ? Number(a[key]) : null;
+      const vb = isFiniteNum(b[key]) ? Number(b[key]) : null;
+      if (va === null && vb === null) return symCmp;
+      if (va === null) return 1;
+      if (vb === null) return -1;
+      if (va !== vb) return (va - vb) * dir;
+      return symCmp;
+    });
+  }
+
+  function updateScreenerSortHeaders() {
+    document.querySelectorAll("#screener-table thead th.sortable").forEach((th) => {
+      const active = th.dataset.sort === state.screenerSortKey;
+      th.classList.toggle("sort-active", active);
+      th.setAttribute("aria-sort", active ? (state.screenerSortDir === "asc" ? "ascending" : "descending") : "none");
+      const ind = th.querySelector(".sort-ind");
+      if (ind) {
+        ind.textContent = active ? (state.screenerSortDir === "asc" ? "▲" : "▼") : "";
+      }
+    });
+  }
+
+  function navigateToTickerFromScreener(sym) {
+    const ticker = String(sym || "").trim().toUpperCase();
+    if (!ticker) return;
+    state.ticker = ticker;
+    if ($("ticker-input")) $("ticker-input").value = ticker;
+    setTab("earnings", { historyMode: null, autoLoad: false });
+    loadEarningsReport(ticker, state.quarters, false);
+    syncUrlState("push");
+  }
+
+  async function loadScreener(quarters = state.quarters) {
+    const q = Number(quarters) || 12;
+    if (screenerAbortController) {
+      screenerAbortController.abort();
+    }
+    screenerAbortController = new AbortController();
+    const reqId = ++screenerRequestSeq;
+
+    state.screenerLoading = true;
+    const showSpinner =
+      !state.screenerLoadedOnce ||
+      state.screenerLoadedQuarters !== q ||
+      state.screenerItems.length === 0;
+    $("screener-error").classList.add("hidden");
+    if (showSpinner) {
+      $("screener-empty").classList.add("hidden");
+      $("screener-panel").classList.add("hidden");
+      $("screener-loading").classList.remove("hidden");
+    }
+
+    const url = `/api/v1/earnings/screener?quarters=${encodeURIComponent(q)}`;
+    try {
+      const resp = await fetch(url, { signal: screenerAbortController.signal });
+      if (reqId !== screenerRequestSeq) return;
+      if (!resp.ok) {
+        let detail = `HTTP ${resp.status}`;
+        try {
+          const errJson = await resp.json();
+          if (errJson && errJson.detail) detail = errJson.detail;
+        } catch {
+          // ignore parse error
+        }
+        throw new Error(detail);
+      }
+      const data = await resp.json();
+      if (reqId !== screenerRequestSeq) return;
+
+      const items = Array.isArray(data.items) ? data.items : [];
+      state.screenerLoading = false;
+      state.screenerLoadedOnce = true;
+      state.screenerLoadedQuarters = q;
+      state.screenerItems = items;
+      state.screenerMeta = {
+        as_of: data.as_of || null,
+        quarters: data.quarters || q,
+        watchlist_size: Number(data.watchlist_size ?? 0),
+        cached_count: Number(data.cached_count ?? items.length),
+      };
+
+      $("screener-loading").classList.add("hidden");
+
+      if (state.screenerMeta.cached_count === 0 || !items.length) {
+        $("screener-panel").classList.add("hidden");
+        $("screener-meta-badge").textContent = `Showing 0 / 0 cached tickers`;
+        $("screener-empty").classList.remove("hidden");
+        return;
+      }
+
+      $("screener-empty").classList.add("hidden");
+      renderScreenerTable();
+      $("screener-panel").classList.remove("hidden");
+    } catch (err) {
+      if (err && err.name === "AbortError") return;
+      if (reqId !== screenerRequestSeq) return;
+      state.screenerLoading = false;
+      $("screener-loading").classList.add("hidden");
+      const errBox = $("screener-error");
+      errBox.textContent = `Unable to load catalyst screener: ${err.message}`;
+      errBox.classList.remove("hidden");
+    }
+  }
+
+  function renderScreenerTable() {
+    const tbody = $("screener-tbody");
+    const rows = getFilteredSortedScreenerItems();
+    const cachedCount = state.screenerMeta.cached_count;
+
+    $("screener-meta-badge").textContent = `Showing ${rows.length} / ${cachedCount} cached tickers`;
+    $("screener-table-meta").textContent = `${state.screenerMeta.quarters}Q Study · Watchlist ${
+      state.screenerMeta.watchlist_size
+    }${state.screenerMeta.as_of ? ` · As of ${state.screenerMeta.as_of}` : ""} · Click row to open Earnings Memory`;
+
+    updateScreenerSortHeaders();
+
+    if (!rows.length) {
+      tbody.innerHTML =
+        '<tr><td colspan="11" style="text-align:center;color:#5C6470;padding:22px;">No cached tickers match the active filter.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = rows
+      .map((item) => {
+        const sym = String(item.ticker || "");
+        const staleTag = item.stale
+          ? '<span class="stale-tag mono" title="Cached report has passed TTL">STALE</span>'
+          : "";
+
+        // Next earnings date + D-N
+        let nextEarnHtml = '<span class="text-muted mono">TBD</span>';
+        if (item.next_earnings_date) {
+          let ddayHtml = "";
+          if (isFiniteNum(item.days_until_earnings)) {
+            const d = Number(item.days_until_earnings);
+            const dCls = d >= 0 && d <= 5 ? "dday-urgent" : d >= 0 && d <= 14 ? "dday-near" : "";
+            const dTxt = d >= 0 ? `D-${d}` : `D+${Math.abs(d)}`;
+            ddayHtml = `<span class="screener-dday mono ${dCls}">${dTxt}</span>`;
+          }
+          nextEarnHtml = `<span class="screener-earn-cell"><span class="mono text-secondary">${escapeHtml(
+            item.next_earnings_date
+          )}</span>${ddayHtml}</span>`;
+        }
+
+        // Implied Move (amber)
+        const impliedHtml = isFiniteNum(item.implied_move_pct)
+          ? `<span class="screener-implied" title="${
+              item.is_pure_implied ? "Pure Earnings Implied Move" : "Total Expiry Implied Move"
+            }">${fmtAbsPm(item.implied_move_pct, 2)}</span>`
+          : '<span class="text-muted">—</span>';
+
+        // Realized Move
+        const realizedTitle = isFiniteNum(item.median_realized_move_pct)
+          ? `Median realized: ${fmtAbsPm(item.median_realized_move_pct, 2)}`
+          : "";
+        const realizedHtml = isFiniteNum(item.avg_realized_move_pct)
+          ? fmtAbsPm(item.avg_realized_move_pct, 2)
+          : '<span class="text-muted">—</span>';
+
+        // Pricing badge
+        const valRaw = String(item.valuation_vs_history || "N/A");
+        const valLower = valRaw.toLowerCase();
+        const valCls =
+          valLower === "rich"
+            ? "val-rich"
+            : valLower === "cheap"
+            ? "val-cheap"
+            : valLower === "fair"
+            ? "val-fair"
+            : "val-na";
+
+        // Follow-thru + intraday style tag
+        const styleRaw = String(item.intraday_style || "N/A");
+        const styleLower = styleRaw.toLowerCase();
+        const styleCls =
+          styleLower === "momentum"
+            ? "val-cheap"
+            : styleLower === "mean-rev"
+            ? "val-fair"
+            : "val-na";
+        const ftValHtml = isFiniteNum(item.follow_through_pct)
+          ? `<span>${Math.round(Number(item.follow_through_pct))}%</span>`
+          : '<span class="text-muted">—</span>';
+        const styleTagHtml =
+          styleLower !== "n/a" && styleRaw
+            ? `<span class="val-tag screener-style-tag mono ${styleCls}">${escapeHtml(styleRaw)}</span>`
+            : "";
+
+        // 5D Drift with arrow + semantic color
+        const driftHtml = isFiniteNum(item.avg_drift_5d_pct)
+          ? fmtArrowSigned(item.avg_drift_5d_pct, 2)
+          : '<span class="text-muted">—</span>';
+
+        // Theta Burn (-$X.XX/d)
+        const thetaHtml = isFiniteNum(item.straddle_theta_daily)
+          ? fmtDollarSigned(item.straddle_theta_daily, 2, "/d")
+          : '<span class="text-muted">—</span>';
+
+        return `
+          <tr class="screener-row" data-ticker="${escapeHtml(sym)}" tabindex="0" title="Open ${escapeHtml(
+            sym
+          )} in Earnings Memory">
+            <td>
+              <div class="screener-ticker-wrap">
+                <span class="screener-ticker-cell">
+                  <span class="screener-ticker-sym mono">${escapeHtml(sym)}</span>
+                  ${staleTag}
+                </span>
+                ${
+                  item.company_name
+                    ? `<span class="screener-ticker-name" title="${escapeHtml(item.company_name)}">${escapeHtml(
+                        item.company_name
+                      )}</span>`
+                    : ""
+                }
+              </div>
+            </td>
+            <td class="num mono">${isFiniteNum(item.spot_price) ? `$${Number(item.spot_price).toFixed(2)}` : "—"}</td>
+            <td>${nextEarnHtml}</td>
+            <td class="num mono">${impliedHtml}</td>
+            <td class="num mono" title="${escapeHtml(realizedTitle)}">${realizedHtml}</td>
+            <td><span class="val-tag mono ${valCls}">${escapeHtml(valRaw.toUpperCase())}</span></td>
+            <td class="num mono">${
+              isFiniteNum(item.eps_beat_rate_pct) ? `${Math.round(Number(item.eps_beat_rate_pct))}%` : '<span class="text-muted">—</span>'
+            }</td>
+            <td class="num mono">${
+              isFiniteNum(item.up_rate_pct) ? `${Math.round(Number(item.up_rate_pct))}%` : '<span class="text-muted">—</span>'
+            }</td>
+            <td class="num mono"><span class="screener-ft-wrap">${ftValHtml}${styleTagHtml}</span></td>
+            <td class="num mono ${signClass(item.avg_drift_5d_pct)}">${driftHtml}</td>
+            <td class="num mono ${signClass(item.straddle_theta_daily)}">${thetaHtml}</td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    tbody.querySelectorAll(".screener-row").forEach((row) => {
+      row.addEventListener("click", () => {
+        navigateToTickerFromScreener(row.dataset.ticker);
+      });
+      row.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          navigateToTickerFromScreener(row.dataset.ticker);
+        }
+      });
+    });
+  }
+
   // --- Event Binding & Keyboard Shortcuts ---
   function init() {
     // Workspace Tabs
     document.querySelectorAll(".mode-tab").forEach((btn) => {
-      btn.addEventListener("click", () => setTab(btn.dataset.tab));
+      btn.addEventListener("click", () => setTab(btn.dataset.tab, { historyMode: "push" }));
     });
 
-    // Universal Ticker Search
-    $("ticker-form").addEventListener("submit", (e) => {
-      e.preventDefault();
-      if (state.activeTab !== "earnings") {
-        setTab("earnings");
+    // Copy Link Button
+    const copyLinkBtn = $("copy-link-btn");
+    if (copyLinkBtn) {
+      copyLinkBtn.addEventListener("click", copyCurrentLink);
+    }
+
+    // Universal Ticker Search + Instant Autocomplete
+    const tickerInput = $("ticker-input");
+    const suggestMenu = $("ticker-suggest-menu");
+    let suggestItems = [];
+    let suggestActiveIdx = -1;
+    let suggestLastQuery = "";
+    let suggestDebounce = null;
+    let suggestAbort = null;
+
+    function closeSuggestMenu() {
+      suggestItems = [];
+      suggestActiveIdx = -1;
+      suggestLastQuery = "";
+      if (suggestMenu) {
+        suggestMenu.classList.add("hidden");
+        suggestMenu.innerHTML = "";
       }
-      loadEarningsReport($("ticker-input").value, $("quarters-select").value, false);
+      if (tickerInput) tickerInput.setAttribute("aria-expanded", "false");
+    }
+
+    function selectSuggestion(sym) {
+      const clean = String(sym || "").trim().toUpperCase();
+      if (!clean) return;
+      tickerInput.value = clean;
+      closeSuggestMenu();
+      const q = Number($("quarters-select").value) || 12;
+      setTab("earnings", { historyMode: null, autoLoad: false });
+      loadEarningsReport(clean, q, false);
+      syncUrlState("push");
+    }
+
+    function renderSuggestMenu() {
+      if (!suggestMenu) return;
+      if (!suggestItems.length) {
+        closeSuggestMenu();
+        return;
+      }
+      suggestMenu.innerHTML = suggestItems
+        .map(
+          (item, i) => `
+          <button
+            type="button"
+            class="suggest-item${i === suggestActiveIdx ? " active" : ""}"
+            role="option"
+            aria-selected="${i === suggestActiveIdx ? "true" : "false"}"
+            data-ticker="${escapeHtml(item.ticker)}"
+            data-idx="${i}"
+          >
+            <span class="suggest-sym mono">${escapeHtml(item.ticker)}</span>
+            <span class="suggest-name">${escapeHtml(item.company_name || "")}</span>
+          </button>
+        `
+        )
+        .join("");
+      suggestMenu.classList.remove("hidden");
+      if (tickerInput) tickerInput.setAttribute("aria-expanded", "true");
+
+      suggestMenu.querySelectorAll(".suggest-item").forEach((btn) => {
+        btn.addEventListener("mousedown", (evt) => {
+          evt.preventDefault();
+          selectSuggestion(btn.dataset.ticker);
+        });
+      });
+    }
+
+    async function fetchSuggestions(rawQuery) {
+      const q = String(rawQuery || "").trim();
+      if (!q) {
+        closeSuggestMenu();
+        return;
+      }
+      if (suggestAbort) suggestAbort.abort();
+      suggestAbort = new AbortController();
+      try {
+        const resp = await fetch(`/api/v1/earnings/search?q=${encodeURIComponent(q)}&limit=8`, {
+          signal: suggestAbort.signal,
+        });
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (tickerInput.value.trim().toUpperCase() !== q.toUpperCase()) return;
+        suggestItems = Array.isArray(data.items) ? data.items : [];
+        suggestLastQuery = q.toUpperCase();
+        suggestActiveIdx = suggestItems.length ? 0 : -1;
+        renderSuggestMenu();
+      } catch (err) {
+        if (err && err.name !== "AbortError") closeSuggestMenu();
+      }
+    }
+
+    if (tickerInput) {
+      tickerInput.addEventListener("input", () => {
+        clearTimeout(suggestDebounce);
+        const val = tickerInput.value.trim();
+        if (!val) {
+          closeSuggestMenu();
+          return;
+        }
+        suggestDebounce = setTimeout(() => fetchSuggestions(val), 70);
+      });
+
+      tickerInput.addEventListener("keydown", (e) => {
+        if (!suggestItems.length) return;
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          suggestActiveIdx = (suggestActiveIdx + 1) % suggestItems.length;
+          renderSuggestMenu();
+        } else if (e.key === "ArrowUp") {
+          e.preventDefault();
+          suggestActiveIdx = (suggestActiveIdx - 1 + suggestItems.length) % suggestItems.length;
+          renderSuggestMenu();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          closeSuggestMenu();
+        }
+      });
+
+      tickerInput.addEventListener("blur", () => {
+        setTimeout(closeSuggestMenu, 120);
+      });
+    }
+
+    document.addEventListener("click", (e) => {
+      if (suggestMenu && !suggestMenu.classList.contains("hidden")) {
+        const wrap = tickerInput && tickerInput.closest(".search-box-wrap");
+        if (wrap && !wrap.contains(e.target)) closeSuggestMenu();
+      }
+    });
+
+    $("ticker-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      clearTimeout(suggestDebounce);
+      const raw = tickerInput.value.trim();
+      const rawUp = raw.toUpperCase();
+      if (!rawUp) return;
+
+      // Use already-loaded suggestions for this exact query, or resolve company name on submit (<3ms)
+      let items = suggestLastQuery === rawUp ? suggestItems : [];
+      if (!items.length) {
+        try {
+          const resp = await fetch(`/api/v1/earnings/search?q=${encodeURIComponent(raw)}&limit=5`);
+          if (resp.ok) {
+            const data = await resp.json();
+            items = Array.isArray(data.items) ? data.items : [];
+          }
+        } catch {
+          items = [];
+        }
+      }
+
+      if (items.length) {
+        const exact = items.find((it) => String(it.ticker || "").toUpperCase() === rawUp);
+        if (exact) {
+          selectSuggestion(exact.ticker);
+          return;
+        }
+        const chosen =
+          suggestLastQuery === rawUp && suggestActiveIdx >= 0 && items[suggestActiveIdx]
+            ? items[suggestActiveIdx]
+            : items[0];
+        if (chosen && chosen.ticker) {
+          selectSuggestion(chosen.ticker);
+          return;
+        }
+      }
+
+      selectSuggestion(rawUp);
     });
 
     $("quarters-select").addEventListener("change", () => {
-      if (state.activeTab !== "earnings") {
-        setTab("earnings");
+      const q = Number($("quarters-select").value) || 12;
+      if (state.activeTab === "screener") {
+        state.quarters = q;
+        loadScreener(q);
+        syncUrlState("replace");
+        return;
       }
-      loadEarningsReport(state.ticker, $("quarters-select").value, false);
+      setTab("earnings", { historyMode: null, autoLoad: false });
+      loadEarningsReport(state.ticker, q, false);
+      syncUrlState("push");
     });
 
     $("refresh-btn").addEventListener("click", () => {
@@ -1498,6 +2282,7 @@
     document.querySelectorAll("#quick-tickers .watch-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         loadEarningsReport(btn.dataset.ticker, $("quarters-select").value, false);
+        syncUrlState("push");
       });
     });
 
@@ -1547,7 +2332,7 @@
             active.isContentEditable);
         if (!isTyping) {
           e.preventDefault();
-          const input = $("ticker-input");
+          const input = state.activeTab === "screener" ? $("screener-search-input") : $("ticker-input");
           if (input) {
             input.focus();
             input.select();
@@ -1561,6 +2346,7 @@
       btn.addEventListener("click", () => {
         state.macroEvent = btn.dataset.event;
         syncMacroControls();
+        syncUrlState("push");
         loadMacroReport();
       });
     });
@@ -1568,10 +2354,14 @@
       btn.addEventListener("click", () => {
         state.macroAsset = btn.dataset.asset;
         syncMacroControls();
+        syncUrlState("push");
         loadMacroReport();
       });
     });
-    $("macro-run-btn").addEventListener("click", loadMacroReport);
+    $("macro-run-btn").addEventListener("click", () => {
+      syncUrlState("push");
+      loadMacroReport();
+    });
     $("macro-retry-btn").addEventListener("click", () => {
       loadMacroUpcoming();
       loadMacroReport();
@@ -1579,20 +2369,87 @@
 
     // Allow Enter key in VIX inputs to run Macro study, and keep card export URL synced
     [$("macro-vix-min"), $("macro-vix-max")].forEach((inp) => {
-      inp.addEventListener("input", syncTopbarCardActions);
-      inp.addEventListener("change", syncTopbarCardActions);
+      inp.addEventListener("input", () => {
+        syncTopbarCardActions();
+        if (state.activeTab === "macro") syncUrlState("replace");
+      });
+      inp.addEventListener("change", () => {
+        syncTopbarCardActions();
+        if (state.activeTab === "macro") syncUrlState("replace");
+      });
       inp.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
+          syncUrlState("push");
           loadMacroReport();
         }
       });
     });
 
-    // Initial load
+    // Screener Controls: Filter Pills, Inline Ticker Filter, Sortable Headers, Refresh
+    document.querySelectorAll("#screener-filter-pills .seg-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.screenerFilter = btn.dataset.filter || "all";
+        syncScreenerControls();
+        if (state.screenerItems.length) renderScreenerTable();
+        syncUrlState("replace");
+      });
+    });
+
+    const screenerSearchInput = $("screener-search-input");
+    if (screenerSearchInput) {
+      screenerSearchInput.addEventListener("input", () => {
+        state.screenerSearch = screenerSearchInput.value.trim().toUpperCase();
+        if (state.screenerItems.length) renderScreenerTable();
+        syncUrlState("replace");
+      });
+    }
+
+    document.querySelectorAll("#screener-table thead th.sortable").forEach((th) => {
+      const toggleSort = () => {
+        const sortKey = th.dataset.sort;
+        if (!sortKey || !VALID_SCREENER_SORT_KEYS.has(sortKey)) return;
+        if (state.screenerSortKey === sortKey) {
+          state.screenerSortDir = state.screenerSortDir === "asc" ? "desc" : "asc";
+        } else {
+          state.screenerSortKey = sortKey;
+          state.screenerSortDir = SCREENER_DEFAULT_ASC_KEYS.has(sortKey) ? "asc" : "desc";
+        }
+        if (state.screenerItems.length) renderScreenerTable();
+        syncUrlState("replace");
+      };
+      th.addEventListener("click", toggleSort);
+      th.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          toggleSort();
+        }
+      });
+    });
+
+    const screenerRefreshBtn = $("screener-refresh-btn");
+    if (screenerRefreshBtn) {
+      screenerRefreshBtn.addEventListener("click", () => loadScreener(state.quarters));
+    }
+    const screenerEmptyRetryBtn = $("screener-empty-retry-btn");
+    if (screenerEmptyRetryBtn) {
+      screenerEmptyRetryBtn.addEventListener("click", () => loadScreener(state.quarters));
+    }
+    const screenerGotoEarningsBtn = $("screener-goto-earnings-btn");
+    if (screenerGotoEarningsBtn) {
+      screenerGotoEarningsBtn.addEventListener("click", () => setTab("earnings", { historyMode: "push" }));
+    }
+
+    // Browser Back / Forward Deep-Link Restoration
+    window.addEventListener("popstate", () => {
+      applyUrlState(parseUrlState(window.location.search), { historyMode: null });
+    });
+
+    // Initial load from URL deep-link state
     checkHealth();
     loadUpcomingEarnings(60);
-    loadEarningsReport("NVDA", 12, false);
+    const initialState = parseUrlState(window.location.search);
+    applyUrlState(initialState, { historyMode: "replace" });
   }
 
   document.addEventListener("DOMContentLoaded", init);

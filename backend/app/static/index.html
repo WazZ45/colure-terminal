@@ -23,18 +23,25 @@
         </div>
 
         <form id="ticker-form" class="universal-search" autocomplete="off">
-          <div class="search-box">
-            <span class="search-prefix mono" aria-hidden="true">$</span>
-            <input
-              id="ticker-input"
-              type="text"
-              placeholder="Ticker (NVDA, AVGO...)"
-              value="NVDA"
-              maxlength="10"
-              spellcheck="false"
-              aria-label="Universal ticker search"
-            />
-            <kbd class="kbd-hint mono" title="Press / to focus search">/</kbd>
+          <div class="search-box-wrap">
+            <div class="search-box">
+              <span class="search-prefix mono" aria-hidden="true">$</span>
+              <input
+                id="ticker-input"
+                type="text"
+                placeholder="Ticker or company..."
+                value="NVDA"
+                maxlength="24"
+                spellcheck="false"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-expanded="false"
+                aria-controls="ticker-suggest-menu"
+                aria-label="Universal ticker search"
+              />
+              <kbd class="kbd-hint mono" title="Press / to focus search">/</kbd>
+            </div>
+            <div id="ticker-suggest-menu" class="suggest-menu hidden" role="listbox" aria-label="Ticker suggestions"></div>
           </div>
           <select id="quarters-select" class="top-select mono" aria-label="Quarters to analyze">
             <option value="4">4Q</option>
@@ -54,10 +61,21 @@
         <button id="tab-macro" class="mode-tab" role="tab" aria-selected="false" data-tab="macro">
           Macro Catalysts
         </button>
+        <button id="tab-screener" class="mode-tab" role="tab" aria-selected="false" data-tab="screener">
+          Screener
+        </button>
       </nav>
 
       <div class="topbar-right">
         <div class="export-actions">
+          <button
+            type="button"
+            class="btn btn-ghost btn-xs"
+            id="copy-link-btn"
+            title="Copy shareable link to current view"
+          >
+            Copy Link
+          </button>
           <button type="button" class="btn btn-ghost btn-xs" id="preview-card-btn" disabled>
             Preview Card
           </button>
@@ -153,6 +171,7 @@
           <div class="ticker-header">
             <div class="th-left">
               <h1 id="hero-ticker" class="th-symbol mono">--</h1>
+              <span id="hero-company-name" class="th-company hidden"></span>
               <span id="hero-spot" class="th-price mono">$0.00</span>
               <span id="hero-asof" class="th-meta mono">As of --</span>
               <span class="th-divider" aria-hidden="true"></span>
@@ -568,6 +587,105 @@
         </div>
       </section>
     </main>
+
+    <!-- CATALYST SCREENER WORKSPACE -->
+    <section id="workspace-screener" class="workspace workspace-screener" aria-label="Catalyst Screener">
+      <div class="content screener-content">
+        <!-- Screener Controls Bar -->
+        <div class="screener-toolbar">
+          <div class="toolbar-group">
+            <span class="toolbar-label">Filter</span>
+            <div id="screener-filter-pills" class="seg-group" role="group" aria-label="Screener preset filter">
+              <button type="button" class="seg-btn active" data-filter="all">All</button>
+              <button type="button" class="seg-btn" data-filter="rich">Rich</button>
+              <button type="button" class="seg-btn" data-filter="fair">Fair</button>
+              <button type="button" class="seg-btn" data-filter="cheap">Cheap</button>
+              <button type="button" class="seg-btn" data-filter="momentum">Momentum</button>
+              <button type="button" class="seg-btn" data-filter="mean-rev">Mean-Rev</button>
+            </div>
+          </div>
+
+          <div class="screener-toolbar-right">
+            <div class="screener-search-box">
+              <span class="search-prefix mono" aria-hidden="true">$</span>
+              <input
+                id="screener-search-input"
+                type="text"
+                placeholder="Filter ticker..."
+                maxlength="10"
+                spellcheck="false"
+                autocomplete="off"
+                aria-label="Filter screener by ticker symbol"
+              />
+            </div>
+            <span id="screener-meta-badge" class="screener-meta-badge mono">Showing 0 / 0 cached tickers</span>
+            <button type="button" id="screener-refresh-btn" class="btn btn-ghost btn-xs" title="Reload cached screener table">
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <!-- Screener Error Banner -->
+        <div id="screener-error" class="alert-banner hidden" role="alert"></div>
+
+        <!-- Screener Loading State -->
+        <div id="screener-loading" class="loading-panel hidden">
+          <div class="spinner" aria-hidden="true"></div>
+          <div>
+            <div class="loading-title">Loading Catalyst Screener...</div>
+            <div class="loading-sub">Aggregating cached earnings studies, implied vs realized moves, and daily theta burn</div>
+          </div>
+        </div>
+
+        <!-- Screener Empty State (cached_count === 0) -->
+        <div id="screener-empty" class="empty-state-panel hidden">
+          <h3>No Cached Tickers Available</h3>
+          <p>
+            The Screener reads pre-computed earnings studies from the local cache with zero upstream latency.
+            Select a ticker in <strong>Earnings Memory</strong> to populate it on demand, or run
+            <code>batch_etl.py</code> to pre-warm the full watchlist.
+          </p>
+          <div class="screener-empty-actions">
+            <button type="button" id="screener-goto-earnings-btn" class="btn btn-primary btn-xs">
+              Open Earnings Memory
+            </button>
+            <button type="button" id="screener-empty-retry-btn" class="btn btn-ghost btn-xs">
+              Refresh
+            </button>
+          </div>
+        </div>
+
+        <!-- Dense Sortable Finviz/Koyfin Screener Table -->
+        <div id="screener-panel" class="panel table-panel hidden">
+          <div class="panel-head">
+            <div class="panel-head-text">
+              <h2 class="panel-title">CATALYST SCREENER</h2>
+              <span id="screener-table-meta" class="panel-meta mono">12Q Study · Click row to open Earnings Memory · Click header to sort</span>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table id="screener-table" class="data-table screener-table">
+              <thead>
+                <tr>
+                  <th class="sortable" data-sort="ticker" tabindex="0" aria-sort="none">TICKER<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="spot_price" tabindex="0" aria-sort="none">SPOT<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable" data-sort="days_until_earnings" tabindex="0" aria-sort="none">NEXT EARN<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="implied_move_pct" tabindex="0" aria-sort="none">IMPLIED<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="avg_realized_move_pct" tabindex="0" aria-sort="none">REALIZED<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable" data-sort="valuation_vs_history" tabindex="0" aria-sort="none">PRICING<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="eps_beat_rate_pct" tabindex="0" aria-sort="none">BEAT %<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="up_rate_pct" tabindex="0" aria-sort="none">UP %<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="follow_through_pct" tabindex="0" aria-sort="none">FOLLOW-THRU<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="avg_drift_5d_pct" tabindex="0" aria-sort="none">5D DRIFT<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="straddle_theta_daily" tabindex="0" aria-sort="none">THETA BURN<span class="sort-ind mono" aria-hidden="true"></span></th>
+                </tr>
+              </thead>
+              <tbody id="screener-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
 
     <!-- Thin Institutional Footer -->
     <footer class="footer">

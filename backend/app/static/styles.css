@@ -195,6 +195,61 @@ html, body {
   text-transform: none;
 }
 
+.search-box-wrap {
+  position: relative;
+}
+
+.suggest-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 280px;
+  max-width: 340px;
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.72);
+  z-index: 80;
+  overflow: hidden;
+  padding: 3px 0;
+}
+
+.suggest-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 10px;
+  border: none;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.suggest-item:hover,
+.suggest-item.active {
+  background-color: var(--bg-surface-2);
+}
+
+.suggest-sym {
+  font-weight: 700;
+  color: var(--amber);
+  flex-shrink: 0;
+}
+
+.suggest-name {
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}
+
 .kbd-hint {
   font-size: 10px;
   color: var(--text-muted);
@@ -350,6 +405,12 @@ html, body {
   pointer-events: none;
 }
 
+#copy-link-btn.copied {
+  color: var(--pos);
+  border-color: var(--pos-border);
+  background-color: var(--pos-bg);
+}
+
 /* Status Cluster & Rust Engine Badge */
 .status-cluster {
   display: inline-flex;
@@ -410,6 +471,10 @@ html, body {
 
 .workspace.active {
   display: grid;
+}
+
+.workspace-screener.active {
+  display: block;
 }
 
 .left-rail {
@@ -626,6 +691,32 @@ html, body {
   color: var(--text-primary);
   letter-spacing: -0.01em;
   line-height: 1;
+}
+
+.th-company {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screener-ticker-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.screener-ticker-name {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .th-price {
@@ -890,12 +981,59 @@ html, body {
 
 .bar-hit {
   cursor: pointer;
-  transition: fill-opacity 0.1s ease;
+  transition: fill-opacity 0.1s ease, filter 0.12s ease;
 }
 
 .bar-hit:hover {
   fill-opacity: 1 !important;
   filter: brightness(1.1);
+}
+
+.bar-anim-up,
+.bar-anim-down {
+  transform-box: fill-box;
+  will-change: transform, opacity;
+  animation: barGrowY 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--bar-delay, 0ms) both;
+}
+
+.bar-anim-up {
+  transform-origin: 50% 100%;
+}
+
+.bar-anim-down {
+  transform-origin: 50% 0%;
+}
+
+.bar-val-anim {
+  animation: barLabelIn 260ms ease-out calc(var(--bar-delay, 0ms) + 180ms) both;
+}
+
+@keyframes barGrowY {
+  0% {
+    transform: scaleY(0);
+    opacity: 0.25;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes barLabelIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-anim-up,
+  .bar-anim-down,
+  .bar-val-anim {
+    animation: none;
+  }
 }
 
 .chart-tooltip {
@@ -1275,6 +1413,189 @@ html, body {
 }
 
 /* ============================================================
+   7B. CATALYST SCREENER WORKSPACE (Finviz / Koyfin Dense Table)
+   ============================================================ */
+.screener-content {
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+}
+
+.screener-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.screener-toolbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.screener-search-box {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 7px;
+  transition: border-color 0.12s ease;
+}
+
+.screener-search-box:focus-within {
+  border-color: var(--amber);
+}
+
+.screener-search-box input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  width: 116px;
+  padding: 0;
+}
+
+.screener-search-box input::placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+  text-transform: none;
+}
+
+.screener-meta-badge {
+  font-size: 11px;
+  color: var(--text-secondary);
+  background-color: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.screener-empty-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.screener-table th.sortable {
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.1s ease, background-color 0.1s ease;
+}
+
+.screener-table th.sortable:hover,
+.screener-table th.sortable:focus-visible {
+  color: var(--text-primary);
+  background-color: var(--bg-surface-2);
+  outline: none;
+}
+
+.screener-table th.sort-active {
+  color: var(--amber);
+  background-color: var(--bg-surface-2);
+}
+
+.sort-ind {
+  display: inline-block;
+  margin-left: 4px;
+  font-size: 9px;
+  color: var(--amber);
+  min-width: 8px;
+}
+
+.screener-row {
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.screener-row:hover td,
+.screener-row:focus-visible td {
+  background-color: var(--bg-surface-2);
+}
+
+.screener-row:focus-visible {
+  outline: 1px solid var(--amber);
+  outline-offset: -1px;
+}
+
+.screener-row:hover td:first-child,
+.screener-row:focus-visible td:first-child {
+  box-shadow: inset 2px 0 0 var(--amber);
+}
+
+.screener-ticker-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.screener-ticker-sym {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.02em;
+}
+
+.stale-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  padding: 0 4px;
+  border-radius: 2px;
+  color: var(--text-muted);
+  background-color: var(--bg-base);
+  border: 1px solid var(--border);
+  line-height: 15px;
+}
+
+.screener-earn-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.screener-dday {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.screener-dday.dday-urgent { color: var(--neg); }
+.screener-dday.dday-near { color: var(--amber); }
+
+.screener-implied {
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.screener-ft-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.screener-style-tag {
+  font-size: 9px;
+  padding: 0 4px;
+  line-height: 15px;
+}
+
+/* ============================================================
    8. ALERTS, LOADING, EMPTY STATES & MODAL
    ============================================================ */
 .alert-banner {
@@ -1497,5 +1818,8 @@ html, body {
   }
   .search-box input {
     width: 100px;
+  }
+  .screener-search-box input {
+    width: 96px;
   }
 }

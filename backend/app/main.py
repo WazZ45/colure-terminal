@@ -14,7 +14,6 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-import yfinance as yf
 
 from app.api.v1.cards import router as cards_router
 from app.api.v1.earnings import router as earnings_router
@@ -23,6 +22,7 @@ from app.api.v1.macro import router as macro_router
 from app.api.v1.macro_cards import router as macro_cards_router
 from app.config import settings
 from app.models.earnings import HealthResponse
+from app.services.providers.yahoo_direct import warmup_yahoo_direct_crumb
 from app.services.rust_bridge import get_rust_engine
 
 logger = logging.getLogger(__name__)
@@ -30,12 +30,10 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
 def _warmup_yfinance_session() -> None:
-    """Pre-establish yfinance cookie/crumb session in background so first cold query is ~1.5s."""
-    try:
-        _ = yf.Ticker("SPY").options
-        logger.info("yfinance session warm-up complete")
-    except Exception as exc:
-        logger.debug("yfinance session warm-up skipped: %s", exc)
+    """Pre-establish IPv4 Keep-Alive Yahoo Finance cookie/crumb session in background."""
+    crumb = warmup_yahoo_direct_crumb()
+    if crumb:
+        logger.info("Direct Yahoo IPv4 crumb session warm-up complete")
 
 
 @asynccontextmanager

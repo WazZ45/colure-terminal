@@ -449,3 +449,104 @@ def test_static_dashboard_v3_sec_fundamentals_and_macro_card() -> None:
     assert ".fundamentals-split" in styles_css
     assert ".xbrl-badge" in styles_css
     assert "radial-gradient" not in styles_css
+
+
+def test_static_dashboard_v2_2_screener_and_deep_linking() -> None:
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
+    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    # 3rd Mode Tab: Screener
+    assert 'id="tab-screener"' in index_html
+    assert 'data-tab="screener"' in index_html
+    assert '<section id="workspace-screener" class="workspace' in index_html
+
+    # Screener Controls Bar (Filter pills, inline ticker filter, meta badge, refresh, empty state)
+    assert 'id="screener-filter-pills"' in index_html
+    for filt, label in (
+        ("all", "All"),
+        ("rich", "Rich"),
+        ("fair", "Fair"),
+        ("cheap", "Cheap"),
+        ("momentum", "Momentum"),
+        ("mean-rev", "Mean-Rev"),
+    ):
+        assert f'data-filter="{filt}"' in index_html
+        assert f">{label}<" in index_html
+
+    assert 'id="screener-search-input"' in index_html
+    assert 'id="screener-meta-badge"' in index_html
+    assert 'id="screener-refresh-btn"' in index_html
+    assert 'id="screener-empty"' in index_html
+    assert "batch_etl.py" in index_html
+    assert 'id="screener-table"' in index_html
+    assert 'id="screener-tbody"' in index_html
+
+    # Sortable Finviz/Koyfin Screener Columns
+    for col in (
+        "TICKER",
+        "SPOT",
+        "NEXT EARN",
+        "IMPLIED",
+        "REALIZED",
+        "PRICING",
+        "BEAT %",
+        "UP %",
+        "FOLLOW-THRU",
+        "5D DRIFT",
+        "THETA BURN",
+    ):
+        assert f">{col}<" in index_html
+
+    # Copy Link button positioned left of Preview Card in top command bar
+    assert 'id="copy-link-btn"' in index_html
+    assert "Copy Link" in index_html
+    assert index_html.index('id="copy-link-btn"') < index_html.index('id="preview-card-btn"')
+
+    # Screener JS API contract, sorting, filtering, row navigation, and AbortController
+    assert "/api/v1/earnings/screener?quarters=" in app_js
+    assert "screenerAbortController" in app_js
+    assert "loadScreener(" in app_js
+    assert "renderScreenerTable(" in app_js
+    assert "navigateToTickerFromScreener(" in app_js
+    for field in (
+        "watchlist_size",
+        "cached_count",
+        "days_until_earnings",
+        "implied_move_pct",
+        "is_pure_implied",
+        "avg_realized_move_pct",
+        "median_realized_move_pct",
+        "valuation_vs_history",
+        "eps_beat_rate_pct",
+        "up_rate_pct",
+        "follow_through_pct",
+        "intraday_style",
+        "avg_drift_5d_pct",
+        "straddle_theta_daily",
+        "stale",
+    ):
+        assert field in app_js
+    assert "▲" in app_js
+    assert "▼" in app_js
+
+    # URL Deep-Linking & Copy Link JS handling
+    assert "parseUrlState(" in app_js
+    assert "syncUrlState(" in app_js
+    assert "applyUrlState(" in app_js
+    assert "history.pushState" in app_js
+    assert "history.replaceState" in app_js
+    assert 'addEventListener("popstate"' in app_js
+    assert "copyCurrentLink" in app_js
+    assert "navigator.clipboard" in app_js
+    assert "Copied ✓" in app_js
+
+    # Screener & Copy Link CSS adheres to institutional charcoal theme
+    assert ".workspace-screener" in styles_css
+    assert ".screener-toolbar" in styles_css
+    assert ".screener-table" in styles_css
+    assert ".screener-row" in styles_css
+    assert "#copy-link-btn.copied" in styles_css
+    assert "radial-gradient" not in styles_css
+

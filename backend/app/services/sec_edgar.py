@@ -19,10 +19,15 @@ from datetime import date, datetime, timedelta
 import logging
 import math
 import re
+import socket
 import threading
 from typing import Any, Callable, Literal, Protocol
 
-import httpx
+import requests
+import urllib3.util.connection as urllib3_cn
+
+# Enforce IPv4 in urllib3/requests to prevent 17-21s Windows IPv6 SYN timeouts on SEC hosts
+urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
 
 from app.config import settings
 from app.db.cache import SQLiteCache
@@ -105,19 +110,33 @@ class SecEdgarClientProtocol(Protocol):
     def fetch_company_facts(self, cik: str) -> dict[str, Any]: ...
 
 
-class SecEdgarClient:
-    """Thin HTTP client for public SEC EDGAR JSON APIs (keyless, User-Agent compliant)."""
+_SEC_HTTP_SESSION: requests.Session | None = None
+_SEC_HTTP_LOCK = threading.Lock()
 
-    def __init__(self, timeout: float = 15.0) -> None:
+
+def _get_sec_http_session() -> requests.Session:
+    global _SEC_HTTP_SESSION
+    if _SEC_HTTP_SESSION is None:
+        with _SEC_HTTP_LOCK:
+            if _SEC_HTTP_SESSION is None:
+                sess = requests.Session()
+                sess.headers.update(SEC_HEADERS)
+                _SEC_HTTP_SESSION = sess
+    return _SEC_HTTP_SESSION
+
+
+class SecEdgarClient:
+    """Thin IPv4 Keep-Alive HTTP client for public SEC EDGAR JSON APIs (keyless, User-Agent compliant)."""
+
+    def __init__(self, timeout: float = 10.0) -> None:
         self.timeout = timeout
 
     def fetch_ticker_cik_map(self) -> dict[str, dict[str, str]]:
         try:
-            with httpx.Client(headers=SEC_HEADERS, timeout=self.timeout, follow_redirects=True) as client:
-                resp = client.get(SEC_TICKERS_URL)
-                resp.raise_for_status()
-                raw = resp.json()
-        except httpx.HTTPError as exc:
+            resp = _get_sec_http_session().get(SEC_TICKERS_URL, timeout=self.timeout)
+            resp.raise_for_status()
+            raw = resp.json()
+        except requests.RequestException as exc:
             raise SecEdgarUnavailableError(f"Failed to fetch SEC ticker registry: {exc}") from exc
         except ValueError as exc:
             raise SecEdgarUnavailableError(f"Malformed JSON from SEC ticker registry: {exc}") from exc
@@ -132,15 +151,14 @@ class SecEdgarClient:
 
         url = SEC_COMPANY_FACTS_URL_TEMPLATE.format(cik=cik_int)
         try:
-            with httpx.Client(headers=SEC_HEADERS, timeout=self.timeout, follow_redirects=True) as client:
-                resp = client.get(url)
-                if resp.status_code == 404:
-                    raise FundamentalsNotFoundError(f"No SEC EDGAR XBRL facts found for CIK {cik_int:010d}.")
-                resp.raise_for_status()
-                payload = resp.json()
+            resp = _get_sec_http_session().get(url, timeout=self.timeout)
+            if resp.status_code == 404:
+                raise FundamentalsNotFoundError(f"No SEC EDGAR XBRL facts found for CIK {cik_int:010d}.")
+            resp.raise_for_status()
+            payload = resp.json()
         except FundamentalsNotFoundError:
             raise
-        except httpx.HTTPError as exc:
+        except requests.RequestException as exc:
             raise SecEdgarUnavailableError(f"Failed to fetch SEC XBRL facts for CIK {cik_int:010d}: {exc}") from exc
         except ValueError as exc:
             raise SecEdgarUnavailableError(f"Malformed XBRL JSON for CIK {cik_int:010d}: {exc}") from exc

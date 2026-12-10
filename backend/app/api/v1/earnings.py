@@ -4,9 +4,16 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from app.models.earnings import EarningsReportResponse, UpcomingEarningsResponse
+from app.models.earnings import (
+    EarningsReportResponse,
+    ScreenerResponse,
+    TickerSearchItem,
+    TickerSearchResponse,
+    UpcomingEarningsResponse,
+)
 from app.services.earnings_service import EarningsService, TickerNotFoundError
 from app.services.providers import ProviderError
+from app.services.providers.sec_earnings_fast import search_cached_tickers
 
 router = APIRouter(prefix="/earnings", tags=["Earnings Analytics"])
 
@@ -28,6 +35,35 @@ def get_upcoming_earnings(
     service: EarningsService = Depends(get_earnings_service),
 ) -> UpcomingEarningsResponse:
     return service.get_upcoming_earnings(days=days, force_refresh=refresh)
+
+
+@router.get(
+    "/screener",
+    response_model=ScreenerResponse,
+    summary="Zero-latency catalyst screener across cached watchlist tickers",
+)
+def get_earnings_screener(
+    quarters: int = Query(default=12, ge=1, le=20, description="Number of historical quarters bucket"),
+    service: EarningsService = Depends(get_earnings_service),
+) -> ScreenerResponse:
+    return service.get_screener(quarters=quarters)
+
+
+@router.get(
+    "/search",
+    response_model=TickerSearchResponse,
+    summary="Instant zero-network ticker & company name autocomplete",
+)
+def search_tickers(
+    q: str = Query(default="", max_length=32, description="Ticker prefix or company name fragment"),
+    limit: int = Query(default=8, ge=1, le=20, description="Maximum suggestions to return"),
+    service: EarningsService = Depends(get_earnings_service),
+) -> TickerSearchResponse:
+    matches = search_cached_tickers(q, service.cache, limit=limit)
+    return TickerSearchResponse(
+        query=q.strip(),
+        items=[TickerSearchItem(ticker=sym, company_name=name) for sym, name in matches],
+    )
 
 
 @router.get(

@@ -12,13 +12,23 @@ from datetime import date, datetime, timezone
 import json
 import logging
 import math
+import socket
+import threading
 import time
 from typing import Any, Callable, Literal, TypeVar
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
+import urllib3.util.connection as urllib3_cn
 import yfinance as yf
+
+try:
+    from curl_cffi import CurlOpt
+    from curl_cffi import requests as cffi_requests
+except Exception:  # pragma: no cover - optional fallback if curl_cffi unavailable
+    CurlOpt = None  # type: ignore[assignment]
+    cffi_requests = None  # type: ignore[assignment]
 
 from app.services.analytics import DailyBar, RawEarningsRelease
 from app.services.providers.base import (
@@ -114,8 +124,46 @@ _YAHOO_V8_HEADERS: dict[str, str] = {
         "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
     ),
     "Accept": "application/json",
+    "Accept-Encoding": "gzip, deflate",
 }
 _NY_TZ = ZoneInfo("America/New_York")
+_ORIG_REQUESTS_GET = requests.get
+
+# Force IPv4 resolution in urllib3/requests to avoid 17-21s Windows IPv6 SYN timeouts
+urllib3_cn.allowed_gai_family = lambda: socket.AF_INET
+
+_V8_SESSION: requests.Session | None = None
+_V8_SESSION_LOCK = threading.Lock()
+_CFFI_SESSION: Any = None
+_CFFI_SESSION_LOCK = threading.Lock()
+_BG_SCRAPE_LOCK = threading.Lock()
+
+
+def get_yahoo_v8_session() -> requests.Session:
+    """Return a shared Keep-Alive requests.Session configured for IPv4 Yahoo v8 chart calls."""
+    global _V8_SESSION
+    if _V8_SESSION is None:
+        with _V8_SESSION_LOCK:
+            if _V8_SESSION is None:
+                sess = requests.Session()
+                sess.headers.update(_YAHOO_V8_HEADERS)
+                _V8_SESSION = sess
+    return _V8_SESSION
+
+
+def get_yfinance_ipv4_session() -> Any:
+    """Return a shared IPv4-enforced Keep-Alive curl_cffi session for yfinance fallback/scrape calls."""
+    global _CFFI_SESSION
+    if cffi_requests is None or CurlOpt is None:
+        return None
+    if _CFFI_SESSION is None:
+        with _CFFI_SESSION_LOCK:
+            if _CFFI_SESSION is None:
+                _CFFI_SESSION = cffi_requests.Session(
+                    impersonate="chrome",
+                    curl_options={CurlOpt.IPRESOLVE: 1},
+                )
+    return _CFFI_SESSION
 
 
 def fetch_yahoo_v8_daily_bars(
@@ -134,10 +182,13 @@ def fetch_yahoo_v8_daily_bars(
     period2 = int(time.time()) + 86400
 
     last_exc: Exception | None = None
+    sess = get_yahoo_v8_session()
+    use_session_get = requests.get is _ORIG_REQUESTS_GET
     for host in _YAHOO_V8_CHART_HOSTS:
         url = f"{host}/v8/finance/chart/{ticker}"
         try:
-            resp = requests.get(
+            getter = sess.get if use_session_get else requests.get
+            resp = getter(
                 url,
                 params={
                     "period1": period1,
@@ -226,13 +277,23 @@ class YFinanceProvider:
         backoff_factor: float = 2.0,
         sleep_fn: Callable[[float], None] = time.sleep,
         ticker_factory: Callable[[str], Any] | None = None,
+        cache: Any = None,
     ) -> None:
         self.max_attempts = max(1, max_attempts)
         self.base_delay = max(0.0, base_delay)
         self.backoff_factor = max(1.0, backoff_factor)
         self._sleep = sleep_fn
+        self._cache = cache
         self._custom_factory = ticker_factory is not None
-        self._ticker_factory: Callable[[str], Any] = ticker_factory or yf.Ticker
+        self.supports_background_eps_enrichment = not self._custom_factory
+        if ticker_factory is not None:
+            self._ticker_factory: Callable[[str], Any] = ticker_factory
+        else:
+            def _default_ticker(sym: str) -> Any:
+                sess = get_yfinance_ipv4_session()
+                return yf.Ticker(sym, session=sess) if sess is not None else yf.Ticker(sym)
+
+            self._ticker_factory = _default_ticker
 
     def _call_with_retry(self, operation: str, ticker: str, fn: Callable[[], T]) -> T:
         last_exc: Exception | None = None
@@ -315,12 +376,25 @@ class YFinanceProvider:
             )
         return bars
 
-    def get_earnings_dates(self, ticker: str, limit: int = 24) -> list[RawEarningsRelease]:
-        def _fetch() -> pd.DataFrame | None:
+    def get_scraped_earnings_dates(
+        self,
+        ticker: str,
+        limit: int = 24,
+        *,
+        background: bool = False,
+    ) -> list[RawEarningsRelease]:
+        """Fetch historical earnings releases via yfinance's full HTML calendar table scrape."""
+
+        def _fetch_df() -> pd.DataFrame | None:
             yf_ticker = self._ticker_factory(ticker)
             return yf_ticker.get_earnings_dates(limit=limit)
 
-        ed_df = self._call_with_retry("get_earnings_dates", ticker, _fetch)
+        if background and not self._custom_factory:
+            with _BG_SCRAPE_LOCK:
+                ed_df = self._call_with_retry("get_earnings_dates", ticker, _fetch_df)
+        else:
+            ed_df = self._call_with_retry("get_earnings_dates", ticker, _fetch_df)
+
         if ed_df is None or ed_df.empty:
             return []
 
@@ -342,7 +416,22 @@ class YFinanceProvider:
             )
         return releases
 
+    def get_earnings_dates(self, ticker: str, limit: int = 24) -> list[RawEarningsRelease]:
+        if not self._custom_factory:
+            from app.services.providers.sec_earnings_fast import fetch_fast_earnings_releases
+
+            fast_releases = fetch_fast_earnings_releases(ticker, limit=limit, cache=self._cache)
+            if fast_releases:
+                return fast_releases
+
+        return self.get_scraped_earnings_dates(ticker, limit=limit, background=False)
+
     def get_options_expirations(self, ticker: str) -> list[str]:
+        if not self._custom_factory:
+            from app.services.providers.yahoo_direct import fetch_yahoo_v7_options_expirations
+
+            return fetch_yahoo_v7_options_expirations(ticker)
+
         def _fetch() -> list[str]:
             yf_ticker = self._ticker_factory(ticker)
             return list(yf_ticker.options or [])
@@ -350,6 +439,11 @@ class YFinanceProvider:
         return self._call_with_retry("get_options_expirations", ticker, _fetch)
 
     def get_option_chain(self, ticker: str, expiry: str) -> OptionChainData | None:
+        if not self._custom_factory:
+            from app.services.providers.yahoo_direct import fetch_yahoo_v7_option_chain
+
+            return fetch_yahoo_v7_option_chain(ticker, expiry)
+
         def _fetch() -> Any:
             yf_ticker = self._ticker_factory(ticker)
             return yf_ticker.option_chain(expiry)

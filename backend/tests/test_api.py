@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 import math
 from pathlib import Path
+import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
@@ -20,7 +21,7 @@ from app.models.earnings import (
     UpcomingEarningsResponse,
 )
 from app.services.analytics import DailyBar, RawEarningsRelease, bs_option_price
-from app.services.earnings_service import EarningsService, TickerNotFoundError
+from app.services.earnings_service import DEFAULT_WATCHLIST, EarningsService, TickerNotFoundError
 from app.services.providers import OptionChainData, OptionContract
 from app.services.rust_bridge import get_rust_engine
 
@@ -379,5 +380,384 @@ def test_earnings_api_atm_greeks_none_when_iv_unavailable_and_legacy_cache_compa
         assert no_iv_oi is not None
         assert no_iv_oi["post_earnings_atm_iv"] is None
         assert no_iv_oi["atm_greeks"] is None
+    finally:
+        app.dependency_overrides.clear()
+
+
+class _ExplodingProvider:
+    """Raises immediately if any external/provider method is invoked."""
+
+    def get_daily_bars(self, ticker: str, start_date: str) -> list[DailyBar]:
+        raise AssertionError(f"Unexpected network call: get_daily_bars({ticker})")
+
+    def get_earnings_dates(self, ticker: str, limit: int = 24) -> list[RawEarningsRelease]:
+        raise AssertionError(f"Unexpected network call: get_earnings_dates({ticker})")
+
+    def get_options_expirations(self, ticker: str) -> list[str]:
+        raise AssertionError(f"Unexpected network call: get_options_expirations({ticker})")
+
+    def get_option_chain(self, ticker: str, expiry: str) -> OptionChainData | None:
+        raise AssertionError(f"Unexpected network call: get_option_chain({ticker}, {expiry})")
+
+
+def _make_screener_event(
+    *,
+    earnings_date: str,
+    day1_move_pct: float,
+    gap_behavior: str,
+    gap_pct: float = 2.0,
+    intraday_pct: float = 1.0,
+) -> dict[str, object]:
+    return {
+        "earnings_date": earnings_date,
+        "session": "AMC",
+        "reaction_date": earnings_date,
+        "eps_estimate": 1.0,
+        "eps_actual": 1.1,
+        "eps_surprise_pct": 10.0,
+        "gap_pct": gap_pct,
+        "intraday_pct": intraday_pct,
+        "day1_move_pct": day1_move_pct,
+        "abs_move_pct": abs(day1_move_pct),
+        "gap_behavior": gap_behavior,
+        "drift_5d_pct": 1.5,
+        "drift_20d_pct": 2.0,
+    }
+
+
+def test_earnings_screener_empty_cache_zero_network(tmp_path: Path) -> None:
+    cache = SQLiteCache(tmp_path / "screener_empty.sqlite3")
+    service = EarningsService(cache=cache, ttl_seconds=3600, provider=_ExplodingProvider())
+    app.dependency_overrides[get_earnings_service] = lambda: service
+
+    try:
+        client = TestClient(app)
+        resp = client.get("/api/v1/earnings/screener?quarters=12")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["as_of"] == date.today().isoformat()
+        assert data["quarters"] == 12
+        assert data["watchlist_size"] == len(DEFAULT_WATCHLIST)
+        assert data["cached_count"] == 0
+        assert data["items"] == []
+
+        # Out-of-bounds quarters validation
+        bad = client.get("/api/v1/earnings/screener?quarters=25")
+        assert bad.status_code == 422
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_earnings_screener_computed_metrics_sorting_hydration_and_stale(tmp_path: Path) -> None:
+    today = date.today()
+    cache = SQLiteCache(tmp_path / "screener_populated.sqlite3")
+    service = EarningsService(cache=cache, ttl_seconds=3600, provider=_ExplodingProvider())
+
+    # 1. ORCL: upcoming in 3 days, pure implied, Momentum (3/4 = 75%), legacy cache without atm_greeks
+    orcl_payload = {
+        "ticker": "ORCL",
+        "as_of": today.isoformat(),
+        "spot_price": 180.0,
+        "quarters_analyzed": 4,
+        "cached": False,
+        "summary": {
+            "avg_realized_move_pct": 5.5,
+            "median_realized_move_pct": 5.0,
+            "eps_beat_rate_pct": 75.0,
+            "gap_up_count": 3,
+            "gap_up_fade_rate_pct": 33.3,
+            "gap_down_count": 1,
+            "gap_down_bounce_rate_pct": 0.0,
+            "avg_drift_5d_pct": 2.25,
+            "avg_drift_20d_pct": 4.1,
+        },
+        "options_implied": {
+            "spot_price": 180.0,
+            "next_earnings_date": (today + timedelta(days=3)).isoformat(),
+            "selected_expiry": (today + timedelta(days=7)).isoformat(),
+            "dte_days": 7,
+            "is_earnings_expiry": True,
+            "atm_strike": 180.0,
+            "call_mid": 6.4,
+            "put_mid": 6.3,
+            "straddle_price": 12.7,
+            "straddle_pct": 7.06,
+            "total_expiry_implied_move_pct": 6.0,
+            "pre_earnings_expiry": None,
+            "pre_earnings_atm_iv": None,
+            "post_earnings_atm_iv": 0.65,
+            "iv_source": "black_scholes_solver",
+            "pure_earnings_implied_move_pct": 6.0,
+            "valuation_vs_history": "Rich",
+            "note": "Legacy payload without atm_greeks",
+        },
+        "events": [
+            _make_screener_event(earnings_date="2026-09-09", day1_move_pct=8.0, gap_behavior="Gap-Up & Go"),
+            _make_screener_event(earnings_date="2026-06-10", day1_move_pct=7.0, gap_behavior="Gap-Up & Go"),
+            _make_screener_event(earnings_date="2026-03-11", day1_move_pct=3.0, gap_behavior="Gap-Up & Fade"),
+            _make_screener_event(earnings_date="2025-12-10", day1_move_pct=-4.0, gap_behavior="Gap-Down & Go"),
+        ],
+    }
+    cache.set("earnings:ORCL:q12", orcl_payload, ttl_seconds=3600)
+
+    # 2. NVDA: upcoming in 12 days, fallback to total_expiry_implied_move_pct, Mean-Rev (1/3 = 33.3%), STALE row
+    nvda_payload = {
+        "ticker": "NVDA",
+        "as_of": (today - timedelta(days=1)).isoformat(),
+        "spot_price": 140.0,
+        "quarters_analyzed": 4,
+        "cached": False,
+        "summary": {
+            "avg_realized_move_pct": 7.1,
+            "median_realized_move_pct": 6.8,
+            "eps_beat_rate_pct": 100.0,
+            "gap_up_count": 2,
+            "gap_up_fade_rate_pct": 50.0,
+            "gap_down_count": 1,
+            "gap_down_bounce_rate_pct": 100.0,
+            "avg_drift_5d_pct": -1.4,
+            "avg_drift_20d_pct": 0.5,
+        },
+        "options_implied": {
+            "spot_price": 140.0,
+            "next_earnings_date": (today + timedelta(days=12)).isoformat(),
+            "selected_expiry": (today + timedelta(days=18)).isoformat(),
+            "dte_days": 18,
+            "is_earnings_expiry": True,
+            "atm_strike": 140.0,
+            "call_mid": 7.0,
+            "put_mid": 7.0,
+            "straddle_price": 14.0,
+            "straddle_pct": 10.0,
+            "total_expiry_implied_move_pct": 8.5,
+            "pre_earnings_expiry": None,
+            "pre_earnings_atm_iv": None,
+            "post_earnings_atm_iv": 0.58,
+            "iv_source": "black_scholes_solver",
+            "pure_earnings_implied_move_pct": None,
+            "valuation_vs_history": "Fair",
+            "note": None,
+            "atm_greeks": {
+                "call": {"price": 7.0, "delta": 0.52, "gamma": 0.02, "vega_per_1pct": 0.12, "theta_daily": -0.231},
+                "put": {"price": 6.8, "delta": -0.48, "gamma": 0.02, "vega_per_1pct": 0.12, "theta_daily": -0.2211},
+                "straddle_theta_daily": -0.4521,
+                "straddle_vega_per_1pct": 0.24,
+                "engine": "rust",
+            },
+        },
+        "events": [
+            _make_screener_event(earnings_date="2026-11-18", day1_move_pct=10.2, gap_behavior="Gap-Up & Go"),
+            _make_screener_event(earnings_date="2026-08-20", day1_move_pct=-6.0, gap_behavior="Gap-Up & Fade"),
+            _make_screener_event(earnings_date="2026-05-20", day1_move_pct=-2.5, gap_behavior="Gap-Down & Bounce"),
+            _make_screener_event(earnings_date="2026-02-20", day1_move_pct=-0.3, gap_behavior="Flat Open"),
+        ],
+    }
+    cache.set("earnings:NVDA:q12", nvda_payload, ttl_seconds=3600)
+    with sqlite3.connect(str(cache.db_path)) as conn:
+        conn.execute("UPDATE api_cache SET expires_at = 1.0 WHERE cache_key = ?", ("earnings:NVDA:q12",))
+        conn.commit()
+
+    # 3. AMD: also upcoming in 12 days (sorts before NVDA alphabetically), Balanced (1/2 = 50.0%)
+    amd_payload = {
+        "ticker": "AMD",
+        "as_of": today.isoformat(),
+        "spot_price": 155.0,
+        "quarters_analyzed": 2,
+        "cached": False,
+        "summary": {
+            "avg_realized_move_pct": 6.5,
+            "median_realized_move_pct": 6.5,
+            "eps_beat_rate_pct": 50.0,
+            "gap_up_count": 1,
+            "gap_up_fade_rate_pct": 0.0,
+            "gap_down_count": 1,
+            "gap_down_bounce_rate_pct": 100.0,
+            "avg_drift_5d_pct": 0.8,
+            "avg_drift_20d_pct": None,
+        },
+        "options_implied": {
+            "spot_price": 155.0,
+            "next_earnings_date": (today + timedelta(days=12)).isoformat(),
+            "selected_expiry": (today + timedelta(days=15)).isoformat(),
+            "dte_days": 15,
+            "is_earnings_expiry": True,
+            "atm_strike": 155.0,
+            "call_mid": 5.5,
+            "put_mid": 5.5,
+            "straddle_price": 11.0,
+            "straddle_pct": 7.1,
+            "total_expiry_implied_move_pct": 6.03,
+            "pre_earnings_expiry": None,
+            "pre_earnings_atm_iv": None,
+            "post_earnings_atm_iv": 0.50,
+            "iv_source": "black_scholes_solver",
+            "pure_earnings_implied_move_pct": 5.2,
+            "valuation_vs_history": "Cheap",
+            "note": None,
+        },
+        "events": [
+            _make_screener_event(earnings_date="2026-10-28", day1_move_pct=7.5, gap_behavior="Gap-Up & Go"),
+            _make_screener_event(earnings_date="2026-07-29", day1_move_pct=-5.5, gap_behavior="Gap-Down & Bounce"),
+        ],
+    }
+    cache.set("earnings:AMD:q12", amd_payload, ttl_seconds=3600)
+
+    # 4. META: past next_earnings_date (-4 days), only Flat Open -> intraday_style="N/A", no IV -> theta=None
+    meta_payload = {
+        "ticker": "META",
+        "as_of": today.isoformat(),
+        "spot_price": 590.0,
+        "quarters_analyzed": 1,
+        "cached": False,
+        "summary": {
+            "avg_realized_move_pct": 1.2,
+            "median_realized_move_pct": 1.2,
+            "eps_beat_rate_pct": 100.0,
+            "gap_up_count": 0,
+            "gap_up_fade_rate_pct": None,
+            "gap_down_count": 0,
+            "gap_down_bounce_rate_pct": None,
+            "avg_drift_5d_pct": None,
+            "avg_drift_20d_pct": None,
+        },
+        "options_implied": {
+            "spot_price": 590.0,
+            "next_earnings_date": (today - timedelta(days=4)).isoformat(),
+            "selected_expiry": (today + timedelta(days=10)).isoformat(),
+            "dte_days": 10,
+            "is_earnings_expiry": False,
+            "atm_strike": 590.0,
+            "call_mid": 12.0,
+            "put_mid": 11.5,
+            "straddle_price": 23.5,
+            "straddle_pct": 3.98,
+            "total_expiry_implied_move_pct": 3.38,
+            "pre_earnings_expiry": None,
+            "pre_earnings_atm_iv": None,
+            "post_earnings_atm_iv": None,
+            "iv_source": "unavailable",
+            "pure_earnings_implied_move_pct": None,
+            "valuation_vs_history": "N/A",
+            "note": None,
+        },
+        "events": [
+            _make_screener_event(earnings_date="2026-10-29", day1_move_pct=1.2, gap_behavior="Flat Open"),
+        ],
+    }
+    cache.set("earnings:META:q12", meta_payload, ttl_seconds=3600)
+
+    # 5. AAPL: options_implied=None (days_until_earnings=None) -> sorts before META in None/past bucket
+    aapl_payload = {
+        "ticker": "AAPL",
+        "as_of": today.isoformat(),
+        "spot_price": 230.0,
+        "quarters_analyzed": 0,
+        "cached": False,
+        "summary": {
+            "avg_realized_move_pct": None,
+            "median_realized_move_pct": None,
+            "eps_beat_rate_pct": None,
+            "gap_up_count": 0,
+            "gap_up_fade_rate_pct": None,
+            "gap_down_count": 0,
+            "gap_down_bounce_rate_pct": None,
+            "avg_drift_5d_pct": None,
+            "avg_drift_20d_pct": None,
+        },
+        "options_implied": None,
+        "events": [],
+    }
+    cache.set("earnings:AAPL:q12", aapl_payload, ttl_seconds=3600)
+
+    app.dependency_overrides[get_earnings_service] = lambda: service
+    try:
+        client = TestClient(app)
+
+        resp = client.get("/api/v1/earnings/screener?quarters=12")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["quarters"] == 12
+        assert data["watchlist_size"] == len(DEFAULT_WATCHLIST)
+        assert data["cached_count"] == 5
+
+        items = data["items"]
+        # Upcoming >= 0 ascending first (ORCL 3d, then AMD/NVDA 12d alphabetically), then None/past alphabetically (AAPL, META)
+        assert [row["ticker"] for row in items] == ["ORCL", "AMD", "NVDA", "AAPL", "META"]
+
+        by_sym = {row["ticker"]: row for row in items}
+
+        # ORCL checks (pure implied, Momentum, hydrated theta, fresh)
+        orcl = by_sym["ORCL"]
+        assert orcl["days_until_earnings"] == 3
+        assert orcl["implied_move_pct"] == 6.0
+        assert orcl["is_pure_implied"] is True
+        assert orcl["valuation_vs_history"] == "Rich"
+        assert orcl["up_rate_pct"] == 75.0
+        assert orcl["exceed_rate_pct"] == 50.0  # 8.0 and 7.0 > 6.0 (2/4)
+        assert orcl["follow_through_pct"] == 75.0  # 3/4 non-Flat ended in & Go
+        assert orcl["intraday_style"] == "Momentum"
+        assert orcl["gap_up_fade_rate_pct"] == 33.3
+        assert orcl["avg_drift_5d_pct"] == 2.25
+        assert orcl["straddle_theta_daily"] is not None and orcl["straddle_theta_daily"] < 0
+        assert orcl["stale"] is False
+
+        # AMD checks (Balanced, Cheap, hydrated theta)
+        amd = by_sym["AMD"]
+        assert amd["days_until_earnings"] == 12
+        assert amd["implied_move_pct"] == 5.2
+        assert amd["is_pure_implied"] is True
+        assert amd["valuation_vs_history"] == "Cheap"
+        assert amd["up_rate_pct"] == 50.0
+        assert amd["exceed_rate_pct"] == 100.0  # 7.5 and 5.5 > 5.2
+        assert amd["follow_through_pct"] == 50.0
+        assert amd["intraday_style"] == "Balanced"
+        assert amd["straddle_theta_daily"] is not None and amd["straddle_theta_daily"] < 0
+        assert amd["stale"] is False
+
+        # NVDA checks (fallback to total implied, Mean-Rev, explicit theta, STALE=True)
+        nvda = by_sym["NVDA"]
+        assert nvda["days_until_earnings"] == 12
+        assert nvda["implied_move_pct"] == 8.5
+        assert nvda["is_pure_implied"] is False
+        assert nvda["valuation_vs_history"] == "Fair"
+        assert nvda["up_rate_pct"] == 25.0
+        assert nvda["exceed_rate_pct"] == 25.0  # only 10.2 > 8.5
+        assert nvda["follow_through_pct"] == 33.3  # 1/3 non-Flat ended in & Go
+        assert nvda["intraday_style"] == "Mean-Rev"
+        assert nvda["straddle_theta_daily"] == pytest.approx(-0.4521)
+        assert nvda["stale"] is True
+
+        # AAPL checks (no options, no events)
+        aapl = by_sym["AAPL"]
+        assert aapl["next_earnings_date"] is None
+        assert aapl["days_until_earnings"] is None
+        assert aapl["implied_move_pct"] is None
+        assert aapl["is_pure_implied"] is False
+        assert aapl["valuation_vs_history"] == "N/A"
+        assert aapl["up_rate_pct"] is None
+        assert aapl["exceed_rate_pct"] is None
+        assert aapl["follow_through_pct"] is None
+        assert aapl["intraday_style"] == "N/A"
+        assert aapl["straddle_theta_daily"] is None
+        assert aapl["stale"] is False
+
+        # META checks (past earnings date, Flat Open only -> N/A style, no IV -> theta None)
+        meta = by_sym["META"]
+        assert meta["days_until_earnings"] == -4
+        assert meta["implied_move_pct"] == 3.38
+        assert meta["is_pure_implied"] is False
+        assert meta["up_rate_pct"] == 100.0
+        assert meta["exceed_rate_pct"] == 0.0
+        assert meta["follow_through_pct"] is None
+        assert meta["intraday_style"] == "N/A"
+        assert meta["straddle_theta_daily"] is None
+        assert meta["stale"] is False
+
+        # Different quarters bucket returns empty
+        resp_q8 = client.get("/api/v1/earnings/screener?quarters=8")
+        assert resp_q8.status_code == 200
+        assert resp_q8.json()["quarters"] == 8
+        assert resp_q8.json()["cached_count"] == 0
+        assert resp_q8.json()["items"] == []
     finally:
         app.dependency_overrides.clear()
