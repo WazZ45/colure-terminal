@@ -41,6 +41,22 @@ class EarningsSummary(BaseModel):
     avg_drift_20d_pct: float | None = Field(None, description="Average 20-trading-day post-earnings drift (%)")
 
 
+class OptionGreeks(BaseModel):
+    price: float
+    delta: float
+    gamma: float
+    vega_per_1pct: float
+    theta_daily: float
+
+
+class AtmOptionsGreeks(BaseModel):
+    call: OptionGreeks
+    put: OptionGreeks
+    straddle_theta_daily: float
+    straddle_vega_per_1pct: float
+    engine: Literal["rust", "python"]
+
+
 class OptionsImpliedMove(BaseModel):
     spot_price: float
     next_earnings_date: str | None = None
@@ -74,6 +90,10 @@ class OptionsImpliedMove(BaseModel):
         description="Comparison of pure earnings implied move vs historical avg realized move",
     )
     note: str | None = Field(None, description="Methodological context for options implied move calculation")
+    atm_greeks: AtmOptionsGreeks | None = Field(
+        None,
+        description="ATM Call/Put Black-Scholes Greeks & daily straddle theta burn",
+    )
 
 
 class EarningsReportResponse(BaseModel):

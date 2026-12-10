@@ -305,6 +305,54 @@ def bs_vega(
     return spot * _norm_pdf(d1) * sqrt_t
 
 
+def bs_greeks(
+    spot: float,
+    strike: float,
+    time_years: float,
+    rate: float,
+    sigma: float,
+    option_type: Literal["call", "put"],
+) -> dict[str, float] | None:
+    """
+    European Black-Scholes price and first/second-order Greeks (pure-Python fallback).
+
+    Matches ``RustEngine.bs_greeks`` output keys and rounding conventions.
+    """
+    if spot <= 0 or strike <= 0 or time_years <= 0 or sigma <= 0:
+        return None
+
+    sqrt_t = math.sqrt(time_years)
+    d1 = (math.log(spot / strike) + (rate + 0.5 * sigma * sigma) * time_years) / (sigma * sqrt_t)
+    d2 = d1 - sigma * sqrt_t
+    discount = math.exp(-rate * time_years)
+    pdf_d1 = _norm_pdf(d1)
+
+    gamma = pdf_d1 / (spot * sigma * sqrt_t)
+    vega = spot * pdf_d1 * sqrt_t
+
+    if option_type == "call":
+        nd1 = _norm_cdf(d1)
+        nd2 = _norm_cdf(d2)
+        price = spot * nd1 - strike * discount * nd2
+        delta = nd1
+        theta_annual = -(spot * pdf_d1 * sigma) / (2.0 * sqrt_t) - rate * strike * discount * nd2
+    else:
+        nmd1 = _norm_cdf(-d1)
+        nmd2 = _norm_cdf(-d2)
+        price = strike * discount * nmd2 - spot * nmd1
+        delta = _norm_cdf(d1) - 1.0
+        theta_annual = -(spot * pdf_d1 * sigma) / (2.0 * sqrt_t) + rate * strike * discount * nmd2
+
+    return {
+        "price": round(price, 4),
+        "delta": round(delta, 4),
+        "gamma": round(gamma, 6),
+        "vega_per_1pct": round(vega / 100.0, 4),
+        "theta_daily": round(theta_annual / 365.0, 4),
+        "theta_annual": round(theta_annual, 4),
+    }
+
+
 def solve_implied_volatility(
     market_price: float,
     spot: float,

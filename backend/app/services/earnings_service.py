@@ -19,13 +19,16 @@ from typing import Any, Literal
 from app.config import settings
 from app.db.cache import SQLiteCache
 from app.models.earnings import (
+    AtmOptionsGreeks,
     EarningsReportResponse,
+    OptionGreeks,
     OptionsImpliedMove,
     UpcomingEarningsItem,
     UpcomingEarningsResponse,
 )
 from app.services.analytics import (
     RawEarningsRelease,
+    bs_greeks,
     classify_options_valuation,
     compute_earnings_events,
     compute_earnings_summary,
@@ -187,6 +190,78 @@ def _extract_atm_snapshot(
     }
 
 
+def _compute_atm_greeks(
+    spot_price: float,
+    atm_strike: float,
+    dte_days: int,
+    post_iv: float | None,
+    risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
+) -> AtmOptionsGreeks | None:
+    """Compute ATM Call/Put Black-Scholes Greeks via Rust engine (or pure-Python fallback)."""
+    if post_iv is None or post_iv <= 0 or dte_days < 0:
+        return None
+
+    time_years = max(dte_days, 1) / 365.0
+    rust_engine = get_rust_engine()
+    greeks_fn = rust_engine.bs_greeks if rust_engine is not None else bs_greeks
+    engine_name: Literal["rust", "python"] = "rust" if rust_engine is not None else "python"
+
+    call_g = greeks_fn(
+        spot=spot_price,
+        strike=atm_strike,
+        time_years=time_years,
+        rate=risk_free_rate,
+        sigma=post_iv,
+        option_type="call",
+    )
+    put_g = greeks_fn(
+        spot=spot_price,
+        strike=atm_strike,
+        time_years=time_years,
+        rate=risk_free_rate,
+        sigma=post_iv,
+        option_type="put",
+    )
+    if call_g is None or put_g is None:
+        return None
+
+    return AtmOptionsGreeks(
+        call=OptionGreeks(
+            price=call_g["price"],
+            delta=call_g["delta"],
+            gamma=call_g["gamma"],
+            vega_per_1pct=call_g["vega_per_1pct"],
+            theta_daily=call_g["theta_daily"],
+        ),
+        put=OptionGreeks(
+            price=put_g["price"],
+            delta=put_g["delta"],
+            gamma=put_g["gamma"],
+            vega_per_1pct=put_g["vega_per_1pct"],
+            theta_daily=put_g["theta_daily"],
+        ),
+        straddle_theta_daily=round(call_g["theta_daily"] + put_g["theta_daily"], 4),
+        straddle_vega_per_1pct=round(call_g["vega_per_1pct"] + put_g["vega_per_1pct"], 4),
+        engine=engine_name,
+    )
+
+
+def _hydrate_cached_report(cached_payload: dict[str, Any]) -> EarningsReportResponse:
+    """Validate a cached report payload and hydrate missing ATM Greeks locally if IV is present."""
+    payload = dict(cached_payload)
+    payload["cached"] = True
+    report = EarningsReportResponse.model_validate(payload)
+    oi = report.options_implied
+    if oi is not None and oi.atm_greeks is None and oi.post_earnings_atm_iv is not None:
+        oi.atm_greeks = _compute_atm_greeks(
+            spot_price=oi.spot_price,
+            atm_strike=oi.atm_strike,
+            dte_days=oi.dte_days,
+            post_iv=oi.post_earnings_atm_iv,
+        )
+    return report
+
+
 class EarningsService:
     def __init__(
         self,
@@ -212,8 +287,7 @@ class EarningsService:
         cached_payload, is_stale = self.cache.get_with_meta(cache_key)
 
         if not force_refresh and cached_payload is not None and not is_stale:
-            cached_payload["cached"] = True
-            return EarningsReportResponse.model_validate(cached_payload)
+            return _hydrate_cached_report(cached_payload)
 
         try:
             report = self._fetch_and_compute(ticker_symbol, quarters=quarters)
@@ -224,8 +298,7 @@ class EarningsService:
                     ticker_symbol,
                     exc,
                 )
-                cached_payload["cached"] = True
-                return EarningsReportResponse.model_validate(cached_payload)
+                return _hydrate_cached_report(cached_payload)
             raise
 
         self.cache.set(cache_key, report.model_dump(), ttl_seconds=self.ttl_seconds)
@@ -456,6 +529,13 @@ class EarningsService:
 
         valuation = classify_options_valuation(pure_move_pct, avg_realized_move_pct)
 
+        atm_greeks = _compute_atm_greeks(
+            spot_price=spot_price,
+            atm_strike=atm_strike,
+            dte_days=dte_days,
+            post_iv=post_iv,
+        )
+
         return OptionsImpliedMove(
             spot_price=spot_price,
             next_earnings_date=next_earnings_date.isoformat() if next_earnings_date else None,
@@ -475,4 +555,5 @@ class EarningsService:
             pure_earnings_implied_move_pct=pure_move_pct,
             valuation_vs_history=valuation,
             note=note,
+            atm_greeks=atm_greeks,
         )

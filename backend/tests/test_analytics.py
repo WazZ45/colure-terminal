@@ -10,6 +10,7 @@ import pytest
 from app.services.analytics import (
     DailyBar,
     RawEarningsRelease,
+    bs_greeks,
     bs_option_price,
     classify_gap_behavior,
     classify_options_valuation,
@@ -18,6 +19,7 @@ from app.services.analytics import (
     decompose_pure_earnings_move,
     solve_implied_volatility,
 )
+from app.services.rust_bridge import get_rust_engine
 
 
 def _generate_trading_bars(start: date, count: int, base_price: float = 100.0) -> list[DailyBar]:
@@ -159,4 +161,71 @@ def test_solve_implied_volatility_round_trip(opt_type: str, true_sigma: float) -
 def test_solve_implied_volatility_rejects_arbitrage_violation() -> None:
     # Call trading below intrinsic value (spot=120, strike=100 -> intrinsic ~20)
     assert solve_implied_volatility(5.0, 120.0, 100.0, 0.25, 0.04, "call") is None
+
+
+def test_bs_greeks_put_call_identities_and_invalid_inputs() -> None:
+    spot, strike, t_yr, rate, sigma = 312.04, 312.5, 3 / 365.0, 0.04, 1.4631
+    call_g = bs_greeks(spot, strike, t_yr, rate, sigma, "call")
+    put_g = bs_greeks(spot, strike, t_yr, rate, sigma, "put")
+
+    assert call_g is not None and put_g is not None
+    expected_keys = {"price", "delta", "gamma", "vega_per_1pct", "theta_daily", "theta_annual"}
+    assert set(call_g.keys()) == expected_keys
+    assert set(put_g.keys()) == expected_keys
+
+    # Put-Call Delta identity: Delta_call - Delta_put == 1.0
+    assert math.isclose(call_g["delta"] - put_g["delta"], 1.0, abs_tol=1e-3)
+    # Put-Call price parity
+    rhs = spot - strike * math.exp(-rate * t_yr)
+    assert math.isclose(call_g["price"] - put_g["price"], rhs, abs_tol=1e-3)
+    # Identical Gamma and Vega for Call and Put at identical strike/expiry
+    assert math.isclose(call_g["gamma"], put_g["gamma"], abs_tol=1e-6)
+    assert math.isclose(call_g["vega_per_1pct"], put_g["vega_per_1pct"], abs_tol=1e-4)
+    # ATM Call delta ~0.50 and strongly negative daily theta burn before earnings
+    assert 0.45 < call_g["delta"] < 0.60
+    assert call_g["theta_daily"] < 0
+    assert put_g["theta_daily"] < 0
+    assert math.isclose(call_g["theta_daily"], call_g["theta_annual"] / 365.0, abs_tol=1e-3)
+
+    # Guard rails for invalid inputs
+    assert bs_greeks(0.0, 100.0, 0.1, 0.04, 0.3, "call") is None
+    assert bs_greeks(100.0, 0.0, 0.1, 0.04, 0.3, "put") is None
+    assert bs_greeks(100.0, 100.0, 0.0, 0.04, 0.3, "call") is None
+    assert bs_greeks(100.0, 100.0, 0.1, 0.04, -0.1, "put") is None
+
+
+@pytest.mark.parametrize(
+    ("spot", "strike", "days", "sigma", "opt_type"),
+    [
+        (312.04, 312.5, 3, 1.4631, "call"),
+        (312.04, 312.5, 3, 1.4631, "put"),
+        (130.99, 130.0, 101, 0.6037, "call"),
+        (130.99, 130.0, 101, 0.6037, "put"),
+        (219.65, 220.0, 45, 0.28, "call"),
+        (219.65, 220.0, 45, 0.28, "put"),
+    ],
+)
+def test_bs_greeks_matches_rust_engine_parity(
+    spot: float,
+    strike: float,
+    days: int,
+    sigma: float,
+    opt_type: str,
+) -> None:
+    rust_engine = get_rust_engine()
+    if rust_engine is None:
+        pytest.skip("Rust engine not built; skipping cross-language Greeks parity check")
+
+    t_yr = days / 365.0
+    rate = 0.04
+    py_g = bs_greeks(spot, strike, t_yr, rate, sigma, opt_type)  # type: ignore[arg-type]
+    rs_g = rust_engine.bs_greeks(spot, strike, t_yr, rate, sigma, opt_type)  # type: ignore[arg-type]
+
+    assert py_g is not None and rs_g is not None
+    assert set(py_g.keys()) == set(rs_g.keys())
+    for key in py_g:
+        assert math.isclose(py_g[key], rs_g[key], abs_tol=1e-4), (
+            f"Mismatch on {key}: python={py_g[key]} vs rust={rs_g[key]}"
+        )
+
 

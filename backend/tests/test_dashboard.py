@@ -210,6 +210,34 @@ def test_render_card_html_escapes_untrusted_text() -> None:
     assert "&lt;script&gt;alert(1)&lt;/script&gt;" in html_out
 
 
+def test_render_card_html_v2_editorial_hook_and_rust_greeks() -> None:
+    report = _sample_report("AVGO").model_dump()
+    report["options_implied"]["atm_greeks"] = {
+        "call": {
+            "price": 7.40,
+            "delta": 0.52,
+            "gamma": 0.0142,
+            "vega_per_1pct": 0.11,
+            "theta_daily": -1.25,
+        },
+        "put": {
+            "price": 7.10,
+            "delta": -0.48,
+            "gamma": 0.0142,
+            "vega_per_1pct": 0.11,
+            "theta_daily": -1.20,
+        },
+        "straddle_theta_daily": -2.45,
+        "straddle_vega_per_1pct": 0.22,
+        "engine": "rust",
+    }
+    html_out = render_card_html(report)
+    assert "Options priced Rich at ±6.5% vs ±5.3% historical avg move" in html_out
+    assert "STRADDLE DAILY THETA BURN" in html_out
+    assert "-$2.45/day" in html_out
+    assert ">RUST<" in html_out
+
+
 # --- PNG Renderer Unit Tests (Mocked Headless Browser) ---
 
 
@@ -349,9 +377,22 @@ def test_static_dashboard_assets_present_and_wired() -> None:
 
     assert "CATALYST TERMINAL" in index_html
     assert "Download PNG Card" in index_html
+    assert "Export PNG" in index_html
     assert "Macro Catalysts" in index_html
+    assert "ATM Options" in index_html
+    assert "rust-engine-badge" in index_html
     assert "/api/v1/earnings/upcoming" in app_js
     assert "/api/v1/earnings/" in app_js
     assert "/card.png?download=true" in app_js
     assert "/api/v1/macro/" in app_js
+    assert "atm_greeks" in app_js
+    assert "straddle_theta_daily" in app_js
+    assert "rust_engine" in app_js
+    assert "Greeks unavailable for this expiry" in app_js
+    assert "AbortController" in app_js
     assert "--bg-base" in styles_css
+    assert "#0D0F12" in styles_css
+    assert "#13161B" in styles_css
+    assert "#1A1E25" in styles_css
+    assert "#252A34" in styles_css
+    assert "radial-gradient" not in styles_css
