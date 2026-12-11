@@ -80,6 +80,8 @@ html, body {
 
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
+.yield-up { color: #F59E0B; }
+.yield-down { color: #38BDF8; }
 .text-amber { color: var(--amber); }
 .text-secondary { color: var(--text-secondary); }
 .text-muted { color: var(--text-muted); }
@@ -430,11 +432,23 @@ html, body {
 
 .status-checking { background-color: var(--amber); }
 .status-ok { background-color: var(--pos); }
+.status-amber { background-color: var(--amber); }
+.status-night { background-color: #60A5FA; }
+.status-closed { background-color: var(--text-muted); }
 .status-err { background-color: var(--neg); }
+
+.market-session {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
 
 .status-text {
   font-size: 11px;
   color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .engine-badge {
@@ -558,10 +572,39 @@ html, body {
   box-shadow: inset 0 -2px 0 var(--amber);
 }
 
+.rail-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.rail-icon-btn {
+  appearance: none;
+  height: 22px;
+  width: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.1s ease, border-color 0.1s ease, background-color 0.1s ease;
+}
+
+.rail-icon-btn:hover {
+  color: var(--amber);
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-2);
+}
+
 /* Dense Upcoming Catalysts Table */
 .rail-table-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 72px 38px;
+  grid-template-columns: minmax(0, 1fr) 76px 46px;
   gap: 4px;
   padding: 5px 10px;
   background-color: var(--bg-base);
@@ -587,7 +630,7 @@ html, body {
   color: var(--text-primary);
   font-family: inherit;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 72px 38px;
+  grid-template-columns: minmax(0, 1fr) 76px 46px;
   align-items: center;
   gap: 4px;
   height: 29px;
@@ -608,6 +651,112 @@ html, body {
 .rail-row.selected {
   background-color: var(--bg-surface-2);
   box-shadow: inset 2px 0 0 var(--amber);
+}
+
+.macro-group {
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface-1);
+}
+
+.macro-group:nth-child(even) {
+  background-color: var(--bg-zebra);
+}
+
+.macro-group .rail-row {
+  border-bottom: none;
+  background-color: transparent;
+  height: 38px;
+}
+
+.macro-group .rail-sym {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.macro-group .rail-sess {
+  font-size: 10.5px;
+}
+
+.macro-group .rail-date,
+.macro-group .rail-dday {
+  font-size: 11.5px;
+}
+
+.macro-group .rail-row:hover {
+  background-color: var(--bg-surface-2);
+}
+
+.macro-group.selected {
+  background-color: var(--bg-surface-2);
+  box-shadow: inset 2px 0 0 var(--amber);
+}
+
+.macro-group.selected .rail-row {
+  box-shadow: none;
+}
+
+.macro-chev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--text-secondary);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), color 0.14s ease;
+  flex-shrink: 0;
+}
+
+.macro-group .rail-row:hover .macro-chev {
+  color: var(--text-primary);
+}
+
+.macro-group.expanded .macro-chev {
+  transform: rotate(180deg);
+  color: var(--amber);
+}
+
+.macro-sublist {
+  display: none;
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--bg-base);
+}
+
+.macro-group.expanded .macro-sublist {
+  display: block;
+}
+
+.macro-subrow {
+  width: 100%;
+  border-bottom: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 76px 46px;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  text-align: left;
+  cursor: default;
+  user-select: none;
+}
+
+.macro-subrow:last-child {
+  border-bottom: none;
+}
+
+.macro-subrow .rail-date,
+.macro-subrow .rail-dday {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.macro-sub-indent {
+  padding-left: 19px;
+  font-size: 10.5px;
+  color: var(--text-muted);
 }
 
 .rail-sym-cell {
@@ -662,6 +811,14 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  transition: opacity 0.14s ease;
+}
+
+.report-stack.is-updating .chart-stage,
+.report-stack.is-updating .metrics-matrix,
+.report-stack.is-updating .table-scroll {
+  opacity: 0.52;
+  transition: opacity 0.14s ease;
 }
 
 /* Compact Ticker Header */
@@ -921,9 +1078,56 @@ html, body {
   color: var(--text-secondary);
 }
 
+.chart-panel > .panel-head {
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+.chart-panel > .panel-head .panel-head-text {
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  flex-wrap: nowrap;
+  gap: 2px;
+  min-width: 0;
+}
+
+.chart-panel > .panel-head .panel-title,
+.chart-panel > .panel-head .panel-meta {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chart-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.chart-select {
+  height: 24px;
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 6px;
+  outline: none;
+  cursor: pointer;
+}
+
+.chart-select:focus {
+  border-color: var(--amber);
+}
+
 /* Segmented Controls (Sharp Institutional) */
 .seg-group {
   display: inline-flex;
+  flex-shrink: 0;
   background-color: var(--bg-input);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

@@ -35,16 +35,19 @@ class StubEarningsService(EarningsService):
         self.upcoming_calls = 0
 
     def _fetch_upcoming_calendar(self, days: int, watchlist: tuple[str, ...]) -> UpcomingEarningsResponse:
+        from app.services.earnings_service import us_market_today
+
         self.upcoming_calls += 1
+        today_et = us_market_today()
         return UpcomingEarningsResponse(
-            as_of="2026-12-08",
+            as_of=today_et.isoformat(),
             window_days=days,
             watchlist_size=len(watchlist),
             cached=False,
             items=[
                 UpcomingEarningsItem(
                     ticker="ORCL",
-                    earnings_date="2026-12-10",
+                    earnings_date=(today_et + timedelta(days=2)).isoformat(),
                     session="AMC",
                     days_until=2,
                     eps_estimate=1.48,
@@ -449,7 +452,9 @@ def test_earnings_screener_empty_cache_zero_network(tmp_path: Path) -> None:
 
 
 def test_earnings_screener_computed_metrics_sorting_hydration_and_stale(tmp_path: Path) -> None:
-    today = date.today()
+    from app.services.earnings_service import us_market_today
+
+    today = us_market_today()
     cache = SQLiteCache(tmp_path / "screener_populated.sqlite3")
     service = EarningsService(cache=cache, ttl_seconds=3600, provider=_ExplodingProvider())
 

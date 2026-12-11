@@ -286,6 +286,7 @@ class YFinanceProvider:
         self._cache = cache
         self._custom_factory = ticker_factory is not None
         self.supports_background_eps_enrichment = not self._custom_factory
+        self.supports_fast_upcoming_lookup = not self._custom_factory
         if ticker_factory is not None:
             self._ticker_factory: Callable[[str], Any] = ticker_factory
         else:
@@ -415,6 +416,15 @@ class YFinanceProvider:
                 )
             )
         return releases
+
+    def get_upcoming_release(self, ticker: str) -> RawEarningsRelease | None:
+        """Fetch only the next scheduled earnings release via lightweight ~200ms quoteSummary JSON."""
+        if self._custom_factory:
+            return None
+        from app.services.providers.yahoo_direct import fetch_yahoo_quote_summary_earnings
+
+        upcoming, _ = fetch_yahoo_quote_summary_earnings(ticker)
+        return upcoming
 
     def get_earnings_dates(self, ticker: str, limit: int = 24) -> list[RawEarningsRelease]:
         if not self._custom_factory:

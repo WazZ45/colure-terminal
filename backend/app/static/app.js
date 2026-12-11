@@ -4,8 +4,8 @@
   "use strict";
 
   const VALID_TABS = new Set(["earnings", "macro", "screener"]);
-  const VALID_MACRO_EVENTS = new Set(["FOMC", "CPI", "NFP"]);
-  const VALID_MACRO_ASSETS = new Set(["SPY", "QQQ", "TLT", "GLD", "IWM"]);
+  const VALID_MACRO_EVENTS = new Set(["FOMC", "CPI", "NFP", "PCE"]);
+  const VALID_MACRO_ASSETS = new Set(["SPY", "QQQ", "DIA", "TLT", "GLD", "IWM", "US10Y"]);
   const VALID_SCREENER_FILTERS = new Set(["all", "rich", "fair", "cheap", "momentum", "mean-rev"]);
   const VALID_SCREENER_SORT_KEYS = new Set([
     "ticker",
@@ -172,6 +172,19 @@
     return `${months[m] || parts[1]} '${yy}`;
   }
 
+  function fmtDateShort(dateStr, fallback = "—") {
+    if (!dateStr) return fallback;
+    const parts = String(dateStr).slice(0, 10).split("-");
+    if (parts.length !== 3) return String(dateStr);
+    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    const m = parseInt(parts[1], 10) - 1;
+    const d = parseInt(parts[2], 10);
+    if (m < 0 || m > 11 || !Number.isFinite(d)) return String(dateStr);
+    const dd = String(d).padStart(2, "0");
+    const yy = parts[0].slice(2);
+    return `${months[m]} ${dd} '${yy}`;
+  }
+
   function signClass(val) {
     if (!isFiniteNum(val)) return "";
     const num = Number(val);
@@ -180,27 +193,105 @@
     return "";
   }
 
+  function fmtCountdown(days) {
+    if (!isFiniteNum(days)) return "—";
+    const d = Math.trunc(Number(days));
+    if (d === 0) return "TODAY";
+    if (d > 0) return `${d}d`;
+    return "PAST";
+  }
+
   const $ = (id) => document.getElementById(id);
 
-  // --- API & Rust Engine Health Check ---
-  async function checkHealth() {
+  // --- Live US Market Session & ET Clock + Silent Health Probe ---
+  let apiHealthState = { online: true, version: "", rustEngine: false };
+
+  function getUsMarketSessionInfo(now = new Date()) {
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: "America/New_York",
+        weekday: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).formatToParts(now);
+
+      const map = {};
+      parts.forEach((p) => {
+        map[p.type] = p.value;
+      });
+      const wk = map.weekday || "";
+      const hh = parseInt(map.hour || "0", 10) % 24;
+      const mm = parseInt(map.minute || "0", 10);
+      const mins = hh * 60 + mm;
+      const timeStr = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")} ET`;
+
+      // Official US Equities 23/5 schedule (Sun 21:00 ET -> Fri 20:00 ET, daily 20:00-21:00 ET pause)
+      if (wk === "Sat") {
+        return { label: "CLOSED", dotCls: "status-closed", timeStr, desc: "Weekend Closed (Reopens Sun 21:00 ET)" };
+      }
+      if (wk === "Sun") {
+        if (mins >= 1260) {
+          return { label: "OVERNIGHT", dotCls: "status-night", timeStr, desc: "23/5 Overnight Session (21:00–04:00 ET)" };
+        }
+        return { label: "CLOSED", dotCls: "status-closed", timeStr, desc: "Weekend Closed (Reopens Sun 21:00 ET)" };
+      }
+      if (wk === "Fri" && mins >= 1200) {
+        return { label: "CLOSED", dotCls: "status-closed", timeStr, desc: "Weekend Closed (Reopens Sun 21:00 ET)" };
+      }
+      if (mins >= 570 && mins < 960) {
+        return { label: "US OPEN", dotCls: "status-ok", timeStr, desc: "Regular Session (09:30–16:00 ET)" };
+      }
+      if (mins >= 240 && mins < 570) {
+        return { label: "PRE-MKT", dotCls: "status-amber", timeStr, desc: "Pre-Market (04:00–09:30 ET)" };
+      }
+      if (mins >= 960 && mins < 1200) {
+        return { label: "AFTER-HRS", dotCls: "status-amber", timeStr, desc: "After-Hours (16:00–20:00 ET)" };
+      }
+      if (mins >= 1200 && mins < 1260) {
+        return { label: "PAUSE", dotCls: "status-closed", timeStr, desc: "Daily 23/5 Maintenance Pause (20:00–21:00 ET)" };
+      }
+      return { label: "OVERNIGHT", dotCls: "status-night", timeStr, desc: "23/5 Overnight Session (21:00–04:00 ET)" };
+    } catch {
+      return { label: "US MKT", dotCls: "status-closed", timeStr: "ET", desc: "US Eastern Time" };
+    }
+  }
+
+  function renderMarketStatusClock() {
     const dot = $("api-status-dot");
-    const txt = $("api-status-text");
-    const rustBadge = $("rust-engine-badge");
+    const sessEl = $("market-session-label");
+    const clockEl = $("market-clock-et");
+    const cluster = $("market-status-cluster");
+    if (!dot || !sessEl || !clockEl) return;
+
+    const info = getUsMarketSessionInfo();
+    if (!apiHealthState.online) {
+      dot.className = "status-dot status-err";
+      sessEl.textContent = "OFFLINE";
+      clockEl.textContent = info.timeStr;
+      return;
+    }
+
+    dot.className = `status-dot ${info.dotCls}`;
+    sessEl.textContent = info.label;
+    clockEl.textContent = info.timeStr;
+  }
+
+  async function checkHealth() {
+    renderMarketStatusClock();
     try {
       const resp = await fetch("/health");
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
-      dot.className = "status-dot status-ok";
-      txt.textContent = `v${data.version || "0.1"}`;
-      if (rustBadge) {
-        rustBadge.classList.toggle("hidden", !Boolean(data.rust_engine));
-      }
+      apiHealthState = {
+        online: true,
+        version: data.version || "",
+        rustEngine: Boolean(data.rust_engine),
+      };
     } catch {
-      dot.className = "status-dot status-err";
-      txt.textContent = "OFFLINE";
-      if (rustBadge) rustBadge.classList.add("hidden");
+      apiHealthState = { online: false, version: "", rustEngine: false };
     }
+    renderMarketStatusClock();
   }
 
   // --- URL Deep-Linking & History Sync ---
@@ -436,19 +527,20 @@
   }
 
   // --- Upcoming Earnings Left Rail ---
-  async function loadUpcomingEarnings(days = 60) {
+  async function loadUpcomingEarnings(days = 60, refresh = false) {
     const listEl = $("upcoming-list");
     const metaEl = $("upcoming-meta");
-    metaEl.textContent = `${days}D · Loading...`;
+    metaEl.textContent = `${days}D · Syncing ET...`;
     listEl.innerHTML =
       '<div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div>';
 
     try {
-      const resp = await fetch(`/api/v1/earnings/upcoming?days=${encodeURIComponent(days)}`);
+      const url = `/api/v1/earnings/upcoming?days=${encodeURIComponent(days)}${refresh ? "&refresh=true" : ""}`;
+      const resp = await fetch(url);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       state.upcomingItems = Array.isArray(data.items) ? data.items : [];
-      metaEl.textContent = `${data.window_days || days}D · ${state.upcomingItems.length} tracked`;
+      metaEl.textContent = `${data.window_days || days}D · ${state.upcomingItems.length} tracked · ET`;
       renderUpcomingList();
     } catch (err) {
       metaEl.textContent = `${days}D · Unavailable`;
@@ -475,15 +567,16 @@
             : ""
           : "";
         const epsTip = isFiniteNum(item.eps_estimate) ? ` · EPS Est $${Number(item.eps_estimate).toFixed(2)}` : "";
-        const titleTxt = `${item.ticker} (${item.session || "TBD"}) on ${item.earnings_date}${epsTip}`;
+        const fmtEarnDate = fmtDateShort(item.earnings_date, "TBD");
+        const titleTxt = `${item.ticker} (${item.session || "TBD"}) on ${fmtEarnDate}${epsTip}`;
         return `
           <button type="button" class="rail-row ${selected}" data-ticker="${escapeHtml(item.ticker)}" title="${escapeHtml(titleTxt)}">
             <span class="rail-sym-cell">
               <span class="rail-sym mono">${escapeHtml(item.ticker)}</span>
               <span class="rail-sess mono">${escapeHtml(item.session || "")}</span>
             </span>
-            <span class="rail-date mono">${escapeHtml(item.earnings_date)}</span>
-            <span class="rail-dday mono ${dCls}">D-${escapeHtml(item.days_until)}</span>
+            <span class="rail-date mono">${escapeHtml(fmtEarnDate)}</span>
+            <span class="rail-dday mono ${dCls}">${escapeHtml(fmtCountdown(item.days_until))}</span>
           </button>
         `;
       })
@@ -515,12 +608,17 @@
     earningsAbortController = new AbortController();
     const reqId = ++earningsRequestSeq;
 
+    const isSameTicker = Boolean(state.currentReport && state.currentReport.ticker === ticker);
+    const keepReportVisible = isSameTicker && !$("earnings-report").classList.contains("hidden");
+
     state.ticker = ticker;
     state.quarters = Number(quarters) || 12;
     state.earningsLoading = true;
     state.earningsLoadedOnce = true;
     state.earningsLoadedQuarters = state.quarters;
-    state.currentReport = null;
+    if (!keepReportVisible) {
+      state.currentReport = null;
+    }
     $("ticker-input").value = ticker;
     setQuartersControl(state.quarters);
 
@@ -528,16 +626,23 @@
     renderUpcomingList();
     syncTopbarCardActions();
 
-    // Non-blocking parallel SEC EDGAR XBRL fundamentals fetch (never delays main Earnings report)
-    loadFundamentals(ticker, refresh);
+    // Only fetch Quarterly Financials on new ticker or explicit refresh (not when changing Earnings Q window)
+    if (!isSameTicker || refresh) {
+      loadFundamentals(ticker, refresh);
+    }
 
     $("earnings-error").classList.add("hidden");
-    $("earnings-report").classList.add("hidden");
-    const loadingTitle = $("earnings-loading-title");
-    if (loadingTitle) {
-      loadingTitle.textContent = `Loading ${ticker} earnings event study & ATM Greeks...`;
+    if (keepReportVisible) {
+      $("earnings-report").classList.add("is-updating");
+      $("hero-sub").textContent = `Loading ${state.quarters}Q...`;
+    } else {
+      $("earnings-report").classList.add("hidden");
+      const loadingTitle = $("earnings-loading-title");
+      if (loadingTitle) {
+        loadingTitle.textContent = `Loading ${ticker} earnings event study & ATM Greeks...`;
+      }
+      $("earnings-loading").classList.remove("hidden");
     }
-    $("earnings-loading").classList.remove("hidden");
 
     const url = `/api/v1/earnings/${encodeURIComponent(ticker)}?quarters=${encodeURIComponent(state.quarters)}${refresh ? "&refresh=true" : ""}`;
     try {
@@ -560,6 +665,7 @@
       renderEarningsReport(report);
       syncTopbarCardActions();
       $("earnings-loading").classList.add("hidden");
+      $("earnings-report").classList.remove("is-updating");
       $("earnings-report").classList.remove("hidden");
     } catch (err) {
       if (err && err.name === "AbortError") return;
@@ -567,6 +673,7 @@
       state.earningsLoading = false;
       syncTopbarCardActions();
       $("earnings-loading").classList.add("hidden");
+      $("earnings-report").classList.remove("is-updating");
       const errBox = $("earnings-error");
       errBox.textContent = `Unable to load earnings report for ${ticker}: ${err.message}`;
       errBox.classList.remove("hidden");
@@ -663,13 +770,13 @@
       companyEl.classList.toggle("hidden", !compName);
     }
     $("hero-spot").textContent = `$${Number(report.spot_price || 0).toFixed(2)}`;
-    $("hero-asof").textContent = `As of ${report.as_of || "N/A"}`;
+    $("hero-asof").textContent = `As of ${fmtDateShort(report.as_of, "N/A")}`;
 
     const cacheBadge = $("hero-cache-badge");
     cacheBadge.textContent = report.cached ? "CACHED" : "LIVE";
     cacheBadge.className = `status-tag mono ${report.cached ? "status-cached" : "status-live"}`;
 
-    const nextEarn = opt && opt.next_earnings_date ? opt.next_earnings_date : "TBD";
+    const nextEarn = opt && opt.next_earnings_date ? fmtDateShort(opt.next_earnings_date, "TBD") : "TBD";
     $("hero-next-earnings").textContent = `NEXT EARNINGS: ${nextEarn}`;
     $("hero-sub").textContent = `${events.length}Q BMO/AMC Study`;
 
@@ -685,7 +792,7 @@
     if (opt && isFiniteNum(opt.straddle_price) && isFiniteNum(opt.straddle_pct)) {
       $("kpi-implied-sub").textContent = `Straddle $${Number(opt.straddle_price).toFixed(2)} (${Number(opt.straddle_pct).toFixed(2)}%)`;
     } else if (opt && opt.selected_expiry) {
-      $("kpi-implied-sub").textContent = `Exp ${opt.selected_expiry} (${opt.dte_days} DTE)`;
+      $("kpi-implied-sub").textContent = `Exp ${fmtDateShort(opt.selected_expiry)} (${opt.dte_days} DTE)`;
     } else {
       $("kpi-implied-sub").textContent = "Options chain unavailable";
     }
@@ -755,7 +862,7 @@
     }
     if (opt && opt.selected_expiry) {
       const strikePart = isFiniteNum(opt.atm_strike) ? ` · K=$${Number(opt.atm_strike).toFixed(1)}` : "";
-      $("kpi-iv-sub").textContent = `${opt.selected_expiry} (${opt.dte_days} DTE)${strikePart}`;
+      $("kpi-iv-sub").textContent = `${fmtDateShort(opt.selected_expiry)} (${opt.dte_days} DTE)${strikePart}`;
     } else {
       $("kpi-iv-sub").textContent = "Options chain unavailable";
     }
@@ -779,23 +886,14 @@
   function renderAtmGreeks(opt) {
     const body = $("greeks-body");
     const expMeta = $("greeks-expiry-meta");
-    const engineBadge = $("greeks-engine-badge");
 
     if (opt && opt.selected_expiry) {
-      expMeta.textContent = `${opt.selected_expiry} · ${opt.dte_days} DTE`;
+      expMeta.textContent = `${fmtDateShort(opt.selected_expiry)} · ${opt.dte_days} DTE`;
     } else {
       expMeta.textContent = "No expiry";
     }
 
     const g = opt && opt.atm_greeks ? opt.atm_greeks : null;
-    if (g && g.engine) {
-      const isRust = String(g.engine).toLowerCase() === "rust";
-      engineBadge.textContent = isRust ? "RUST" : "PY";
-      engineBadge.className = `engine-badge mono ${isRust ? "engine-rust" : "engine-py"}`;
-      engineBadge.title = isRust ? "Computed via Rust Black-Scholes Engine" : "Computed via Python Fallback Engine";
-    } else {
-      engineBadge.className = "engine-badge mono hidden";
-    }
 
     const summaryStripHtml =
       opt && isFiniteNum(opt.atm_strike)
@@ -1054,7 +1152,7 @@
         const ev = events[Number(bar.dataset.idx)];
         if (!ev) return;
         tooltip.innerHTML = `
-          <div class="tt-head mono">${escapeHtml(ev.earnings_date)} · ${escapeHtml(ev.session)}</div>
+          <div class="tt-head mono">${escapeHtml(fmtDateShort(ev.earnings_date))} · ${escapeHtml(ev.session)}</div>
           <div class="tt-row"><span>Day-1 Move</span><strong class="mono ${signClass(ev.day1_move_pct)}">${fmtSigned(ev.day1_move_pct, 2)}</strong></div>
           <div class="tt-row"><span>Overnight Gap</span><span class="mono ${signClass(ev.gap_pct)}">${fmtSigned(ev.gap_pct, 2)}</span></div>
           <div class="tt-row"><span>Intraday</span><span class="mono ${signClass(ev.intraday_pct)}">${fmtSigned(ev.intraday_pct, 2)}</span></div>
@@ -1099,9 +1197,9 @@
         const behCls = beh.endsWith("& Go") ? "beh-go" : beh === "Flat Open" ? "beh-flat" : "beh-fade";
         return `
           <tr>
-            <td class="mono">${escapeHtml(ev.earnings_date)}</td>
+            <td class="mono">${escapeHtml(fmtDateShort(ev.earnings_date))}</td>
             <td><span class="sess-code mono">${escapeHtml(ev.session)}</span></td>
-            <td class="mono text-secondary">${escapeHtml(ev.reaction_date)}</td>
+            <td class="mono text-secondary">${escapeHtml(fmtDateShort(ev.reaction_date))}</td>
             <td class="num mono">${fmtNum(ev.eps_estimate, 2, "$")}</td>
             <td class="num mono">${fmtNum(ev.eps_actual, 2, "$")}</td>
             <td class="num mono ${signClass(ev.eps_surprise_pct)}">${fmtSigned(ev.eps_surprise_pct, 1)}</td>
@@ -1129,7 +1227,7 @@
     const reqId = ++fundamentalsRequestSeq;
     state.currentFundamentals = null;
 
-    $("fundamentals-meta").textContent = `${ticker} · Fetching SEC EDGAR...`;
+    $("fundamentals-meta").textContent = `${ticker} · Loading...`;
     const trendTag = $("fundamentals-trend-tag");
     trendTag.textContent = "--";
     trendTag.className = "val-tag val-na mono hidden";
@@ -1137,7 +1235,7 @@
     $("fundamentals-unavailable").classList.add("hidden");
     const loadingText = $("fundamentals-loading-text");
     if (loadingText) {
-      loadingText.textContent = `Fetching ${ticker} SEC EDGAR XBRL quarterly filings...`;
+      loadingText.textContent = `Loading ${ticker} quarterly financials...`;
     }
     $("fundamentals-loading").classList.remove("hidden");
 
@@ -1174,8 +1272,8 @@
     trendTag.className = "val-tag val-na mono hidden";
     const msg =
       reason && !/^HTTP 404$/i.test(reason)
-        ? `SEC EDGAR XBRL financials unavailable for ${ticker} (${reason}).`
-        : `SEC EDGAR XBRL financials unavailable for ${ticker}.`;
+        ? `Quarterly financials unavailable for ${ticker} (${reason}).`
+        : `Quarterly financials unavailable for ${ticker}.`;
     $("fundamentals-unavailable-text").textContent = msg;
     $("fundamentals-unavailable").classList.remove("hidden");
   }
@@ -1193,15 +1291,14 @@
 
     const metaParts = [];
     if (data.company_name) metaParts.push(data.company_name);
-    if (data.cik) metaParts.push(`CIK ${data.cik}`);
-    if (data.as_of) metaParts.push(`As of ${data.as_of}`);
-    $("fundamentals-meta").textContent = metaParts.length ? metaParts.join(" · ") : `${ticker} · SEC XBRL`;
+    if (data.as_of) metaParts.push(`As of ${fmtDateShort(data.as_of)}`);
+    $("fundamentals-meta").textContent = metaParts.length ? metaParts.join(" · ") : `${ticker} · SEC Filings`;
 
     if (!rawQuarters.length) {
       $("fundamentals-loading").classList.add("hidden");
       $("fundamentals-content").classList.add("hidden");
       $("fundamentals-trend-tag").className = "val-tag val-na mono hidden";
-      $("fundamentals-unavailable-text").textContent = `No quarterly SEC EDGAR XBRL filings available for ${ticker}.`;
+      $("fundamentals-unavailable-text").textContent = `No quarterly financial filings available for ${ticker}.`;
       $("fundamentals-unavailable").classList.remove("hidden");
       return;
     }
@@ -1308,7 +1405,7 @@
     const zeroY = yOf(0);
 
     const svgParts = [
-      `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="SEC EDGAR quarterly revenue bar chart">`,
+      `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Quarterly revenue bar chart">`,
     ];
 
     // 4 horizontal gridlines
@@ -1383,8 +1480,8 @@
         const q = items[Number(bar.dataset.idx)];
         if (!q) return;
         tooltip.innerHTML = `
-          <div class="tt-head mono">${escapeHtml(q.fiscal_label || q.period_end)} · ${escapeHtml(q.form || "XBRL")}</div>
-          <div class="tt-row"><span>Period End</span><span class="mono">${escapeHtml(q.period_end || "—")}</span></div>
+          <div class="tt-head mono">${escapeHtml(q.fiscal_label || q.period_end)} · ${escapeHtml(q.form || "SEC")}</div>
+          <div class="tt-row"><span>Period End</span><span class="mono">${escapeHtml(fmtDateShort(q.period_end, "—"))}</span></div>
           <div class="tt-row"><span>Revenue</span><strong class="mono text-amber">${escapeHtml(fmtUsdMillions(q.revenue_musd))}</strong></div>
           <div class="tt-row"><span>Rev YoY</span><span class="mono ${signClass(q.revenue_yoy_pct)}">${fmtSigned(q.revenue_yoy_pct, 1)}</span></div>
           <div class="tt-row"><span>Net Income</span><span class="mono ${signClass(q.net_income_musd)}">${escapeHtml(fmtUsdMillions(q.net_income_musd))}</span></div>
@@ -1416,8 +1513,8 @@
       .map(
         (q) => `
           <tr>
-            <td class="mono" title="Period ended ${escapeHtml(q.period_end || "")}">${escapeHtml(
-              q.fiscal_label || q.period_end || "—"
+            <td class="mono" title="Period ended ${escapeHtml(fmtDateShort(q.period_end, ""))}">${escapeHtml(
+              q.fiscal_label || fmtDateShort(q.period_end, "—")
             )}</td>
             <td><span class="sess-code mono">${escapeHtml(q.form || "—")}</span></td>
             <td class="num mono cell-strong">${escapeHtml(fmtUsdMillions(q.revenue_musd))}</td>
@@ -1494,24 +1591,59 @@
   let macroAbortController = null;
   let macroRequestSeq = 0;
 
-  async function loadMacroUpcoming() {
+  async function loadMacroUpcoming(windowMode = null) {
+    const sel = $("macro-upcoming-window");
+    const mode = String(windowMode || (sel ? sel.value : "90") || "90").toLowerCase();
+    const isNextOnly = mode === "next";
+    const queryDays = isNextOnly ? 90 : Number(mode) || 60;
+
     const listEl = $("macro-upcoming-list");
     listEl.innerHTML = '<div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div>';
     try {
-      const resp = await fetch("/api/v1/macro/upcoming?days=60");
+      const resp = await fetch(`/api/v1/macro/upcoming?days=${encodeURIComponent(queryDays)}`);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
-      const items = Array.isArray(data.items) ? data.items : Array.isArray(data.events) ? data.events : [];
-      $("macro-upcoming-meta").textContent = `${data.window_days || 60}D · ${items.length} releases`;
-      if (!items.length) {
-        listEl.innerHTML = '<div class="empty-mini">No upcoming macro releases within 60D.</div>';
+      const rawItems = Array.isArray(data.items) ? data.items : Array.isArray(data.events) ? data.events : [];
+
+      // Group occurrences by event_type, keeping chronological order inside each group
+      const groupsByType = new Map();
+      rawItems.forEach((item) => {
+        const t = String(item.event_type || item.event || "MACRO").toUpperCase();
+        if (!groupsByType.has(t)) groupsByType.set(t, []);
+        groupsByType.get(t).push(item);
+      });
+
+      const groups = Array.from(groupsByType.entries())
+        .map(([evType, list]) => {
+          const sorted = [...list].sort((a, b) => Number(a.days_until ?? 9999) - Number(b.days_until ?? 9999));
+          return {
+            evType,
+            primary: sorted[0],
+            extra: isNextOnly ? [] : sorted.slice(1),
+          };
+        })
+        .sort((a, b) => Number(a.primary.days_until ?? 9999) - Number(b.primary.days_until ?? 9999));
+
+      const modeLbl = isNextOnly ? "Next" : `${queryDays}D`;
+      const totalCount = isNextOnly ? groups.length : rawItems.length;
+      $("macro-upcoming-meta").textContent = `${modeLbl} · ${totalCount} releases · ET`;
+      if (!groups.length) {
+        listEl.innerHTML = `<div class="empty-mini">No upcoming macro releases in ${escapeHtml(modeLbl)} window.</div>`;
         return;
       }
-      listEl.innerHTML = items
-        .map((item) => {
-          const evType = item.event_type || item.event || "MACRO";
-          const evDate = item.event_date || item.date || "TBD";
-          const days = Number(item.days_until);
+
+      const monthNames = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const fmtShortMon = (dateStr) => {
+        const parts = String(dateStr || "").split("-");
+        if (parts.length !== 3) return "";
+        return monthNames[parseInt(parts[1], 10) - 1] || "";
+      };
+
+      listEl.innerHTML = groups
+        .map(({ evType, primary, extra }) => {
+          const evDateRaw = primary.event_date || primary.date || "";
+          const evDate = fmtDateShort(evDateRaw, "TBD");
+          const days = Number(primary.days_until);
           const dCls = Number.isFinite(days)
             ? days <= 5
               ? "dday-urgent"
@@ -1520,16 +1652,53 @@
               : ""
             : "";
           const selected = evType === state.macroEvent ? "selected" : "";
-          const tip = `${item.event_name || evType} · ${evDate}${item.release_time_et ? ` ${item.release_time_et} ET` : ""}`;
+          const hasExtra = extra.length > 0;
+          const tip = `${primary.event_name || evType} · ${evDate}${
+            primary.release_time_et ? ` ${primary.release_time_et} ET` : ""
+          }${hasExtra ? ` (+${extra.length} more in window)` : ""}`;
+
+          const chevHtml = hasExtra
+            ? '<span class="macro-chev" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>'
+            : '<span class="macro-chev" aria-hidden="true"></span>';
+
+          const extraHtml = hasExtra
+            ? `<div class="macro-sublist">${extra
+                .map((ex) => {
+                  const exDays = Number(ex.days_until);
+                  const exCls = Number.isFinite(exDays)
+                    ? exDays <= 5
+                      ? "dday-urgent"
+                      : exDays <= 14
+                      ? "dday-near"
+                      : ""
+                    : "";
+                  const exDateFmt = fmtDateShort(ex.event_date, "TBD");
+                  return `
+                    <div class="macro-subrow" title="${escapeHtml(
+                      `Scheduled: ${ex.event_name || evType} · ${exDateFmt} ${ex.release_time_et || ""} ET`
+                    )}">
+                      <span class="macro-sub-indent mono">${escapeHtml(ex.release_time_et ? `${ex.release_time_et} ET` : "—")}</span>
+                      <span class="rail-date mono">${escapeHtml(exDateFmt)}</span>
+                      <span class="rail-dday mono">${escapeHtml(fmtCountdown(ex.days_until))}</span>
+                    </div>
+                  `;
+                })
+                .join("")}</div>`
+            : "";
+
           return `
-            <button type="button" class="rail-row ${selected}" data-macro-event="${escapeHtml(evType)}" title="${escapeHtml(tip)}">
-              <span class="rail-sym-cell">
-                <span class="rail-sym mono">${escapeHtml(evType)}</span>
-                <span class="rail-sess mono">${escapeHtml(item.release_time_et || "")}</span>
-              </span>
-              <span class="rail-date mono">${escapeHtml(evDate)}</span>
-              <span class="rail-dday mono ${dCls}">D-${escapeHtml(item.days_until ?? "—")}</span>
-            </button>
+            <div class="macro-group ${selected}" data-macro-group="${escapeHtml(evType)}">
+              <button type="button" class="rail-row" data-macro-event="${escapeHtml(evType)}" aria-expanded="false" title="${escapeHtml(tip)}">
+                <span class="rail-sym-cell">
+                  ${chevHtml}
+                  <span class="rail-sym mono">${escapeHtml(evType)}</span>
+                  <span class="rail-sess mono">${escapeHtml(primary.release_time_et || "")}</span>
+                </span>
+                <span class="rail-date mono">${escapeHtml(evDate)}</span>
+                <span class="rail-dday mono ${dCls}">${escapeHtml(fmtCountdown(primary.days_until))}</span>
+              </button>
+              ${extraHtml}
+            </div>
           `;
         })
         .join("");
@@ -1537,7 +1706,12 @@
       listEl.querySelectorAll("[data-macro-event]").forEach((btn) => {
         btn.addEventListener("click", () => {
           const ev = btn.dataset.macroEvent;
-          if (ev) {
+          const group = btn.closest(".macro-group");
+          if (group && group.querySelector(".macro-sublist")) {
+            const isOpen = group.classList.toggle("expanded");
+            btn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+          }
+          if (ev && ev !== state.macroEvent) {
             state.macroEvent = ev;
             syncMacroControls();
             syncUrlState("push");
@@ -1557,8 +1731,8 @@
     document.querySelectorAll("#macro-asset-pills .seg-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.asset === state.macroAsset);
     });
-    document.querySelectorAll("#macro-upcoming-list .rail-row").forEach((row) => {
-      row.classList.toggle("selected", row.dataset.macroEvent === state.macroEvent);
+    document.querySelectorAll("#macro-upcoming-list .macro-group").forEach((grp) => {
+      grp.classList.toggle("selected", grp.dataset.macroGroup === state.macroEvent);
     });
     syncTopbarCardActions();
   }
@@ -1621,27 +1795,57 @@
     }
   }
 
+  function fmtMacroVal(val, isBps, { signed = true, arrow = false, absPm = false } = {}) {
+    if (!isFiniteNum(val)) return "N/A";
+    const num = Number(val);
+    const dec = isBps ? 1 : 2;
+    const unit = isBps ? " bps" : "%";
+    if (absPm) return `±${Math.abs(num).toFixed(dec)}${unit}`;
+    const sign = signed && num > 0 ? "+" : "";
+    const arr = arrow ? (num > 0 ? "▲ " : num < 0 ? "▼ " : "") : "";
+    return `${arr}${sign}${num.toFixed(dec)}${unit}`;
+  }
+
+  function macroSignClass(val) {
+    if (!isFiniteNum(val)) return "";
+    const num = Number(val);
+    return num > 0 ? "pos" : num < 0 ? "neg" : "";
+  }
+
   function renderMacroReport(data) {
     const s = data.summary || {};
     const events = Array.isArray(data.events) ? data.events : Array.isArray(data.reactions) ? data.reactions : [];
+    const isBps = String(data.unit || "").toLowerCase() === "bps" || state.macroAsset === "US10Y";
 
     $("macro-kpi-count").textContent = String(s.events_analyzed ?? events.length);
-    $("macro-kpi-asof").textContent = data.as_of ? `As of ${data.as_of}` : "--";
+    $("macro-kpi-asof").textContent = data.as_of ? `As of ${fmtDateShort(data.as_of)}` : "--";
     const vMin = $("macro-vix-min").value.trim();
     const vMax = $("macro-vix-max").value.trim();
     $("macro-kpi-filter").textContent = vMin || vMax ? `T-1 VIX: ${vMin || "0"}–${vMax || "∞"}` : "All T-1 VIX regimes";
 
-    $("macro-kpi-abs").textContent = fmtAbsPm(s.avg_abs_move_pct, 2);
-    $("macro-kpi-median").textContent = `Median: ${fmtSigned(s.median_move_pct, 2)}`;
+    if ($("macro-kpi-abs-lbl")) $("macro-kpi-abs-lbl").textContent = isBps ? "Avg Abs Yield Δ" : "Avg Abs Move";
+    if ($("macro-kpi-abs-tag")) $("macro-kpi-abs-tag").textContent = isBps ? "1D BPS" : "1D MAG";
+    if ($("macro-kpi-avg-lbl")) $("macro-kpi-avg-lbl").textContent = isBps ? "Avg Day-1 Yield Δ" : "Avg Day-1 Move";
+    if ($("macro-kpi-up-sub")) {
+      $("macro-kpi-up-sub").textContent = isBps
+        ? "Release-day yield change (bps)"
+        : "Release-day close-to-close";
+    }
+    if ($("macro-kpi-drift-lbl")) $("macro-kpi-drift-lbl").textContent = isBps ? "Avg 5D Yield Δ" : "Avg 5D Drift";
+    if ($("macro-th-day1")) $("macro-th-day1").textContent = isBps ? "Day-1 Δ (bps)" : "Day-1 Move";
+    if ($("macro-th-drift5")) $("macro-th-drift5").textContent = isBps ? "5D Δ (bps)" : "5D Drift";
+
+    $("macro-kpi-abs").textContent = fmtMacroVal(s.avg_abs_move_pct, isBps, { absPm: true });
+    $("macro-kpi-median").textContent = `Median: ${fmtMacroVal(s.median_move_pct, isBps, { signed: true })}`;
 
     const avgEl = $("macro-kpi-avg");
-    avgEl.textContent = fmtArrowSigned(s.avg_move_pct, 2);
-    avgEl.className = `metric-val mono ${signClass(s.avg_move_pct)}`;
-    $("macro-kpi-up").textContent = `Up ${fmtPctInt(s.up_rate_pct)}`;
+    avgEl.textContent = fmtMacroVal(s.avg_move_pct, isBps, { signed: true, arrow: true });
+    avgEl.className = `metric-val mono ${macroSignClass(s.avg_move_pct, isBps)}`;
+    $("macro-kpi-up").textContent = `${isBps ? "Yields Up" : "Up"} ${fmtPctInt(s.up_rate_pct)}`;
 
     const driftEl = $("macro-kpi-drift");
-    driftEl.textContent = fmtArrowSigned(s.avg_drift_5d_pct, 2);
-    driftEl.className = `metric-val mono ${signClass(s.avg_drift_5d_pct)}`;
+    driftEl.textContent = fmtMacroVal(s.avg_drift_5d_pct, isBps, { signed: true, arrow: true });
+    driftEl.className = `metric-val mono ${macroSignClass(s.avg_drift_5d_pct, isBps)}`;
     $("macro-kpi-asset").textContent = `${state.macroAsset} · ${state.macroEvent}`;
 
     const fredMap = data.latest_fred_values || {};
@@ -1650,12 +1854,19 @@
       .map(([k, v]) => `${k} ${Number(v).toFixed(2)}`);
     $("macro-kpi-fred").textContent = fredBits.length ? fredBits.join(" · ") : "5-trading-day post-event drift";
 
-    $("macro-chart-title").textContent = `${state.macroEvent} → ${state.macroAsset} Day-1 Reaction (%)`;
-    $("macro-chart-sub").textContent = `${events.length} historical release events${
-      data.fred_series ? ` · FRED ${data.fred_series}` : ""
-    }`;
+    $("macro-chart-title").textContent = isBps
+      ? `${state.macroEvent} → ${state.macroAsset} Day-1 Yield Change (bps)`
+      : `${state.macroEvent} → ${state.macroAsset} Day-1 Reaction (%)`;
+    const shownCount = Math.min(events.length, 16);
+    const countLabel =
+      events.length > shownCount
+        ? `Latest ${shownCount} of ${events.length} releases`
+        : `${events.length} historical releases`;
+    $("macro-chart-sub").textContent = `${countLabel}${
+      isBps ? " · 10Y Treasury Yield (bps)" : ""
+    }${data.fred_series ? ` · FRED ${data.fred_series}` : ""}`;
 
-    renderMacroChart(events);
+    renderMacroChart(events, isBps);
 
     const tbody = $("macro-tbody");
     tbody.innerHTML = events.length
@@ -1663,10 +1874,10 @@
           .map(
             (ev) => `
           <tr>
-            <td class="mono">${escapeHtml(ev.event_date)}</td>
-            <td class="mono text-secondary">${escapeHtml(ev.reaction_date)}</td>
-            <td class="num mono cell-strong ${signClass(ev.day1_move_pct)}">${fmtArrowSigned(ev.day1_move_pct, 2)}</td>
-            <td class="num mono ${signClass(ev.drift_5d_pct)}">${fmtSigned(ev.drift_5d_pct, 2)}</td>
+            <td class="mono">${escapeHtml(fmtDateShort(ev.event_date))}</td>
+            <td class="mono text-secondary">${escapeHtml(fmtDateShort(ev.reaction_date))}</td>
+            <td class="num mono cell-strong ${macroSignClass(ev.day1_move_pct, isBps)}">${fmtMacroVal(ev.day1_move_pct, isBps, { signed: true, arrow: true })}</td>
+            <td class="num mono ${macroSignClass(ev.drift_5d_pct, isBps)}">${fmtMacroVal(ev.drift_5d_pct, isBps, { signed: true })}</td>
             <td class="num mono">${fmtNum(ev.vix_prior_close, 2)}</td>
             <td class="num mono">${isFiniteNum(ev.fred_value) ? Number(ev.fred_value).toFixed(2) : "—"}</td>
           </tr>
@@ -1676,15 +1887,15 @@
       : '<tr><td colspan="6" style="text-align:center;color:#5C6470;padding:20px;">No events match the selected T-1 VIX regime filter.</td></tr>';
   }
 
-  function renderMacroChart(eventsDesc) {
+  function renderMacroChart(eventsDesc, isBps = false) {
     const container = $("macro-chart-container");
-    const events = [...eventsDesc].reverse().slice(-24);
+    const events = [...eventsDesc].reverse().slice(-16);
     const width = 880;
-    const height = 236;
-    const padL = 44;
+    const height = 246;
+    const padL = isBps ? 52 : 44;
     const padR = 16;
-    const padT = 18;
-    const padB = 34;
+    const padT = 22;
+    const padB = 36;
     const plotW = width - padL - padR;
     const plotH = height - padT - padB;
 
@@ -1694,8 +1905,16 @@
     }
 
     const vals = events.map((e) => Number(e.day1_move_pct || 0));
-    const maxAbs = Math.max(...vals.map(Math.abs), 2);
-    const step = maxAbs > 4 ? 2 : 1;
+    const maxAbs = Math.max(...vals.map(Math.abs), isBps ? 8 : 2);
+    const step = isBps
+      ? maxAbs > 25
+        ? 10
+        : maxAbs > 12
+        ? 5
+        : 2
+      : maxAbs > 4
+      ? 2
+      : 1;
     const yLim = Math.max(step * 2, (Math.floor(maxAbs / step) + 1) * step);
     const yOf = (v) => padT + ((yLim - v) / (2 * yLim)) * plotH;
     const zeroY = yOf(0);
@@ -1704,15 +1923,20 @@
     for (let t = -yLim; t <= yLim + 0.001; t += step) {
       const yy = yOf(t);
       const isZero = Math.abs(t) < 0.01;
+      const tickLabel = isBps
+        ? isZero
+          ? "0bp"
+          : `${t > 0 ? "+" : ""}${t}bp`
+        : isZero
+        ? "0%"
+        : `${t > 0 ? "+" : ""}${t}%`;
       parts.push(
         `<line x1="${padL}" y1="${yy.toFixed(1)}" x2="${width - padR}" y2="${yy.toFixed(1)}" stroke="${
           isZero ? "#323946" : "rgba(255,255,255,0.05)"
         }" stroke-width="${isZero ? 1.2 : 1}" />`
       );
       parts.push(
-        `<text x="${padL - 7}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end" fill="#5C6470" font-size="10" font-family="IBM Plex Mono, Consolas, monospace">${
-          isZero ? "0%" : `${t > 0 ? "+" : ""}${t}%`
-        }</text>`
+        `<text x="${padL - 7}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end" fill="#5C6470" font-size="10" font-family="IBM Plex Mono, Consolas, monospace">${tickLabel}</text>`
       );
     }
 
@@ -1724,12 +1948,23 @@
       const yv = yOf(v);
       const by = Math.min(yv, zeroY);
       const bh = Math.max(2, Math.abs(yv - zeroY));
-      const fill = v >= 0 ? "#22C55E" : "#EF4444";
-      const animCls = v >= 0 ? "bar-anim-up" : "bar-anim-down";
+      const isPos = v >= 0;
+      const fill = isPos ? "#22C55E" : "#EF4444";
+      const animCls = isPos ? "bar-anim-up" : "bar-anim-down";
       const delayMs = i * 28;
       parts.push(
         `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${i}" x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="0.86" />`
       );
+
+      let lblY = isPos ? by - 6 : by + bh + 12;
+      lblY = Math.max(12, Math.min(height - padB + 4, lblY));
+      const barLbl = isBps
+        ? `${v >= 0 ? "+" : ""}${Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(1)} bps`
+        : `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
+      parts.push(
+        `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;">${barLbl}</text>`
+      );
+
       if (events.length <= 16 || i % 2 === 0) {
         parts.push(
           `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" fill="#848D9C" font-size="9.5" font-family="IBM Plex Sans, Helvetica Neue, Arial, sans-serif">${escapeHtml(shortQuarter(ev.event_date))}</text>`
@@ -1746,9 +1981,9 @@
         const ev = events[Number(bar.dataset.idx)];
         if (!ev) return;
         tooltip.innerHTML = `
-          <div class="tt-head mono">${escapeHtml(state.macroEvent)} · ${escapeHtml(ev.event_date)}</div>
-          <div class="tt-row"><span>${escapeHtml(state.macroAsset)} Day-1</span><strong class="mono ${signClass(ev.day1_move_pct)}">${fmtSigned(ev.day1_move_pct, 2)}</strong></div>
-          <div class="tt-row"><span>5D Drift</span><span class="mono ${signClass(ev.drift_5d_pct)}">${fmtSigned(ev.drift_5d_pct, 2)}</span></div>
+          <div class="tt-head mono">${escapeHtml(state.macroEvent)} · ${escapeHtml(fmtDateShort(ev.event_date))}</div>
+          <div class="tt-row"><span>${escapeHtml(state.macroAsset)} Day-1</span><strong class="mono ${macroSignClass(ev.day1_move_pct, isBps)}">${fmtMacroVal(ev.day1_move_pct, isBps, { signed: true })}</strong></div>
+          <div class="tt-row"><span>${isBps ? "5D Yield Δ" : "5D Drift"}</span><span class="mono ${macroSignClass(ev.drift_5d_pct, isBps)}">${fmtMacroVal(ev.drift_5d_pct, isBps, { signed: true })}</span></div>
           <div class="tt-row"><span>T-1 VIX</span><span class="mono">${fmtNum(ev.vix_prior_close, 2)}</span></div>
           <div class="tt-row"><span>Macro Value</span><span class="mono">${isFiniteNum(ev.fred_value) ? Number(ev.fred_value).toFixed(2) : "—"}</span></div>
         `;
@@ -1942,7 +2177,7 @@
     $("screener-meta-badge").textContent = `Showing ${rows.length} / ${cachedCount} cached tickers`;
     $("screener-table-meta").textContent = `${state.screenerMeta.quarters}Q Study · Watchlist ${
       state.screenerMeta.watchlist_size
-    }${state.screenerMeta.as_of ? ` · As of ${state.screenerMeta.as_of}` : ""} · Click row to open Earnings Memory`;
+    }${state.screenerMeta.as_of ? ` · As of ${fmtDateShort(state.screenerMeta.as_of)}` : ""} · Click row to open Earnings Memory`;
 
     updateScreenerSortHeaders();
 
@@ -1966,11 +2201,11 @@
           if (isFiniteNum(item.days_until_earnings)) {
             const d = Number(item.days_until_earnings);
             const dCls = d >= 0 && d <= 5 ? "dday-urgent" : d >= 0 && d <= 14 ? "dday-near" : "";
-            const dTxt = d >= 0 ? `D-${d}` : `D+${Math.abs(d)}`;
+            const dTxt = fmtCountdown(d);
             ddayHtml = `<span class="screener-dday mono ${dCls}">${dTxt}</span>`;
           }
           nextEarnHtml = `<span class="screener-earn-cell"><span class="mono text-secondary">${escapeHtml(
-            item.next_earnings_date
+            fmtDateShort(item.next_earnings_date)
           )}</span>${ddayHtml}</span>`;
         }
 
@@ -2286,10 +2521,16 @@
       });
     });
 
-    // Upcoming Window Selector
+    // Upcoming Window Selector & Manual Refresh
     $("upcoming-days").addEventListener("change", (e) => {
-      loadUpcomingEarnings(Number(e.target.value) || 60);
+      loadUpcomingEarnings(Number(e.target.value) || 60, false);
     });
+    const upcomingRefreshBtn = $("upcoming-refresh-btn");
+    if (upcomingRefreshBtn) {
+      upcomingRefreshBtn.addEventListener("click", () => {
+        loadUpcomingEarnings(Number($("upcoming-days").value) || 60, true);
+      });
+    }
 
     // Chart Metric Switcher
     document.querySelectorAll("#workspace-earnings .seg-btn").forEach((btn) => {
@@ -2342,6 +2583,12 @@
     });
 
     // Macro Controls
+    const macroWindowSel = $("macro-upcoming-window");
+    if (macroWindowSel) {
+      macroWindowSel.addEventListener("change", () => {
+        loadMacroUpcoming(macroWindowSel.value);
+      });
+    }
     document.querySelectorAll("#macro-event-pills .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.macroEvent = btn.dataset.event;
@@ -2447,6 +2694,7 @@
 
     // Initial load from URL deep-link state
     checkHealth();
+    setInterval(renderMarketStatusClock, 15000);
     loadUpcomingEarnings(60);
     const initialState = parseUrlState(window.location.search);
     applyUrlState(initialState, { historyMode: "replace" });

@@ -43,13 +43,6 @@
             </div>
             <div id="ticker-suggest-menu" class="suggest-menu hidden" role="listbox" aria-label="Ticker suggestions"></div>
           </div>
-          <select id="quarters-select" class="top-select mono" aria-label="Quarters to analyze">
-            <option value="4">4Q</option>
-            <option value="8">8Q</option>
-            <option value="12" selected>12Q</option>
-            <option value="16">16Q</option>
-            <option value="20">20Q</option>
-          </select>
           <button type="submit" class="btn btn-primary btn-xs" id="analyze-btn">Go</button>
         </form>
       </div>
@@ -92,10 +85,10 @@
           </a>
         </div>
 
-        <div class="status-cluster" title="Backend API &amp; Pricing Engine Status">
-          <span id="api-status-dot" class="status-dot status-checking"></span>
-          <span id="api-status-text" class="status-text mono">API</span>
-          <span id="rust-engine-badge" class="engine-badge engine-rust mono hidden" title="Rust Black-Scholes &amp; Greeks Engine Active">RUST</span>
+        <div id="market-status-cluster" class="status-cluster">
+          <span id="api-status-dot" class="status-dot status-closed"></span>
+          <span id="market-session-label" class="market-session mono">US MKT</span>
+          <span id="market-clock-et" class="status-text mono">--:-- ET</span>
         </div>
       </div>
     </header>
@@ -128,17 +121,22 @@
               <h2 class="rail-title">Upcoming Catalysts</h2>
               <div id="upcoming-meta" class="rail-sub">60D window</div>
             </div>
-            <select id="upcoming-days" class="rail-select mono" aria-label="Upcoming window days">
-              <option value="30">30D</option>
-              <option value="60" selected>60D</option>
-              <option value="90">90D</option>
-            </select>
+            <div class="rail-controls">
+              <button type="button" id="upcoming-refresh-btn" class="rail-icon-btn" title="Refresh upcoming calendar (US Eastern Time)" aria-label="Refresh upcoming calendar">
+                &#x21BB;
+              </button>
+              <select id="upcoming-days" class="rail-select mono" aria-label="Upcoming window days">
+                <option value="30">30D</option>
+                <option value="60" selected>60D</option>
+                <option value="90">90D</option>
+              </select>
+            </div>
           </div>
 
           <div class="rail-table-head">
             <span>TICKER</span>
             <span>DATE</span>
-            <span class="num">D-DAY</span>
+            <span class="num" title="Days remaining (US Eastern Time)">LEFT</span>
           </div>
 
           <div id="upcoming-list" class="rail-list" aria-live="polite">
@@ -270,10 +268,19 @@
                   <h2 id="chart-title" class="panel-title">Historical Day-1 Move (%) vs Options Implied Band</h2>
                   <span id="chart-subtitle" class="panel-meta">Close-to-Close Reaction · Chronological Quarters</span>
                 </div>
-                <div class="seg-group" role="group" aria-label="Chart metric selector">
-                  <button type="button" class="seg-btn active" data-metric="day1_move_pct">Day-1 Move</button>
-                  <button type="button" class="seg-btn" data-metric="gap_pct">Overnight Gap</button>
-                  <button type="button" class="seg-btn" data-metric="drift_5d_pct">5D Drift</button>
+                <div class="chart-controls">
+                  <select id="quarters-select" class="chart-select mono" aria-label="Quarters to analyze" title="Number of historical quarters">
+                    <option value="4">4Q</option>
+                    <option value="8">8Q</option>
+                    <option value="12" selected>12Q</option>
+                    <option value="16">16Q</option>
+                    <option value="20">20Q</option>
+                  </select>
+                  <div class="seg-group" role="group" aria-label="Chart metric selector">
+                    <button type="button" class="seg-btn active" data-metric="day1_move_pct">Day-1 Move</button>
+                    <button type="button" class="seg-btn" data-metric="gap_pct">Overnight Gap</button>
+                    <button type="button" class="seg-btn" data-metric="drift_5d_pct">5D Drift</button>
+                  </div>
                 </div>
               </div>
 
@@ -292,7 +299,6 @@
                   <h2 class="panel-title">ATM Options &amp; Greeks</h2>
                   <span id="greeks-expiry-meta" class="panel-meta mono">Expiry --</span>
                 </div>
-                <span id="greeks-engine-badge" class="engine-badge mono hidden">PY</span>
               </div>
 
               <div id="greeks-body" class="greeks-body">
@@ -332,34 +338,33 @@
             </div>
           </div>
 
-          <!-- SEC EDGAR Quarterly Financials Panel (Non-Blocking Parallel XBRL Fetch) -->
-          <div id="fundamentals-panel" class="panel fundamentals-panel" aria-label="SEC EDGAR Quarterly Financials">
+          <!-- Quarterly Financials Panel -->
+          <div id="fundamentals-panel" class="panel fundamentals-panel" aria-label="Quarterly Financials">
             <div class="panel-head">
               <div class="panel-head-text">
-                <h2 class="panel-title">SEC EDGAR QUARTERLY FINANCIALS</h2>
-                <span id="fundamentals-meta" class="panel-meta mono">CIK -- · 8Q XBRL</span>
+                <h2 class="panel-title">QUARTERLY FINANCIALS</h2>
+                <span id="fundamentals-meta" class="panel-meta mono">8Q SEC Filings</span>
               </div>
               <div class="fundamentals-badges">
                 <span id="fundamentals-trend-tag" class="val-tag val-na mono hidden">--</span>
-                <span id="fundamentals-xbrl-badge" class="engine-badge xbrl-badge mono" title="SEC EDGAR XBRL Company Facts">XBRL</span>
               </div>
             </div>
 
             <!-- Inline Non-Blocking Loading State -->
             <div id="fundamentals-loading" class="fundamentals-state hidden">
               <div class="spinner spinner-sm" aria-hidden="true"></div>
-              <span id="fundamentals-loading-text" class="fundamentals-state-text">Fetching SEC EDGAR XBRL quarterly filings...</span>
+              <span id="fundamentals-loading-text" class="fundamentals-state-text">Loading quarterly financials...</span>
             </div>
 
             <!-- Inline Unavailable State -->
             <div id="fundamentals-unavailable" class="fundamentals-state fundamentals-empty hidden">
-              <span id="fundamentals-unavailable-text" class="fundamentals-state-text">SEC EDGAR XBRL financials unavailable for this ticker.</span>
+              <span id="fundamentals-unavailable-text" class="fundamentals-state-text">Quarterly financials unavailable for this ticker.</span>
             </div>
 
-            <!-- Populated SEC EDGAR Content -->
+            <!-- Populated Financials Content -->
             <div id="fundamentals-content" class="fundamentals-content hidden">
               <!-- Compact 4-Column Summary Strip -->
-              <div class="fundamentals-summary" aria-label="SEC EDGAR Key Fundamental Metrics">
+              <div class="fundamentals-summary" aria-label="Key Financial Metrics">
                 <div class="metric-cell metric-accent">
                   <div class="metric-head">
                     <span class="metric-label">Latest Rev</span>
@@ -442,14 +447,20 @@
           <div class="rail-section-head">
             <div>
               <h2 class="rail-title">Upcoming Macro</h2>
-              <div id="macro-upcoming-meta" class="rail-sub">60D · FOMC · CPI · NFP</div>
+              <div id="macro-upcoming-meta" class="rail-sub">90D · FOMC · CPI · NFP · PCE</div>
             </div>
+            <select id="macro-upcoming-window" class="rail-select mono" aria-label="Macro upcoming window">
+              <option value="next">Next</option>
+              <option value="30">30D</option>
+              <option value="60">60D</option>
+              <option value="90" selected>90D</option>
+            </select>
           </div>
 
           <div class="rail-table-head">
             <span>EVENT</span>
             <span>DATE</span>
-            <span class="num">D-DAY</span>
+            <span class="num" title="Days remaining (US Eastern Time)">LEFT</span>
           </div>
 
           <div id="macro-upcoming-list" class="rail-list">
@@ -467,17 +478,20 @@
               <button type="button" class="seg-btn active" data-event="FOMC">FOMC</button>
               <button type="button" class="seg-btn" data-event="CPI">CPI</button>
               <button type="button" class="seg-btn" data-event="NFP">NFP</button>
+              <button type="button" class="seg-btn" data-event="PCE">PCE</button>
             </div>
           </div>
 
           <div class="toolbar-group">
             <span class="toolbar-label">Asset</span>
             <div id="macro-asset-pills" class="seg-group">
-              <button type="button" class="seg-btn active mono" data-asset="SPY">SPY</button>
-              <button type="button" class="seg-btn mono" data-asset="QQQ">QQQ</button>
-              <button type="button" class="seg-btn mono" data-asset="TLT">TLT</button>
-              <button type="button" class="seg-btn mono" data-asset="GLD">GLD</button>
-              <button type="button" class="seg-btn mono" data-asset="IWM">IWM</button>
+              <button type="button" class="seg-btn active mono" data-asset="SPY" title="S&amp;P 500 ETF">SPY</button>
+              <button type="button" class="seg-btn mono" data-asset="QQQ" title="Nasdaq-100 ETF">QQQ</button>
+              <button type="button" class="seg-btn mono" data-asset="DIA" title="Dow Jones Industrial Average ETF">DIA</button>
+              <button type="button" class="seg-btn mono" data-asset="IWM" title="Russell 2000 ETF">IWM</button>
+              <button type="button" class="seg-btn mono" data-asset="TLT" title="20+ Year Treasury Bond ETF">TLT</button>
+              <button type="button" class="seg-btn mono" data-asset="US10Y" title="US 10-Year Treasury Yield (bps)">US10Y</button>
+              <button type="button" class="seg-btn mono" data-asset="GLD" title="Gold ETF">GLD</button>
             </div>
           </div>
 
@@ -520,8 +534,8 @@
 
             <div class="metric-cell metric-accent">
               <div class="metric-head">
-                <span class="metric-label">Avg Abs Move</span>
-                <span class="metric-micro mono">1D MAG</span>
+                <span id="macro-kpi-abs-lbl" class="metric-label">Avg Abs Move</span>
+                <span id="macro-kpi-abs-tag" class="metric-micro mono">1D MAG</span>
               </div>
               <div id="macro-kpi-abs" class="metric-val mono text-amber">--</div>
               <div id="macro-kpi-median" class="metric-sub mono">Median: --</div>
@@ -529,7 +543,7 @@
 
             <div class="metric-cell">
               <div class="metric-head">
-                <span class="metric-label">Avg Day-1 Move</span>
+                <span id="macro-kpi-avg-lbl" class="metric-label">Avg Day-1 Move</span>
                 <span id="macro-kpi-up" class="metric-micro mono">Up --</span>
               </div>
               <div id="macro-kpi-avg" class="metric-val mono">--</div>
@@ -538,7 +552,7 @@
 
             <div class="metric-cell">
               <div class="metric-head">
-                <span class="metric-label">Avg 5D Drift</span>
+                <span id="macro-kpi-drift-lbl" class="metric-label">Avg 5D Drift</span>
                 <span id="macro-kpi-asset" class="metric-micro mono">SPY</span>
               </div>
               <div id="macro-kpi-drift" class="metric-val mono">--</div>
@@ -574,8 +588,8 @@
                   <tr>
                     <th>Event Date</th>
                     <th>Reaction Date</th>
-                    <th class="num">Day-1 Move</th>
-                    <th class="num">5D Drift</th>
+                    <th id="macro-th-day1" class="num">Day-1 Move</th>
+                    <th id="macro-th-drift5" class="num">5D Drift</th>
                     <th class="num">T-1 VIX</th>
                     <th class="num">Macro Value</th>
                   </tr>
@@ -641,9 +655,8 @@
         <div id="screener-empty" class="empty-state-panel hidden">
           <h3>No Cached Tickers Available</h3>
           <p>
-            The Screener reads pre-computed earnings studies from the local cache with zero upstream latency.
-            Select a ticker in <strong>Earnings Memory</strong> to populate it on demand, or run
-            <code>batch_etl.py</code> to pre-warm the full watchlist.
+            The Screener compares pre-computed earnings studies, implied vs realized moves, and daily theta burn across tracked tickers.
+            Open any ticker in <strong>Earnings Memory</strong> to add it to the screener.
           </p>
           <div class="screener-empty-actions">
             <button type="button" id="screener-goto-earnings-btn" class="btn btn-primary btn-xs">

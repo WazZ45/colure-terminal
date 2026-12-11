@@ -76,10 +76,14 @@ def load_watchlist_file(path: Path) -> list[str]:
     return normalize_tickers(raw_lines)
 
 
-TOP_50_WATCHLIST: tuple[str, ...] = DEFAULT_WATCHLIST + (
-    "UBER", "SNOW", "SHOP", "INTC", "CSCO", "IBM", "NOW", "PANW", "CRWD", "NET",
-    "DDOG", "ARM", "SMCI", "MRVL", "TSM", "ASML", "LLY", "UNH", "V", "MA",
-    "BAC", "WFC", "WMT", "HD", "MCD", "DIS", "SBUX", "BA", "CAT", "XOM",
+TOP_50_WATCHLIST: tuple[str, ...] = tuple(
+    normalize_tickers(
+        list(DEFAULT_WATCHLIST)
+        + [
+            "JPM", "GS", "BAC", "WFC", "V", "MA",
+            "LLY", "UNH", "WMT", "HD", "MCD", "DIS", "BA", "XOM",
+        ]
+    )
 )
 
 

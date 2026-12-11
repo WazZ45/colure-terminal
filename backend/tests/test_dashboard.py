@@ -380,7 +380,8 @@ def test_static_dashboard_assets_present_and_wired() -> None:
     assert "Export PNG" in index_html
     assert "Macro Catalysts" in index_html
     assert "ATM Options" in index_html
-    assert "rust-engine-badge" in index_html
+    assert "market-clock-et" in index_html
+    assert "market-session-label" in index_html
     assert "/api/v1/earnings/upcoming" in app_js
     assert "/api/v1/earnings/" in app_js
     assert "/card.png?download=true" in app_js
@@ -404,13 +405,14 @@ def test_static_dashboard_v3_sec_fundamentals_and_macro_card() -> None:
     styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
     app_js = (static_dir / "app.js").read_text(encoding="utf-8")
 
-    # SEC EDGAR Quarterly Financials DOM elements
+    # Quarterly Financials DOM elements (clean user-facing labels, no dev/XBRL/RUST jargon)
     assert 'id="fundamentals-panel"' in index_html
-    assert "SEC EDGAR QUARTERLY FINANCIALS" in index_html
+    assert "QUARTERLY FINANCIALS" in index_html
     assert 'id="fundamentals-meta"' in index_html
     assert 'id="fundamentals-trend-tag"' in index_html
-    assert 'id="fundamentals-xbrl-badge"' in index_html
-    assert ">XBRL<" in index_html
+    assert ">XBRL<" not in index_html
+    assert ">RUST<" not in index_html
+    assert 'id="greeks-engine-badge"' not in index_html
     assert 'id="fundamentals-loading"' in index_html
     assert 'id="fundamentals-unavailable"' in index_html
     assert 'id="fundamentals-content"' in index_html
@@ -479,7 +481,7 @@ def test_static_dashboard_v2_2_screener_and_deep_linking() -> None:
     assert 'id="screener-meta-badge"' in index_html
     assert 'id="screener-refresh-btn"' in index_html
     assert 'id="screener-empty"' in index_html
-    assert "batch_etl.py" in index_html
+    assert "batch_etl.py" not in index_html
     assert 'id="screener-table"' in index_html
     assert 'id="screener-tbody"' in index_html
 

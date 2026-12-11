@@ -61,7 +61,7 @@ def get_macro_report(
     event_type: str,
     asset: str = Query(
         default="SPY",
-        description="Target asset symbol (SPY, QQQ, TLT, GLD, IWM)",
+        description="Target asset symbol (SPY, QQQ, DIA, TLT, GLD, IWM, US10Y)",
     ),
     vix_min: str | None = Query(
         default=None,

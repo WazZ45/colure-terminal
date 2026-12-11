@@ -934,3 +934,42 @@ def test_yahoo_direct_quote_summary_and_v7_options_parsing(monkeypatch: pytest.M
     assert chain_near is not None
     assert chain_near.calls[0].strike == 120.0
     assert len(calls_made) == 2
+
+
+def test_upcoming_hydration_drops_past_us_eastern_releases_and_flags_eod_refresh() -> None:
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from app.services.earnings_service import _hydrate_upcoming_response, _is_release_past
+
+    ny_tz = ZoneInfo("America/New_York")
+
+    # 1. On 2026-12-10 at 20:30 ET (after US after-hours close), 2026-12-10 AMC is already past
+    after_close_et = datetime(2026, 12, 10, 20, 30, tzinfo=ny_tz)
+    assert _is_release_past(date(2026, 12, 10), "AMC", after_close_et) is True
+    assert _is_release_past(date(2026, 12, 11), "BMO", after_close_et) is False
+
+    # 2. On 2026-12-11 at 02:15 ET (Istanbul 10:15 AM), cached 2026-12-10 payload still holding
+    #    COST (2026-12-10, days_until=0) must immediately drop COST, decrement MU to 6d,
+    #    update as_of to 2026-12-11, and request an EOD refresh!
+    morning_et = datetime(2026, 12, 11, 2, 15, tzinfo=ny_tz)
+    stale_yesterday_cache = {
+        "as_of": "2026-12-10",
+        "window_days": 60,
+        "watchlist_size": 20,
+        "cached": False,
+        "items": [
+            {"ticker": "COST", "earnings_date": "2026-12-10", "session": "AMC", "days_until": 0, "eps_estimate": 4.25},
+            {"ticker": "MU", "earnings_date": "2026-12-17", "session": "AMC", "days_until": 7, "eps_estimate": 1.80},
+        ],
+    }
+
+    hydrated, needs_refresh = _hydrate_upcoming_response(
+        stale_yesterday_cache,
+        now_et=morning_et,
+        window_days=60,
+    )
+    assert needs_refresh is True
+    assert hydrated.as_of == "2026-12-11"
+    assert [i.ticker for i in hydrated.items] == ["MU"]
+    assert hydrated.items[0].days_until == 6

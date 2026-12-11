@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from bisect import bisect_right
 from datetime import date
-from typing import Mapping, Sequence
+from typing import Literal, Mapping, Sequence
 
 import numpy as np
 
@@ -100,6 +100,7 @@ def compute_macro_reactions(
     vix_min: float | None = None,
     vix_max: float | None = None,
     fred_series_values: Mapping[date, float] | None = None,
+    move_mode: Literal["pct", "bps"] = "pct",
 ) -> list[MacroEventReaction]:
     """
     Compute historical asset reactions on macro release dates with optional
@@ -155,14 +156,19 @@ def compute_macro_reactions(
             if vix_max is not None and vix_prior > vix_max:
                 continue
 
-        day1_move_pct = (t0_bar.close - prev_bar.close) / prev_bar.close * 100.0
-
-        drift_5d: float | None = None
-        if t0_idx + 5 < len(ordered_bars) and ordered_bars[t0_idx + 5].close > 0:
-            drift_5d = round(
-                (ordered_bars[t0_idx + 5].close - t0_bar.close) / t0_bar.close * 100.0,
-                2,
-            )
+        if move_mode == "bps":
+            day1_move = round((t0_bar.close - prev_bar.close) * 100.0, 1)
+            drift_5d: float | None = None
+            if t0_idx + 5 < len(ordered_bars) and ordered_bars[t0_idx + 5].close > 0:
+                drift_5d = round((ordered_bars[t0_idx + 5].close - t0_bar.close) * 100.0, 1)
+        else:
+            day1_move = round((t0_bar.close - prev_bar.close) / prev_bar.close * 100.0, 2)
+            drift_5d = None
+            if t0_idx + 5 < len(ordered_bars) and ordered_bars[t0_idx + 5].close > 0:
+                drift_5d = round(
+                    (ordered_bars[t0_idx + 5].close - t0_bar.close) / t0_bar.close * 100.0,
+                    2,
+                )
 
         fred_val = lookup_fred_observation(fred_map, sorted_fred_dates, ev_date)
 
@@ -170,7 +176,7 @@ def compute_macro_reactions(
             MacroEventReaction(
                 event_date=ev_date.isoformat(),
                 reaction_date=t0_bar.trading_date.isoformat(),
-                day1_move_pct=round(day1_move_pct, 2),
+                day1_move_pct=day1_move,
                 drift_5d_pct=drift_5d,
                 vix_prior_close=vix_prior,
                 fred_value=fred_val,

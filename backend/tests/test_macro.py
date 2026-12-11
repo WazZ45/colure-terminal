@@ -52,9 +52,9 @@ def test_macro_calendar_loads_and_has_valid_verified_dates() -> None:
     cal = load_macro_calendar(DEFAULT_CALENDAR_PATH)
     assert "metadata" in cal
     assert "sources" in cal["metadata"]
-    assert set(cal["events"].keys()) == {"FOMC", "CPI", "NFP"}
+    assert set(cal["events"].keys()) == {"FOMC", "CPI", "NFP", "PCE"}
 
-    for ev_type in ("FOMC", "CPI", "NFP"):
+    for ev_type in ("FOMC", "CPI", "NFP", "PCE"):
         raw_dates = cal["events"][ev_type]["dates"]
         parsed = [date.fromisoformat(d) for d in raw_dates]
         assert parsed == sorted(set(parsed)), f"{ev_type} dates must be strictly sorted & unique"
@@ -347,14 +347,41 @@ def test_macro_router_validation_and_upstream_errors(tmp_path: Path) -> None:
     assert client.get("/api/v1/macro/FOMC?asset=SPY&vix_min=-5").status_code == 400
     assert client.get("/api/v1/macro/FOMC?asset=SPY&vix_max=200").status_code == 400
 
-    # All supported assets (SPY, QQQ, TLT, GLD, IWM) & event types (FOMC, CPI, NFP) succeed
-    for asset in ("SPY", "QQQ", "TLT", "GLD", "IWM"):
+    # All supported assets (SPY, QQQ, DIA, TLT, GLD, IWM, US10Y) & event types (FOMC, CPI, NFP, PCE) succeed
+    for asset in ("SPY", "QQQ", "DIA", "TLT", "GLD", "IWM", "US10Y"):
         resp = client.get(f"/api/v1/macro/NFP?asset={asset}")
         assert resp.status_code == 200
         assert resp.json()["asset"] == asset
         assert resp.json()["fred_series"] == "DGS10"
+        assert resp.json()["unit"] == ("bps" if asset == "US10Y" else "pct")
+
+    r_pce = client.get("/api/v1/macro/pce?asset=SPY")
+    assert r_pce.status_code == 200
+    assert r_pce.json()["event_type"] == "PCE"
+    assert r_pce.json()["fred_series"] == "PCEPI"
 
     # Upstream data failure -> 503
     failing_stub = StubMacroService(cache=cache, fail_upstream=True)
     failing_client = TestClient(_build_test_app(failing_stub))
     assert failing_client.get("/api/v1/macro/FOMC?asset=TLT").status_code == 503
+
+
+def test_compute_macro_reactions_bps_yield_mode() -> None:
+    # Yield series in percentage points (like Yahoo ^TNX): 4.20% -> 4.32% (+12.0 bps), 5D -> 4.25% (-7.0 bps)
+    bars = [
+        DailyBar(trading_date=date(2024, 1, 30), open=4.18, close=4.20),
+        DailyBar(trading_date=date(2024, 1, 31), open=4.20, close=4.32),
+        DailyBar(trading_date=date(2024, 2, 1), open=4.32, close=4.30),
+        DailyBar(trading_date=date(2024, 2, 2), open=4.30, close=4.28),
+        DailyBar(trading_date=date(2024, 2, 5), open=4.28, close=4.27),
+        DailyBar(trading_date=date(2024, 2, 6), open=4.27, close=4.26),
+        DailyBar(trading_date=date(2024, 2, 7), open=4.26, close=4.25),
+    ]
+    reactions = compute_macro_reactions(
+        bars=bars,
+        event_dates=[date(2024, 1, 31)],
+        move_mode="bps",
+    )
+    assert len(reactions) == 1
+    assert reactions[0].day1_move_pct == 12.0
+    assert reactions[0].drift_5d_pct == -7.0

@@ -6,8 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-MacroEventType = Literal["FOMC", "CPI", "NFP"]
-MacroAsset = Literal["SPY", "QQQ", "TLT", "GLD", "IWM"]
+MacroEventType = Literal["FOMC", "CPI", "NFP", "PCE"]
+MacroAsset = Literal["SPY", "QQQ", "DIA", "TLT", "GLD", "IWM", "US10Y"]
 
 
 class MacroEventReaction(BaseModel):
@@ -44,6 +44,10 @@ class MacroReportResponse(BaseModel):
     event_type: MacroEventType
     event_name: str
     asset: MacroAsset
+    unit: Literal["pct", "bps"] = Field(
+        "pct",
+        description="Reaction measurement unit: 'pct' for price returns (%) or 'bps' for Treasury yield changes (basis points)",
+    )
     as_of: str = Field(..., description="Most recent asset trading date available (YYYY-MM-DD)")
     vix_min: float | None = Field(None, description="Applied minimum prior-close VIX filter (inclusive)")
     vix_max: float | None = Field(None, description="Applied maximum prior-close VIX filter (inclusive)")

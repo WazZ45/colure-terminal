@@ -114,6 +114,9 @@ def build_macro_editorial_hook(data: Mapping[str, Any] | Any) -> str:
     report = _normalize_report(data)
     event_type = str(report.get("event_type") or "MACRO").strip().upper()
     asset = str(report.get("asset") or "SPY").strip().upper()
+    is_bps = str(report.get("unit") or "").lower() == "bps" or asset == "US10Y"
+    u_suf = " bps" if is_bps else "%"
+    u_dec = 1 if is_bps else 2
     summary: dict[str, Any] = dict(report.get("summary") or {})
     events: list[dict[str, Any]] = list(report.get("events") or [])
 
@@ -140,25 +143,26 @@ def build_macro_editorial_hook(data: Mapping[str, Any] | Any) -> str:
             up_f = float(up_rate)
             avg_f = float(avg_move)
             if up_f >= 50.0:
-                return f"When {vix_pill}, {asset} rose {up_f:.0f}% of {event_type} days ({avg_f:+.1f}% avg)"
-            return f"When {vix_pill}, {asset} fell {100.0 - up_f:.0f}% of {event_type} days ({avg_f:+.1f}% avg)"
+                return f"When {vix_pill}, {asset} rose {up_f:.0f}% of {event_type} days ({avg_f:+.1f}{u_suf} avg)"
+            return f"When {vix_pill}, {asset} fell {100.0 - up_f:.0f}% of {event_type} days ({avg_f:+.1f}{u_suf} avg)"
         if avg_abs is not None:
-            return f"When {vix_pill}, {asset} averaged ±{abs(float(avg_abs)):.2f}% across {n} {event_type} days"
+            return f"When {vix_pill}, {asset} averaged ±{abs(float(avg_abs)):.{u_dec}f}{u_suf} across {n} {event_type} days"
         return f"When {vix_pill}, {n} {event_type} releases analyzed for {asset}"
 
     if up_rate is not None and avg_move is not None and n >= 5:
         up_f = float(up_rate)
         avg_f = float(avg_move)
         if up_f >= 65.0:
-            return f"{asset} rose {up_f:.0f}% of {event_type} days ({avg_f:+.2f}% avg across {n} releases)"
+            return f"{asset} rose {up_f:.0f}% of {event_type} days ({avg_f:+.{u_dec}f}{u_suf} avg across {n} releases)"
         if up_f <= 35.0:
-            return f"{asset} fell {100.0 - up_f:.0f}% of {event_type} days ({avg_f:+.2f}% avg across {n} releases)"
+            return f"{asset} fell {100.0 - up_f:.0f}% of {event_type} days ({avg_f:+.{u_dec}f}{u_suf} avg across {n} releases)"
 
     if avg_abs is not None and up_rate is not None:
-        return f"{asset} averaged ±{abs(float(avg_abs)):.2f}% across {n} {event_type} days ({float(up_rate):.0f}% green)"
+        up_word = "yields up" if is_bps else "green"
+        return f"{asset} averaged ±{abs(float(avg_abs)):.{u_dec}f}{u_suf} across {n} {event_type} days ({float(up_rate):.0f}% {up_word})"
 
     if avg_abs is not None:
-        return f"{asset} averaged ±{abs(float(avg_abs)):.2f}% across {n} {event_type} days"
+        return f"{asset} averaged ±{abs(float(avg_abs)):.{u_dec}f}{u_suf} across {n} {event_type} days"
 
     return f"{asset} {event_type} Historical Reaction Study ({n} events)"
 
@@ -427,18 +431,26 @@ def render_macro_card_html(report: Mapping[str, Any] | Any) -> str:
         else:
             up_badge_cls = "tag-neutral"
 
-    avg_abs_str = _fmt_abs_pm(avg_abs_val, 2)
-    avg_move_str = _fmt_signed(avg_move_val, "%", 2)
+    is_bps = str(data.get("unit") or "").lower() == "bps" or raw_asset == "US10Y"
+    u_suf = " bps" if is_bps else "%"
+    u_dec = 1 if is_bps else 2
+
+    avg_abs_str = f"±{abs(float(avg_abs_val)):.{u_dec}f}{u_suf}" if avg_abs_val is not None else "N/A"
+    avg_move_str = _fmt_signed(avg_move_val, u_suf, u_dec)
     avg_move_cls = (
         "pos"
         if (avg_move_val is not None and float(avg_move_val) > 0)
         else ("neg" if (avg_move_val is not None and float(avg_move_val) < 0) else "")
     )
-    med_move_str = _fmt_signed(med_move_val, "%", 2)
+    med_move_str = _fmt_signed(med_move_val, u_suf, u_dec)
     win_rate_str = _fmt_pct_int(up_rate_val)
-    win_rate_sub = f"{up_count}/{len(events)} green closes" if events else "0 events"
+    win_rate_sub = (
+        f"{up_count}/{len(events)} {'yields up' if is_bps else 'green closes'}"
+        if events
+        else "0 events"
+    )
 
-    drift_5d_str = _fmt_arrow_signed(drift_5d_val, "%", 2)
+    drift_5d_str = _fmt_arrow_signed(drift_5d_val, u_suf, u_dec)
     drift_5d_cls = (
         "pos"
         if (drift_5d_val is not None and float(drift_5d_val) > 0)

@@ -14,11 +14,12 @@ import io
 import json
 import logging
 import math
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Literal, cast
 from urllib.error import URLError
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import yfinance as yf
@@ -42,17 +43,22 @@ from app.services.macro_analytics import (
 
 logger = logging.getLogger(__name__)
 
-SUPPORTED_EVENT_TYPES: tuple[MacroEventType, ...] = ("FOMC", "CPI", "NFP")
-SUPPORTED_ASSETS: tuple[MacroAsset, ...] = ("SPY", "QQQ", "TLT", "GLD", "IWM")
+SUPPORTED_EVENT_TYPES: tuple[MacroEventType, ...] = ("FOMC", "CPI", "NFP", "PCE")
+SUPPORTED_ASSETS: tuple[MacroAsset, ...] = ("SPY", "QQQ", "DIA", "TLT", "GLD", "IWM", "US10Y")
+ASSET_MARKET_SYMBOLS: dict[MacroAsset, str] = {
+    "US10Y": "^TNX",
+}
+YIELD_ASSETS: frozenset[str] = frozenset({"US10Y"})
 VIX_SYMBOL = "^VIX"
 
 # Keyless public FRED graph CSV endpoint (no API key required)
 FRED_CSV_URL_TEMPLATE = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
-FRED_SERIES_IDS: tuple[str, ...] = ("CPIAUCSL", "DFF", "DGS10")
+FRED_SERIES_IDS: tuple[str, ...] = ("CPIAUCSL", "DFF", "DGS10", "PCEPI")
 EVENT_TO_FRED_SERIES: dict[MacroEventType, str] = {
     "FOMC": "DFF",
     "CPI": "CPIAUCSL",
     "NFP": "DGS10",
+    "PCE": "PCEPI",
 }
 
 DEFAULT_CALENDAR_PATH = Path(__file__).resolve().parents[1] / "data" / "macro_calendar.json"
@@ -200,7 +206,7 @@ class MacroService:
         if days < 1:
             raise ValueError("days must be at least 1.")
 
-        ref_date = as_of or date.today()
+        ref_date = as_of or datetime.now(ZoneInfo("America/New_York")).date()
         cache_key = f"macro:upcoming:{ref_date.isoformat()}:d{days}"
         if not force_refresh:
             cached_payload = self.cache.get(cache_key)
@@ -299,7 +305,9 @@ class MacroService:
         event_name = str(event_meta["name"])
         event_dates = [date.fromisoformat(d) for d in event_meta["dates"]]
 
-        asset_bars = self._fetch_daily_bars(asset, start_date=self.start_date)
+        market_symbol = ASSET_MARKET_SYMBOLS.get(asset, asset)
+        unit: Literal["pct", "bps"] = "bps" if asset in YIELD_ASSETS else "pct"
+        asset_bars = self._fetch_daily_bars(market_symbol, start_date=self.start_date)
 
         vix_bars: list[DailyBar] = []
         try:
@@ -328,6 +336,7 @@ class MacroService:
             vix_min=vix_min,
             vix_max=vix_max,
             fred_series_values=fred_series_map.get(paired_series),
+            move_mode=unit,
         )
         summary = compute_macro_summary(reactions)
 
@@ -335,6 +344,7 @@ class MacroService:
             event_type=event_type,
             event_name=event_name,
             asset=asset,
+            unit=unit,
             as_of=asset_bars[-1].trading_date.isoformat(),
             vix_min=vix_min,
             vix_max=vix_max,

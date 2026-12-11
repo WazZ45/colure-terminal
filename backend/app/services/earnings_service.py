@@ -16,6 +16,7 @@ import re
 import threading
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Literal
+from zoneinfo import ZoneInfo
 
 from app.config import settings
 from app.db.cache import SQLiteCache
@@ -50,8 +51,88 @@ logger = logging.getLogger(__name__)
 
 TICKER_PATTERN = re.compile(r"^[A-Z0-9.\-]{1,10}$")
 DEFAULT_RISK_FREE_RATE = 0.04  # ~4% annualized US T-bill baseline
+_NY_TZ = ZoneInfo("America/New_York")
+
+
+def us_market_now() -> datetime:
+    """Return current wall-clock time in US Eastern Time (America/New_York)."""
+    return datetime.now(_NY_TZ)
+
+
+def us_market_today() -> date:
+    """Return current calendar date in US Eastern Time (America/New_York)."""
+    return us_market_now().date()
+
+
+def _is_release_past(earnings_date: date, session: str, now_et: datetime) -> bool:
+    """
+    Return True once an earnings release has already occurred in US Eastern time:
+    - Any date strictly before today (ET)
+    - Same-day BMO release after 10:00 ET (market open)
+    - Same-day AMC release after 20:00 ET (US after-hours close)
+    """
+    today_et = now_et.date()
+    if earnings_date < today_et:
+        return True
+    if earnings_date == today_et:
+        sess = (session or "").upper()
+        if sess == "BMO" and now_et.hour >= 10:
+            return True
+        if sess == "AMC" and now_et.hour >= 20:
+            return True
+    return False
+
+
+def _hydrate_upcoming_response(
+    cached_payload: dict[str, Any],
+    *,
+    now_et: datetime,
+    window_days: int,
+) -> tuple[UpcomingEarningsResponse, bool]:
+    """
+    Recompute `days_until` live against US Eastern Time, drop already-reported events,
+    and indicate whether a US day rollover or dropped event requires a background refresh.
+    """
+    today_et = now_et.date()
+    today_iso = today_et.isoformat()
+    payload = dict(cached_payload)
+    cached_as_of = str(payload.get("as_of") or "")
+    raw_items = payload.get("items") or []
+
+    fresh_items: list[UpcomingEarningsItem] = []
+    dropped_any = False
+
+    for raw in raw_items:
+        try:
+            item = UpcomingEarningsItem.model_validate(raw)
+            ev_date = date.fromisoformat(item.earnings_date)
+        except Exception:
+            dropped_any = True
+            continue
+
+        if _is_release_past(ev_date, item.session, now_et):
+            dropped_any = True
+            continue
+
+        delta = (ev_date - today_et).days
+        if delta > window_days:
+            continue
+
+        fresh_items.append(item.model_copy(update={"days_until": delta}))
+
+    fresh_items.sort(key=lambda x: (x.days_until, x.ticker))
+    response = UpcomingEarningsResponse(
+        as_of=today_iso,
+        window_days=int(payload.get("window_days") or window_days),
+        watchlist_size=int(payload.get("watchlist_size") or len(fresh_items)),
+        cached=True,
+        items=fresh_items,
+    )
+    needs_eod_refresh = (cached_as_of != today_iso) or dropped_any
+    return response, needs_eod_refresh
 
 DEFAULT_WATCHLIST: tuple[str, ...] = (
+    # Nasdaq-100 Mega-Cap & AI Leaders
     "NVDA",
     "AAPL",
     "MSFT",
@@ -59,19 +140,42 @@ DEFAULT_WATCHLIST: tuple[str, ...] = (
     "META",
     "GOOGL",
     "TSLA",
-    "AMD",
     "AVGO",
     "NFLX",
+    "COST",
+    # Semiconductors & AI Hardware
+    "AMD",
+    "MU",
+    "QCOM",
+    "INTC",
+    "TXN",
+    "AMAT",
+    "LRCX",
+    "KLAC",
+    "MRVL",
+    "ARM",
+    "TSM",
+    "ASML",
+    "SMCI",
+    # Cloud, Cyber & Enterprise AI Software
+    "PLTR",
     "ORCL",
     "CRM",
-    "COST",
-    "JPM",
-    "GS",
-    "PLTR",
-    "COIN",
-    "MU",
     "ADBE",
-    "QCOM",
+    "CSCO",
+    "CRWD",
+    "PANW",
+    "DDOG",
+    "NOW",
+    "SNOW",
+    "APP",
+    # High-Volume Growth, Fintech & Digital Platforms
+    "COIN",
+    "MSTR",
+    "HOOD",
+    "ABNB",
+    "UBER",
+    "SHOP",
 )
 
 
@@ -400,6 +504,16 @@ class EarningsService:
             raise TickerNotFoundError(f"No historical price data found for '{ticker_symbol}'.")
 
         cached_payload, is_stale = self.cache.get_with_meta(cache_key)
+        if cached_payload is not None and not is_stale:
+            # Auto-invalidate at US day rollover if the stock's scheduled catalyst date has passed
+            oi_raw = cached_payload.get("options_implied")
+            next_ed_str = oi_raw.get("next_earnings_date") if isinstance(oi_raw, dict) else None
+            if isinstance(next_ed_str, str) and next_ed_str:
+                try:
+                    if date.fromisoformat(next_ed_str) < us_market_today():
+                        is_stale = True
+                except ValueError:
+                    pass
 
         if not force_refresh and cached_payload is not None:
             if not is_stale:
@@ -476,20 +590,25 @@ class EarningsService:
         watchlist: tuple[str, ...] = DEFAULT_WATCHLIST,
     ) -> UpcomingEarningsResponse:
         cache_key = f"upcoming:d{days}:w{len(watchlist)}"
+        now_et = us_market_now()
         cached_payload, is_stale = self.cache.get_with_meta(cache_key)
 
         if not force_refresh and cached_payload is not None:
-            if not is_stale:
-                cached_payload["cached"] = True
-                return UpcomingEarningsResponse.model_validate(cached_payload)
+            hydrated, needs_eod_refresh = _hydrate_upcoming_response(
+                cached_payload,
+                now_et=now_et,
+                window_days=days,
+            )
+            effective_stale = is_stale or needs_eod_refresh
+            if not effective_stale:
+                return hydrated
             if self.stale_while_revalidate:
                 def _bg_refresh_upcoming() -> None:
                     fresh = self._fetch_upcoming_calendar(days=days, watchlist=watchlist)
                     self.cache.set(cache_key, fresh.model_dump(), ttl_seconds=max(self.ttl_seconds, 21600))
 
                 self._schedule_background_refresh(cache_key, _bg_refresh_upcoming)
-                cached_payload["cached"] = True
-                return UpcomingEarningsResponse.model_validate(cached_payload)
+                return hydrated
 
         try:
             response = self._fetch_upcoming_calendar(days=days, watchlist=watchlist)
@@ -499,11 +618,15 @@ class EarningsService:
                     "Upstream upcoming calendar fetch failed (%s); serving stale cached calendar",
                     exc,
                 )
-                cached_payload["cached"] = True
-                return UpcomingEarningsResponse.model_validate(cached_payload)
+                hydrated, _ = _hydrate_upcoming_response(
+                    cached_payload,
+                    now_et=now_et,
+                    window_days=days,
+                )
+                return hydrated
             raise
 
-        # Cache calendar for 6 hours (upcoming earnings dates rarely shift intra-day)
+        # Cache calendar for 6 hours (auto-rolls over on US Eastern midnight as well)
         self.cache.set(cache_key, response.model_dump(), ttl_seconds=max(self.ttl_seconds, 21600))
         return response
 
@@ -516,7 +639,7 @@ class EarningsService:
         Aggregate cross-ticker catalyst metrics strictly from local SQLite cache
         with zero external network calls.
         """
-        today = date.today()
+        today = us_market_today()
         items: list[ScreenerRow] = []
         seen: set[str] = set()
 
@@ -636,18 +759,42 @@ class EarningsService:
             items=items,
         )
 
-    def _fetch_single_upcoming(self, ticker_symbol: str, today: date, days: int) -> UpcomingEarningsItem | None:
+    def _fetch_single_upcoming(
+        self,
+        ticker_symbol: str,
+        now_et: datetime,
+        days: int,
+    ) -> UpcomingEarningsItem | None:
+        today_et = now_et.date()
+
+        if getattr(self.provider, "supports_fast_upcoming_lookup", False):
+            fast_fn = getattr(self.provider, "get_upcoming_release", None)
+            if callable(fast_fn):
+                rel = fast_fn(ticker_symbol)
+                if rel is None or rel.eps_actual is not None or _is_release_past(rel.earnings_date, rel.session, now_et):
+                    return None
+                delta = (rel.earnings_date - today_et).days
+                if delta < 0 or delta > days:
+                    return None
+                return UpcomingEarningsItem(
+                    ticker=ticker_symbol,
+                    earnings_date=rel.earnings_date.isoformat(),
+                    session=rel.session,
+                    days_until=delta,
+                    eps_estimate=rel.eps_estimate,
+                )
+
         releases = self.provider.get_earnings_dates(ticker_symbol, limit=6)
         if not releases:
             return None
 
         best: UpcomingEarningsItem | None = None
         for rel in releases:
-            if rel.earnings_date < today or rel.eps_actual is not None:
+            if rel.eps_actual is not None or _is_release_past(rel.earnings_date, rel.session, now_et):
                 continue
 
-            delta = (rel.earnings_date - today).days
-            if delta > days:
+            delta = (rel.earnings_date - today_et).days
+            if delta < 0 or delta > days:
                 continue
 
             candidate = UpcomingEarningsItem(
@@ -667,13 +814,14 @@ class EarningsService:
         days: int,
         watchlist: tuple[str, ...],
     ) -> UpcomingEarningsResponse:
-        today = date.today()
+        now_et = us_market_now()
+        today_et = now_et.date()
         items: list[UpcomingEarningsItem] = []
         failed_count = 0
 
         with ThreadPoolExecutor(max_workers=6) as pool:
             futures = {
-                pool.submit(self._fetch_single_upcoming, sym, today, days): sym
+                pool.submit(self._fetch_single_upcoming, sym, now_et, days): sym
                 for sym in watchlist
             }
             for fut in as_completed(futures):
@@ -692,7 +840,7 @@ class EarningsService:
 
         items.sort(key=lambda x: (x.days_until, x.ticker))
         return UpcomingEarningsResponse(
-            as_of=today.isoformat(),
+            as_of=today_et.isoformat(),
             window_days=days,
             watchlist_size=len(watchlist),
             cached=False,
@@ -700,7 +848,7 @@ class EarningsService:
         )
 
     def _fetch_and_compute(self, ticker_symbol: str, quarters: int) -> EarningsReportResponse:
-        today = date.today()
+        today = us_market_today()
         start_date = (today - timedelta(days=365 * 6 + 30)).isoformat()
 
         # Validate ticker existence & fetch prices first via fast crumb-free v8/chart (~0.3-0.7s).
