@@ -55,6 +55,31 @@ pytest -v
 - `GET /api/v1/macro/{event_type}?asset=SPY&vix_max=20` — Macro catalyst event study with `T-1` VIX regime filters
 - `GET /api/v1/macro/{event_type}/card.png?asset=SPY&download=true` — Shareable 2400×1350 retina PNG macro card
 
+## Deployment (Docker & Render Free Tier)
+
+No paid API keys are required — all market, SEC EDGAR, and FRED data sources are keyless.
+
+### Run Locally with Docker
+```bash
+# Build multi-stage image (compiles Rust libcatalyst_engine.so + installs Python & headless Chromium)
+docker build -t catalyst-terminal .
+
+# Run container (Dashboard: http://127.0.0.1:8000 | Health: http://127.0.0.1:8000/health)
+docker run --rm -p 8000:8000 catalyst-terminal
+```
+
+### Deploy Free (0 TL) on Render via Blueprint
+1. Push this repository to GitHub (includes `Dockerfile` and `render.yaml`).
+2. In the [Render Dashboard](https://dashboard.render.com/), click **New +** → **Blueprint** and connect your repository.
+3. Render automatically detects `render.yaml` (`runtime: docker`, `plan: free`, `healthCheckPath: /health`) with safe non-secret defaults:
+   - `CACHE_DB_PATH=/app/data/cache.sqlite3`
+   - `EARNINGS_CACHE_TTL_SECONDS=14400`
+   - `CORS_ORIGINS=*` (narrow to your `https://<service>.onrender.com` origin if desired)
+   - `PORT` is injected automatically by Render and bound by `uvicorn`.
+4. Click **Apply** to build and deploy. Verify `/health` returns `{"status":"ok","rust_engine":true}`.
+
+> **Free Tier Notes:** Render Free web services sleep after ~15 minutes of inactivity (~30–60s cold start) and use an ephemeral filesystem, so `/app/data/cache.sqlite3` resets cleanly on each redeploy/restart and warms on demand.
+
 ## Docs
 - [Rust Engine Guide (TR)](docs/RUST_ENGINE_GUIDE.md)
 - [API Contract & Architecture v0.1](docs/API_CONTRACT.md)

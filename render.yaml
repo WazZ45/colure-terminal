@@ -1,0 +1,22 @@
+# Render Blueprint for 0 TL (Free Tier) Docker deployment.
+# Note: Render Free web services use an ephemeral filesystem (rebuilt on restart/redeploy)
+# and automatically inject PORT at runtime. No API keys or secrets are required.
+
+services:
+  - type: web
+    name: catalyst-terminal
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /health
+    envVars:
+      - key: CACHE_DB_PATH
+        value: /app/data/cache.sqlite3
+      - key: EARNINGS_CACHE_TTL_SECONDS
+        value: "14400"
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: PYTHONUNBUFFERED
+        value: "1"

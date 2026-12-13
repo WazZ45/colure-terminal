@@ -1025,6 +1025,8 @@ def render_macro_card_png_bytes(
         cmd = [
             str(browser),
             "--headless=new",
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
             "--disable-gpu",
             "--hide-scrollbars",
             "--virtual-time-budget=2500",

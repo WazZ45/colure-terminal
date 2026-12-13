@@ -48,13 +48,13 @@
       </div>
 
       <nav class="mode-tabs" role="tablist" aria-label="Analytics Workspace">
-        <button id="tab-earnings" class="mode-tab active" role="tab" aria-selected="true" data-tab="earnings">
+        <button id="tab-earnings" class="mode-tab active" role="tab" aria-selected="true" data-tab="earnings" title="Earnings Memory (1)">
           Earnings Memory
         </button>
-        <button id="tab-macro" class="mode-tab" role="tab" aria-selected="false" data-tab="macro">
+        <button id="tab-macro" class="mode-tab" role="tab" aria-selected="false" data-tab="macro" title="Macro Catalysts (2)">
           Macro Catalysts
         </button>
-        <button id="tab-screener" class="mode-tab" role="tab" aria-selected="false" data-tab="screener">
+        <button id="tab-screener" class="mode-tab" role="tab" aria-selected="false" data-tab="screener" title="Screener (3)">
           Screener
         </button>
       </nav>
@@ -115,7 +115,7 @@
           </div>
         </div>
 
-        <div class="rail-section rail-upcoming">
+        <div id="earnings-upcoming-section" class="rail-section rail-upcoming">
           <div class="rail-section-head">
             <div>
               <h2 class="rail-title">Upcoming Catalysts</h2>
@@ -130,21 +130,26 @@
                 <option value="60" selected>60D</option>
                 <option value="90">90D</option>
               </select>
+              <button type="button" id="earnings-upcoming-toggle" class="rail-icon-btn rail-collapse-btn" aria-expanded="false" aria-controls="upcoming-list-wrap" aria-label="Toggle upcoming catalysts">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
             </div>
           </div>
 
-          <div class="rail-table-head">
-            <span>TICKER</span>
-            <span>DATE</span>
-            <span class="num" title="Days remaining (US Eastern Time)">LEFT</span>
-          </div>
+          <div id="upcoming-list-wrap" class="rail-collapsible">
+            <div class="rail-table-head">
+              <span>TICKER</span>
+              <span>DATE</span>
+              <span class="num" title="Days remaining (US Eastern Time)">LEFT</span>
+            </div>
 
-          <div id="upcoming-list" class="rail-list" aria-live="polite">
-            <div class="skeleton-row"></div>
-            <div class="skeleton-row"></div>
-            <div class="skeleton-row"></div>
-            <div class="skeleton-row"></div>
-            <div class="skeleton-row"></div>
+            <div id="upcoming-list" class="rail-list" aria-live="polite">
+              <div class="skeleton-row"></div>
+              <div class="skeleton-row"></div>
+              <div class="skeleton-row"></div>
+              <div class="skeleton-row"></div>
+              <div class="skeleton-row"></div>
+            </div>
           </div>
         </div>
       </aside>
@@ -152,14 +157,114 @@
       <!-- Main Earnings Content -->
       <section class="content">
         <!-- Error Banner -->
-        <div id="earnings-error" class="alert-banner hidden" role="alert"></div>
+        <div id="earnings-error" class="alert-banner error-panel hidden" role="alert">
+          <div class="error-panel-copy">
+            <div class="error-panel-title">Unable to Load Earnings Study</div>
+            <div id="earnings-error-text" class="error-panel-desc">Could not retrieve earnings analytics right now. Please try again.</div>
+          </div>
+          <button type="button" id="earnings-retry-btn" class="btn btn-ghost btn-xs error-retry-btn">Retry</button>
+        </div>
 
-        <!-- Loading State -->
-        <div id="earnings-loading" class="loading-panel hidden">
-          <div class="spinner" aria-hidden="true"></div>
-          <div>
-            <div id="earnings-loading-title" class="loading-title">Computing Earnings Event Study &amp; Black-Scholes IV...</div>
-            <div class="loading-sub">Aligning BMO/AMC reaction dates, options term structure, and ATM Greeks</div>
+        <!-- Structured Dark Skeleton Loading State -->
+        <div id="earnings-loading" class="skeleton-stack hidden" role="status" aria-busy="true" aria-live="polite">
+          <span id="earnings-loading-title" class="sr-only">Loading earnings event study and ATM Greeks</span>
+
+          <div class="ticker-header skeleton-header">
+            <div class="th-left">
+              <span class="skel skel-h-lg skel-w-sm"></span>
+              <span class="skel skel-h-sm skel-w-md"></span>
+              <span class="skel skel-h-lg skel-w-sm"></span>
+              <span class="skel skel-h-sm skel-w-lg"></span>
+            </div>
+            <div class="th-right">
+              <span class="skel skel-pill"></span>
+              <span class="skel skel-btn"></span>
+            </div>
+          </div>
+
+          <div class="metrics-matrix skeleton-matrix" aria-hidden="true">
+            <div class="metric-cell metric-accent"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+          </div>
+
+          <div class="middle-split" aria-hidden="true">
+            <div class="panel chart-panel">
+              <div class="panel-head">
+                <div class="panel-head-text">
+                  <span class="skel skel-h-sm skel-w-xl"></span>
+                  <span class="skel skel-sub skel-w-lg"></span>
+                </div>
+                <div class="chart-controls">
+                  <span class="skel skel-pill"></span>
+                  <span class="skel skel-btn skel-w-lg"></span>
+                </div>
+              </div>
+              <div class="skeleton-chart-stage">
+                <div class="skeleton-zero-line"></div>
+                <div class="skeleton-bars">
+                  <span class="skel skel-bar skel-bar-up" style="--h:58%"></span>
+                  <span class="skel skel-bar skel-bar-dn" style="--h:34%"></span>
+                  <span class="skel skel-bar skel-bar-up" style="--h:72%"></span>
+                  <span class="skel skel-bar skel-bar-up" style="--h:42%"></span>
+                  <span class="skel skel-bar skel-bar-dn" style="--h:48%"></span>
+                  <span class="skel skel-bar skel-bar-up" style="--h:80%"></span>
+                  <span class="skel skel-bar skel-bar-dn" style="--h:28%"></span>
+                  <span class="skel skel-bar skel-bar-up" style="--h:64%"></span>
+                  <span class="skel skel-bar skel-bar-up" style="--h:50%"></span>
+                  <span class="skel skel-bar skel-bar-dn" style="--h:38%"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel greeks-panel">
+              <div class="panel-head">
+                <div class="panel-head-text">
+                  <span class="skel skel-h-sm skel-w-md"></span>
+                  <span class="skel skel-sub skel-w-sm"></span>
+                </div>
+              </div>
+              <div class="greeks-summary-strip">
+                <div class="greeks-stat"><span class="skel skel-label"></span><span class="skel skel-h-sm skel-w-sm"></span></div>
+                <div class="greeks-stat"><span class="skel skel-label"></span><span class="skel skel-h-sm skel-w-md"></span></div>
+                <div class="greeks-stat"><span class="skel skel-label"></span><span class="skel skel-h-sm skel-w-sm"></span></div>
+              </div>
+              <div class="skeleton-greeks-rows">
+                <div class="skeleton-table-row"><span></span><span></span><span></span></div>
+                <div class="skeleton-table-row"><span></span><span></span><span></span></div>
+                <div class="skeleton-table-row"><span></span><span></span><span></span></div>
+                <div class="skeleton-table-row"><span></span><span></span><span></span></div>
+                <div class="skeleton-table-row"><span></span><span></span><span></span></div>
+              </div>
+              <div class="theta-burn-box">
+                <div style="display:flex;flex-direction:column;gap:4px;flex:1;">
+                  <span class="skel skel-label skel-w-md"></span>
+                  <span class="skel skel-sub skel-w-lg"></span>
+                </div>
+                <span class="skel skel-h-lg skel-w-sm"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel table-panel" aria-hidden="true">
+            <div class="panel-head">
+              <div class="panel-head-text">
+                <span class="skel skel-h-sm skel-w-lg"></span>
+              </div>
+            </div>
+            <div class="skeleton-table-body">
+              <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            </div>
           </div>
         </div>
 
@@ -350,15 +455,44 @@
               </div>
             </div>
 
-            <!-- Inline Non-Blocking Loading State -->
-            <div id="fundamentals-loading" class="fundamentals-state hidden">
-              <div class="spinner spinner-sm" aria-hidden="true"></div>
-              <span id="fundamentals-loading-text" class="fundamentals-state-text">Loading quarterly financials...</span>
+            <!-- Inline Non-Blocking Structured Skeleton Loading State -->
+            <div id="fundamentals-loading" class="fundamentals-skeleton hidden" role="status" aria-busy="true" aria-live="polite">
+              <span id="fundamentals-loading-text" class="sr-only">Loading quarterly financials</span>
+              <div class="fundamentals-summary" aria-hidden="true">
+                <div class="metric-cell metric-accent"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+                <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+                <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+                <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+              </div>
+              <div class="fundamentals-split" aria-hidden="true">
+                <div class="fundamentals-chart-pane">
+                  <div class="skeleton-rev-bars">
+                    <span class="skel skel-rev-bar" style="--h:42%"></span>
+                    <span class="skel skel-rev-bar" style="--h:48%"></span>
+                    <span class="skel skel-rev-bar" style="--h:54%"></span>
+                    <span class="skel skel-rev-bar" style="--h:61%"></span>
+                    <span class="skel skel-rev-bar" style="--h:68%"></span>
+                    <span class="skel skel-rev-bar" style="--h:76%"></span>
+                    <span class="skel skel-rev-bar" style="--h:84%"></span>
+                    <span class="skel skel-rev-bar" style="--h:92%"></span>
+                  </div>
+                </div>
+                <div class="fundamentals-table-pane">
+                  <div class="skeleton-table-body">
+                    <div class="skeleton-table-row skel-cols-5"><span></span><span></span><span></span><span></span><span></span></div>
+                    <div class="skeleton-table-row skel-cols-5"><span></span><span></span><span></span><span></span><span></span></div>
+                    <div class="skeleton-table-row skel-cols-5"><span></span><span></span><span></span><span></span><span></span></div>
+                    <div class="skeleton-table-row skel-cols-5"><span></span><span></span><span></span><span></span><span></span></div>
+                    <div class="skeleton-table-row skel-cols-5"><span></span><span></span><span></span><span></span><span></span></div>
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <!-- Inline Unavailable State -->
+            <!-- Inline Unavailable / Retry State -->
             <div id="fundamentals-unavailable" class="fundamentals-state fundamentals-empty hidden">
               <span id="fundamentals-unavailable-text" class="fundamentals-state-text">Quarterly financials unavailable for this ticker.</span>
+              <button type="button" id="fundamentals-retry-btn" class="btn btn-ghost btn-xs hidden">Retry</button>
             </div>
 
             <!-- Populated Financials Content -->
@@ -443,28 +577,38 @@
     <!-- MACRO CATALYSTS WORKSPACE -->
     <main id="workspace-macro" class="workspace">
       <aside class="left-rail">
-        <div class="rail-section rail-upcoming">
+        <div id="macro-upcoming-section" class="rail-section rail-upcoming">
           <div class="rail-section-head">
             <div>
               <h2 class="rail-title">Upcoming Macro</h2>
               <div id="macro-upcoming-meta" class="rail-sub">90D · FOMC · CPI · NFP · PCE</div>
             </div>
-            <select id="macro-upcoming-window" class="rail-select mono" aria-label="Macro upcoming window">
-              <option value="next">Next</option>
-              <option value="30">30D</option>
-              <option value="60">60D</option>
-              <option value="90" selected>90D</option>
-            </select>
+            <div class="rail-controls">
+              <select id="macro-upcoming-window" class="rail-select mono" aria-label="Macro upcoming window">
+                <option value="next">Next</option>
+                <option value="30">30D</option>
+                <option value="60">60D</option>
+                <option value="90" selected>90D</option>
+              </select>
+              <button type="button" id="macro-upcoming-toggle" class="rail-icon-btn rail-collapse-btn" aria-expanded="false" aria-controls="macro-upcoming-list-wrap" aria-label="Toggle upcoming macro calendar">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
           </div>
 
-          <div class="rail-table-head">
-            <span>EVENT</span>
-            <span>DATE</span>
-            <span class="num" title="Days remaining (US Eastern Time)">LEFT</span>
-          </div>
+          <div id="macro-upcoming-list-wrap" class="rail-collapsible">
+            <div class="rail-table-head">
+              <span>EVENT</span>
+              <span>DATE</span>
+              <span class="num" title="Days remaining (US Eastern Time)">LEFT</span>
+            </div>
 
-          <div id="macro-upcoming-list" class="rail-list">
-            <div class="empty-mini">Select Macro Catalysts to load calendar.</div>
+            <div id="macro-upcoming-list" class="rail-list">
+              <div class="skeleton-row"></div>
+              <div class="skeleton-row"></div>
+              <div class="skeleton-row"></div>
+              <div class="skeleton-row"></div>
+            </div>
           </div>
         </div>
       </aside>
@@ -504,20 +648,59 @@
           </div>
         </div>
 
-        <div id="macro-loading" class="loading-panel hidden">
-          <div class="spinner" aria-hidden="true"></div>
-          <div>
-            <div class="loading-title">Loading Macroeconomic Event Study...</div>
-            <div class="loading-sub">Querying /api/v1/macro/ historical release reactions &amp; T-1 VIX regimes</div>
+        <div id="macro-loading" class="skeleton-stack hidden" role="status" aria-busy="true" aria-live="polite">
+          <span class="sr-only">Loading macroeconomic event study</span>
+          <div class="metrics-matrix macro-matrix skeleton-matrix" aria-hidden="true">
+            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="metric-cell metric-accent"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+          </div>
+          <div class="panel chart-panel" aria-hidden="true">
+            <div class="panel-head">
+              <div class="panel-head-text">
+                <span class="skel skel-h-sm skel-w-xl"></span>
+                <span class="skel skel-sub skel-w-lg"></span>
+              </div>
+            </div>
+            <div class="skeleton-chart-stage">
+              <div class="skeleton-zero-line"></div>
+              <div class="skeleton-bars">
+                <span class="skel skel-bar skel-bar-up" style="--h:44%"></span>
+                <span class="skel skel-bar skel-bar-dn" style="--h:56%"></span>
+                <span class="skel skel-bar skel-bar-up" style="--h:68%"></span>
+                <span class="skel skel-bar skel-bar-dn" style="--h:30%"></span>
+                <span class="skel skel-bar skel-bar-up" style="--h:52%"></span>
+                <span class="skel skel-bar skel-bar-up" style="--h:74%"></span>
+                <span class="skel skel-bar skel-bar-dn" style="--h:46%"></span>
+                <span class="skel skel-bar skel-bar-up" style="--h:38%"></span>
+                <span class="skel skel-bar skel-bar-dn" style="--h:62%"></span>
+                <span class="skel skel-bar skel-bar-up" style="--h:54%"></span>
+                <span class="skel skel-bar skel-bar-dn" style="--h:26%"></span>
+                <span class="skel skel-bar skel-bar-up" style="--h:48%"></span>
+              </div>
+            </div>
+          </div>
+          <div class="panel table-panel" aria-hidden="true">
+            <div class="panel-head">
+              <div class="panel-head-text"><span class="skel skel-h-sm skel-w-lg"></span></div>
+            </div>
+            <div class="skeleton-table-body">
+              <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+              <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            </div>
           </div>
         </div>
 
-        <div id="macro-empty" class="empty-state-panel hidden">
+        <div id="macro-empty" class="empty-state-panel hidden" role="alert">
           <h3 id="macro-empty-title">Macro Study Unavailable</h3>
           <p id="macro-empty-desc">
-            Could not load historical macro catalyst data from <code>/api/v1/macro/{event_type}</code>.
+            Historical reaction data for this macro release is temporarily unavailable. Check your connection and try again.
           </p>
-          <button type="button" id="macro-retry-btn" class="btn btn-ghost btn-xs">Retry Connection</button>
+          <button type="button" id="macro-retry-btn" class="btn btn-primary btn-xs">Retry</button>
         </div>
 
         <div id="macro-report" class="report-stack hidden">
@@ -640,14 +823,32 @@
         </div>
 
         <!-- Screener Error Banner -->
-        <div id="screener-error" class="alert-banner hidden" role="alert"></div>
+        <div id="screener-error" class="alert-banner error-panel hidden" role="alert">
+          <div class="error-panel-copy">
+            <div class="error-panel-title">Unable to Load Catalyst Screener</div>
+            <div id="screener-error-text" class="error-panel-desc">Could not retrieve screener data right now. Please try again.</div>
+          </div>
+          <button type="button" id="screener-error-retry-btn" class="btn btn-ghost btn-xs error-retry-btn">Retry</button>
+        </div>
 
-        <!-- Screener Loading State -->
-        <div id="screener-loading" class="loading-panel hidden">
-          <div class="spinner" aria-hidden="true"></div>
-          <div>
-            <div class="loading-title">Loading Catalyst Screener...</div>
-            <div class="loading-sub">Aggregating cached earnings studies, implied vs realized moves, and daily theta burn</div>
+        <!-- Screener Structured Skeleton Loading State -->
+        <div id="screener-loading" class="panel table-panel skeleton-screener hidden" role="status" aria-busy="true" aria-live="polite">
+          <span class="sr-only">Loading catalyst screener</span>
+          <div class="panel-head" aria-hidden="true">
+            <div class="panel-head-text">
+              <span class="skel skel-h-sm skel-w-md"></span>
+              <span class="skel skel-sub skel-w-xl"></span>
+            </div>
+          </div>
+          <div class="skeleton-table-body" aria-hidden="true">
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
           </div>
         </div>
 
@@ -721,13 +922,22 @@
       <div class="modal-body">
         <div id="modal-loading" class="loading-panel">
           <div class="spinner" aria-hidden="true"></div>
-          <div class="loading-title">Rendering 2400×1350 retina PNG card...</div>
+          <div class="loading-title">Rendering high-resolution snapshot card...</div>
         </div>
-        <div id="modal-error" class="alert-banner hidden"></div>
+        <div id="modal-error" class="alert-banner error-panel hidden" role="alert">
+          <div class="error-panel-copy">
+            <div class="error-panel-title">Preview Unavailable</div>
+            <div id="modal-error-text" class="error-panel-desc">Unable to render the snapshot card right now. Please try again.</div>
+          </div>
+          <button type="button" id="modal-retry-btn" class="btn btn-ghost btn-xs error-retry-btn">Retry</button>
+        </div>
         <img id="modal-img" class="modal-card-img hidden" alt="Rendered Earnings Memory PNG Card" />
       </div>
     </div>
   </div>
+
+  <!-- Toast Notification Container (Bottom-Right) -->
+  <div id="toast-container" class="toast-container" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 
   <script src="/static/app.js" defer onerror="var s=document.createElement('script');s.src='app.js';document.body.appendChild(s);"></script>
 </body>

@@ -972,6 +972,8 @@ def render_card_png_bytes(report: Mapping[str, Any] | Any, timeout_seconds: floa
         cmd = [
             str(browser),
             "--headless=new",
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
             "--disable-gpu",
             "--hide-scrollbars",
             "--virtual-time-budget=2500",

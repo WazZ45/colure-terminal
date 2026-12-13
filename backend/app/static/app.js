@@ -203,6 +203,52 @@
 
   const $ = (id) => document.getElementById(id);
 
+  // --- Restrained Institutional Toast Notifications ---
+  function showToast(message, type = "info", durationMs = 3200) {
+    const container = $("toast-container");
+    if (!container || !message) return;
+
+    while (container.children.length >= 3) {
+      container.firstElementChild.remove();
+    }
+
+    const toast = document.createElement("div");
+    const variant = type === "success" ? "toast-success" : type === "error" ? "toast-error" : "toast-info";
+    toast.className = `toast ${variant}`;
+    toast.setAttribute("role", type === "error" ? "alert" : "status");
+    toast.innerHTML = `
+      <span class="toast-msg">${escapeHtml(message)}</span>
+      <button type="button" class="toast-close" aria-label="Dismiss notification">&times;</button>
+    `;
+
+    let dismissed = false;
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      toast.classList.add("toast-out");
+      setTimeout(() => {
+        if (toast.parentNode) toast.parentNode.removeChild(toast);
+      }, 170);
+    };
+
+    const closeBtn = toast.querySelector(".toast-close");
+    if (closeBtn) closeBtn.addEventListener("click", dismiss);
+
+    container.appendChild(toast);
+    if (durationMs > 0) {
+      setTimeout(dismiss, durationMs);
+    }
+  }
+
+  function classifyVixRegime(vix) {
+    if (!isFiniteNum(vix)) return null;
+    const v = Number(vix);
+    if (v < 15) return { label: "Low", cls: "tt-badge-low" };
+    if (v < 20) return { label: "Normal", cls: "" };
+    if (v < 30) return { label: "Elevated", cls: "tt-badge-elev" };
+    return { label: "High", cls: "tt-badge-high" };
+  }
+
   // --- Live US Market Session & ET Clock + Silent Health Probe ---
   let apiHealthState = { online: true, version: "", rustEngine: false };
 
@@ -479,15 +525,20 @@
     }
 
     const btn = $("copy-link-btn");
-    if (!btn) return;
-    if (copyLinkTimer) clearTimeout(copyLinkTimer);
-    btn.textContent = copied ? "Copied ✓" : "Copy Failed";
-    btn.classList.toggle("copied", copied);
-    copyLinkTimer = setTimeout(() => {
-      btn.textContent = "Copy Link";
-      btn.classList.remove("copied");
-      copyLinkTimer = null;
-    }, 1500);
+    if (btn) {
+      if (copyLinkTimer) clearTimeout(copyLinkTimer);
+      btn.textContent = copied ? "Copied ✓" : "Copy Failed";
+      btn.classList.toggle("copied", copied);
+      copyLinkTimer = setTimeout(() => {
+        btn.textContent = "Copy Link";
+        btn.classList.remove("copied");
+        copyLinkTimer = null;
+      }, 1500);
+    }
+    showToast(
+      copied ? "Link copied to clipboard" : "Unable to copy link to clipboard",
+      copied ? "success" : "error"
+    );
   }
 
   // --- Tab Switching ---
@@ -542,9 +593,24 @@
       state.upcomingItems = Array.isArray(data.items) ? data.items : [];
       metaEl.textContent = `${data.window_days || days}D · ${state.upcomingItems.length} tracked · ET`;
       renderUpcomingList();
+      if (refresh) {
+        showToast("Upcoming catalyst calendar refreshed", "success");
+      }
     } catch (err) {
       metaEl.textContent = `${days}D · Unavailable`;
-      listEl.innerHTML = `<div class="empty-mini">Upcoming feed unavailable (${escapeHtml(err.message)}).</div>`;
+      listEl.innerHTML = `
+        <div class="empty-mini">
+          <span>Upcoming calendar temporarily unavailable.</span>
+          <button type="button" class="btn btn-ghost btn-xs upcoming-retry-btn">Retry</button>
+        </div>
+      `;
+      const retryBtn = listEl.querySelector(".upcoming-retry-btn");
+      if (retryBtn) {
+        retryBtn.addEventListener("click", () => loadUpcomingEarnings(days, true));
+      }
+      if (refresh) {
+        showToast("Unable to refresh upcoming calendar", "error");
+      }
     }
   }
 
@@ -667,6 +733,9 @@
       $("earnings-loading").classList.add("hidden");
       $("earnings-report").classList.remove("is-updating");
       $("earnings-report").classList.remove("hidden");
+      if (refresh) {
+        showToast(`${report.ticker} earnings study refreshed`, "success");
+      }
     } catch (err) {
       if (err && err.name === "AbortError") return;
       if (reqId !== earningsRequestSeq) return;
@@ -675,8 +744,15 @@
       $("earnings-loading").classList.add("hidden");
       $("earnings-report").classList.remove("is-updating");
       const errBox = $("earnings-error");
-      errBox.textContent = `Unable to load earnings report for ${ticker}: ${err.message}`;
+      const errText = $("earnings-error-text");
+      const msg = `Unable to load earnings analytics for ${ticker}. ${err && err.message ? err.message : "Please try again."}`;
+      if (errText) {
+        errText.textContent = msg;
+      } else {
+        errBox.textContent = msg;
+      }
       errBox.classList.remove("hidden");
+      showToast(`Failed to load ${ticker} earnings study`, "error");
     }
   }
 
@@ -1128,16 +1204,23 @@
       const opacity = exceeds ? "0.94" : "0.78";
       const animCls = isPos ? "bar-anim-up" : "bar-anim-down";
       const delayMs = idx * 42;
+      const slotLeft = padL + idx * slotW;
+      const barAria = `${fmtDateShort(ev.earnings_date)} ${ev.session || ""} ${info.title}: ${fmtSigned(v, 1)}`;
 
       svgParts.push(
-        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="${opacity}" />`
+        `<rect class="bar-slot-hit" data-idx="${idx}" x="${slotLeft.toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH.toFixed(1)}" />`
+      );
+      svgParts.push(
+        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" tabindex="0" role="button" aria-label="${escapeHtml(
+          barAria
+        )}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="${opacity}" />`
       );
 
       if (showAllBarLabels) {
         let lblY = isPos ? by - 5 : by + bh + 11;
         lblY = Math.max(12, Math.min(height - padB + 4, lblY));
         svgParts.push(
-          `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</text>`
+          `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</text>`
         );
       }
     });
@@ -1147,37 +1230,138 @@
 
     const tooltip = $("chart-tooltip");
     const stage = container.parentElement;
-    container.querySelectorAll(".bar-hit").forEach((bar) => {
-      bar.addEventListener("mouseenter", (evt) => {
-        const ev = events[Number(bar.dataset.idx)];
-        if (!ev) return;
-        tooltip.innerHTML = `
-          <div class="tt-head mono">${escapeHtml(fmtDateShort(ev.earnings_date))} · ${escapeHtml(ev.session)}</div>
-          <div class="tt-row"><span>Day-1 Move</span><strong class="mono ${signClass(ev.day1_move_pct)}">${fmtSigned(ev.day1_move_pct, 2)}</strong></div>
-          <div class="tt-row"><span>Overnight Gap</span><span class="mono ${signClass(ev.gap_pct)}">${fmtSigned(ev.gap_pct, 2)}</span></div>
-          <div class="tt-row"><span>Intraday</span><span class="mono ${signClass(ev.intraday_pct)}">${fmtSigned(ev.intraday_pct, 2)}</span></div>
-          <div class="tt-row"><span>5D / 20D Drift</span><span class="mono">${fmtSigned(ev.drift_5d_pct, 1)} / ${fmtSigned(ev.drift_20d_pct, 1)}</span></div>
-          <div class="tt-row"><span>EPS Surprise</span><span class="mono ${signClass(ev.eps_surprise_pct)}">${fmtSigned(ev.eps_surprise_pct, 1)}</span></div>
-          <div class="tt-row"><span>Behavior</span><span>${escapeHtml(ev.gap_behavior)}</span></div>
-        `;
-        tooltip.classList.remove("hidden");
-        positionTooltip(evt, stage, tooltip);
-      });
-      bar.addEventListener("mousemove", (evt) => positionTooltip(evt, stage, tooltip));
-      bar.addEventListener("mouseleave", () => tooltip.classList.add("hidden"));
+    const metricLabels = {
+      day1_move_pct: "Day-1 Move",
+      gap_pct: "Overnight Gap",
+      drift_5d_pct: "5D Drift",
+    };
+    const activeMetricLbl = metricLabels[metric] || "Day-1 Move";
+
+    bindChartBarInteractions(container, stage, tooltip, events, (ev) => {
+      const primaryVal = ev[metric];
+      const epsParts = [];
+      if (isFiniteNum(ev.eps_surprise_pct)) {
+        epsParts.push(fmtSigned(ev.eps_surprise_pct, 1));
+      }
+      if (isFiniteNum(ev.eps_actual) && isFiniteNum(ev.eps_estimate)) {
+        epsParts.push(`(${fmtNum(ev.eps_actual, 2, "$")} vs ${fmtNum(ev.eps_estimate, 2, "$")})`);
+      }
+      const epsRowHtml = epsParts.length
+        ? `<div class="tt-row"><span>EPS Surprise</span><span class="mono ${signClass(ev.eps_surprise_pct)}">${escapeHtml(
+            epsParts.join(" ")
+          )}</span></div>`
+        : "";
+      return `
+        <div class="tt-head mono">
+          <span>${escapeHtml(fmtDateShort(ev.earnings_date))}</span>
+          <span class="tt-head-sub">${escapeHtml(ev.session || "")}</span>
+        </div>
+        <div class="tt-primary">
+          <span class="tt-primary-lbl">${escapeHtml(activeMetricLbl)}</span>
+          <span class="tt-primary-val mono ${signClass(primaryVal)}">${fmtSigned(primaryVal, 1)}</span>
+        </div>
+        <div class="tt-row"><span>Day-1 Move</span><strong class="mono ${signClass(ev.day1_move_pct)}">${fmtSigned(ev.day1_move_pct, 2)}</strong></div>
+        <div class="tt-row"><span>Overnight Gap</span><span class="mono ${signClass(ev.gap_pct)}">${fmtSigned(ev.gap_pct, 2)}</span></div>
+        <div class="tt-row"><span>5D Drift</span><span class="mono ${signClass(ev.drift_5d_pct)}">${fmtSigned(ev.drift_5d_pct, 2)}</span></div>
+        ${epsRowHtml}
+        <div class="tt-row"><span>Behavior</span><span>${escapeHtml(ev.gap_behavior || "—")}</span></div>
+      `;
     });
   }
 
-  function positionTooltip(evt, stage, tooltip) {
+  function bindChartBarInteractions(container, stage, tooltip, items, renderHtml) {
+    if (!container || !stage || !tooltip) return;
+    const barsByIdx = new Map();
+    container.querySelectorAll(".bar-hit").forEach((b) => {
+      barsByIdx.set(Number(b.dataset.idx), b);
+    });
+
+    let activeIdx = null;
+
+    function clearActive() {
+      if (activeIdx !== null && barsByIdx.has(activeIdx)) {
+        barsByIdx.get(activeIdx).classList.remove("is-active");
+      }
+      activeIdx = null;
+      tooltip.classList.add("hidden");
+    }
+
+    function showForIndex(idx, evtOrEl) {
+      const item = items[idx];
+      if (!item) return;
+      if (activeIdx !== null && activeIdx !== idx && barsByIdx.has(activeIdx)) {
+        barsByIdx.get(activeIdx).classList.remove("is-active");
+      }
+      activeIdx = idx;
+      const bar = barsByIdx.get(idx);
+      if (bar) bar.classList.add("is-active");
+
+      tooltip.innerHTML = renderHtml(item, idx);
+      tooltip.classList.remove("hidden");
+      positionTooltip(evtOrEl || bar, stage, tooltip);
+    }
+
+    container.querySelectorAll(".bar-slot-hit, .bar-hit").forEach((el) => {
+      const idx = Number(el.dataset.idx);
+      el.addEventListener("mouseenter", (evt) => showForIndex(idx, evt));
+      el.addEventListener("mousemove", (evt) => {
+        if (activeIdx === idx) positionTooltip(evt, stage, tooltip);
+      });
+      el.addEventListener("mouseleave", () => clearActive());
+    });
+
+    barsByIdx.forEach((bar, idx) => {
+      bar.addEventListener("focus", () => showForIndex(idx, bar));
+      bar.addEventListener("blur", () => clearActive());
+      bar.addEventListener("click", () => {
+        if (activeIdx === idx && !tooltip.classList.contains("hidden")) {
+          clearActive();
+        } else {
+          showForIndex(idx, bar);
+        }
+      });
+    });
+
+    const svg = container.querySelector("svg");
+    if (svg) {
+      svg.addEventListener("mouseleave", () => clearActive(), { passive: true });
+    }
+  }
+
+  function positionTooltip(evtOrEl, stage, tooltip) {
     const rect = stage.getBoundingClientRect();
-    let left = evt.clientX - rect.left + 12;
-    let top = evt.clientY - rect.top - 10;
-    const ttW = tooltip.offsetWidth || 190;
-    const ttH = tooltip.offsetHeight || 126;
-    if (left + ttW > rect.width - 6) left = Math.max(6, evt.clientX - rect.left - ttW - 12);
-    if (top + ttH > rect.height - 4) top = Math.max(6, rect.height - ttH - 6);
-    tooltip.style.left = `${left}px`;
-    tooltip.style.top = `${Math.max(6, top)}px`;
+    const ttW = tooltip.offsetWidth || 204;
+    const ttH = tooltip.offsetHeight || 132;
+    const pad = 6;
+
+    let anchorX;
+    let anchorY;
+    if (evtOrEl && typeof evtOrEl.clientX === "number") {
+      anchorX = evtOrEl.clientX - rect.left;
+      anchorY = evtOrEl.clientY - rect.top;
+    } else if (evtOrEl && typeof evtOrEl.getBoundingClientRect === "function") {
+      const bRect = evtOrEl.getBoundingClientRect();
+      anchorX = bRect.left - rect.left + bRect.width / 2;
+      anchorY = bRect.top - rect.top;
+    } else {
+      anchorX = rect.width / 2;
+      anchorY = rect.height / 2;
+    }
+
+    let left = anchorX + 12;
+    if (left + ttW > rect.width - pad) {
+      left = anchorX - ttW - 12;
+    }
+    left = Math.max(pad, Math.min(rect.width - ttW - pad, left));
+
+    let top = anchorY - 12;
+    if (top + ttH > rect.height - pad) {
+      top = rect.height - ttH - pad;
+    }
+    top = Math.max(pad, Math.min(rect.height - ttH - pad, top));
+
+    tooltip.style.left = `${Math.round(left)}px`;
+    tooltip.style.top = `${Math.round(top)}px`;
   }
 
   // --- Dense 12-Quarter Historical Table ---
@@ -1187,7 +1371,7 @@
 
     if (!events.length) {
       tbody.innerHTML =
-        '<tr><td colspan="12" style="text-align:center;color:#5C6470;padding:20px;">No historical earnings events found.</td></tr>';
+        '<tr><td colspan="12" class="table-empty-cell">No historical earnings events found.</td></tr>';
       return;
     }
 
@@ -1227,7 +1411,7 @@
     const reqId = ++fundamentalsRequestSeq;
     state.currentFundamentals = null;
 
-    $("fundamentals-meta").textContent = `${ticker} · Loading...`;
+    $("fundamentals-meta").textContent = `${ticker} · Syncing filings...`;
     const trendTag = $("fundamentals-trend-tag");
     trendTag.textContent = "--";
     trendTag.className = "val-tag val-na mono hidden";
@@ -1235,7 +1419,7 @@
     $("fundamentals-unavailable").classList.add("hidden");
     const loadingText = $("fundamentals-loading-text");
     if (loadingText) {
-      loadingText.textContent = `Loading ${ticker} quarterly financials...`;
+      loadingText.textContent = `Loading ${ticker} quarterly financials`;
     }
     $("fundamentals-loading").classList.remove("hidden");
 
@@ -1251,7 +1435,9 @@
         } catch {
           // ignore parse error
         }
-        throw new Error(detail);
+        const err = new Error(detail);
+        err.status = resp.status;
+        throw err;
       }
       const data = await resp.json();
       if (reqId !== fundamentalsRequestSeq) return;
@@ -1260,21 +1446,26 @@
     } catch (err) {
       if (err && err.name === "AbortError") return;
       if (reqId !== fundamentalsRequestSeq) return;
-      renderFundamentalsUnavailable(ticker, err && err.message ? err.message : "Unavailable");
+      const retryable = !err || err.status !== 404;
+      renderFundamentalsUnavailable(ticker, err && err.message ? err.message : "Unavailable", retryable);
     }
   }
 
-  function renderFundamentalsUnavailable(ticker, reason) {
+  function renderFundamentalsUnavailable(ticker, reason, retryable = false) {
     $("fundamentals-loading").classList.add("hidden");
     $("fundamentals-content").classList.add("hidden");
     $("fundamentals-meta").textContent = `${ticker} · Unavailable`;
     const trendTag = $("fundamentals-trend-tag");
     trendTag.className = "val-tag val-na mono hidden";
-    const msg =
-      reason && !/^HTTP 404$/i.test(reason)
-        ? `Quarterly financials unavailable for ${ticker} (${reason}).`
-        : `Quarterly financials unavailable for ${ticker}.`;
+    const isNotFound = !retryable || /^HTTP 404$/i.test(String(reason || ""));
+    const msg = isNotFound
+      ? `Quarterly financials unavailable for ${ticker}.`
+      : `Could not load quarterly financials for ${ticker}.`;
     $("fundamentals-unavailable-text").textContent = msg;
+    const retryBtn = $("fundamentals-retry-btn");
+    if (retryBtn) {
+      retryBtn.classList.toggle("hidden", isNotFound);
+    }
     $("fundamentals-unavailable").classList.remove("hidden");
   }
 
@@ -1453,9 +1644,16 @@
       const fill = v >= 0 ? "#E5A93B" : "#EF4444";
       const animCls = v >= 0 ? "bar-anim-up" : "bar-anim-down";
       const delayMs = idx * 50;
+      const slotLeft = padL + idx * slotW;
+      const barAria = `${xLbl} revenue ${fmtUsdMillions(v)}`;
 
       svgParts.push(
-        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(
+        `<rect class="bar-slot-hit" data-idx="${idx}" x="${slotLeft.toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH.toFixed(1)}" />`
+      );
+      svgParts.push(
+        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" tabindex="0" role="button" aria-label="${escapeHtml(
+          barAria
+        )}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(
           1
         )}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="0.84" />`
       );
@@ -1464,7 +1662,7 @@
       svgParts.push(
         `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(
           1
-        )}" text-anchor="middle" fill="#E6E8EC" font-size="8.5" font-weight="600" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;">${escapeHtml(
+        )}" text-anchor="middle" fill="#E6E8EC" font-size="8.5" font-weight="600" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${escapeHtml(
           fmtUsdMillionsCompact(v)
         )}</text>`
       );
@@ -1475,29 +1673,25 @@
 
     const tooltip = $("fundamentals-chart-tooltip");
     const stage = container.parentElement;
-    container.querySelectorAll(".bar-hit").forEach((bar) => {
-      bar.addEventListener("mouseenter", (evt) => {
-        const q = items[Number(bar.dataset.idx)];
-        if (!q) return;
-        tooltip.innerHTML = `
-          <div class="tt-head mono">${escapeHtml(q.fiscal_label || q.period_end)} · ${escapeHtml(q.form || "SEC")}</div>
-          <div class="tt-row"><span>Period End</span><span class="mono">${escapeHtml(fmtDateShort(q.period_end, "—"))}</span></div>
-          <div class="tt-row"><span>Revenue</span><strong class="mono text-amber">${escapeHtml(fmtUsdMillions(q.revenue_musd))}</strong></div>
-          <div class="tt-row"><span>Rev YoY</span><span class="mono ${signClass(q.revenue_yoy_pct)}">${fmtSigned(q.revenue_yoy_pct, 1)}</span></div>
-          <div class="tt-row"><span>Net Income</span><span class="mono ${signClass(q.net_income_musd)}">${escapeHtml(fmtUsdMillions(q.net_income_musd))}</span></div>
-          <div class="tt-row"><span>Net / Gross Marg</span><span class="mono">${fmtPctFixed(q.net_margin_pct, 1)} / ${fmtPctFixed(q.gross_margin_pct, 1)}</span></div>
-          ${
-            isFiniteNum(q.operating_margin_pct)
-              ? `<div class="tt-row"><span>Op Margin</span><span class="mono">${fmtPctFixed(q.operating_margin_pct, 1)}</span></div>`
-              : ""
-          }
-        `;
-        tooltip.classList.remove("hidden");
-        positionTooltip(evt, stage, tooltip);
-      });
-      bar.addEventListener("mousemove", (evt) => positionTooltip(evt, stage, tooltip));
-      bar.addEventListener("mouseleave", () => tooltip.classList.add("hidden"));
-    });
+    bindChartBarInteractions(container, stage, tooltip, items, (q) => `
+      <div class="tt-head mono">
+        <span>${escapeHtml(q.fiscal_label || q.period_end)}</span>
+        <span class="tt-head-sub">${escapeHtml(q.form || "FILING")}</span>
+      </div>
+      <div class="tt-primary">
+        <span class="tt-primary-lbl">Revenue</span>
+        <span class="tt-primary-val mono text-amber">${escapeHtml(fmtUsdMillions(q.revenue_musd))}</span>
+      </div>
+      <div class="tt-row"><span>Period End</span><span class="mono">${escapeHtml(fmtDateShort(q.period_end, "—"))}</span></div>
+      <div class="tt-row"><span>Rev YoY</span><span class="mono ${signClass(q.revenue_yoy_pct)}">${fmtSigned(q.revenue_yoy_pct, 1)}</span></div>
+      <div class="tt-row"><span>Net Income</span><span class="mono ${signClass(q.net_income_musd)}">${escapeHtml(fmtUsdMillions(q.net_income_musd))}</span></div>
+      <div class="tt-row"><span>Net / Gross Marg</span><span class="mono">${fmtPctFixed(q.net_margin_pct, 1)} / ${fmtPctFixed(q.gross_margin_pct, 1)}</span></div>
+      ${
+        isFiniteNum(q.operating_margin_pct)
+          ? `<div class="tt-row"><span>Op Margin</span><span class="mono">${fmtPctFixed(q.operating_margin_pct, 1)}</span></div>`
+          : ""
+      }
+    `);
   }
 
   function renderFundamentalsTable(quartersDesc) {
@@ -1505,7 +1699,7 @@
     const rows = quartersDesc.slice(0, 8);
     if (!rows.length) {
       tbody.innerHTML =
-        '<tr><td colspan="7" style="text-align:center;color:#5C6470;padding:18px;">No quarterly financials found.</td></tr>';
+        '<tr><td colspan="7" class="table-empty-cell">No quarterly financials found.</td></tr>';
       return;
     }
 
@@ -1575,8 +1769,13 @@
     };
     img.onerror = () => {
       loading.classList.add("hidden");
-      errBox.textContent =
-        "PNG preview unavailable. Ensure the /card.png router is mounted and headless Edge/Chrome is installed.";
+      const errText = $("modal-error-text");
+      const msg = "Unable to render the snapshot card right now. Please try again.";
+      if (errText) {
+        errText.textContent = msg;
+      } else {
+        errBox.textContent = msg;
+      }
       errBox.classList.remove("hidden");
     };
     img.src = previewUrl;
@@ -1720,7 +1919,16 @@
         });
       });
     } catch {
-      listEl.innerHTML = '<div class="empty-mini">Macro calendar unavailable (/api/v1/macro/upcoming).</div>';
+      listEl.innerHTML = `
+        <div class="empty-mini">
+          <span>Upcoming macro calendar temporarily unavailable.</span>
+          <button type="button" class="btn btn-ghost btn-xs macro-upcoming-retry-btn">Retry</button>
+        </div>
+      `;
+      const retryBtn = listEl.querySelector(".macro-upcoming-retry-btn");
+      if (retryBtn) {
+        retryBtn.addEventListener("click", () => loadMacroUpcoming(mode));
+      }
     }
   }
 
@@ -1790,8 +1998,15 @@
       state.macroLoading = false;
       syncTopbarCardActions();
       $("macro-loading").classList.add("hidden");
-      $("macro-empty-title").textContent = `Macro Study Unavailable (${err.message})`;
+      $("macro-empty-title").textContent = "Macro Study Unavailable";
+      const descEl = $("macro-empty-desc");
+      if (descEl) {
+        descEl.textContent = `Could not load ${state.macroEvent} reactions for ${state.macroAsset}. ${
+          err && err.message ? err.message : "Please try again."
+        }`;
+      }
       $("macro-empty").classList.remove("hidden");
+      showToast(`Unable to load ${state.macroEvent} macro study`, "error");
     }
   }
 
@@ -1884,12 +2099,20 @@
         `
           )
           .join("")
-      : '<tr><td colspan="6" style="text-align:center;color:#5C6470;padding:20px;">No events match the selected T-1 VIX regime filter.</td></tr>';
+      : '<tr><td colspan="6" class="table-empty-cell">No events match the selected T-1 VIX regime filter.</td></tr>';
   }
 
   function renderMacroChart(eventsDesc, isBps = false) {
     const container = $("macro-chart-container");
-    const events = [...eventsDesc].reverse().slice(-16);
+    const allAsc = [...eventsDesc].reverse();
+    const startIdx = Math.max(0, allAsc.length - 16);
+    const events = allAsc.slice(startIdx).map((ev, idx) => {
+      const prevEv = startIdx + idx > 0 ? allAsc[startIdx + idx - 1] : null;
+      return {
+        ...ev,
+        _prev_fred_value: prevEv && isFiniteNum(prevEv.fred_value) ? prevEv.fred_value : null,
+      };
+    });
     const width = 880;
     const height = 246;
     const padL = isBps ? 52 : 44;
@@ -1952,8 +2175,16 @@
       const fill = isPos ? "#22C55E" : "#EF4444";
       const animCls = isPos ? "bar-anim-up" : "bar-anim-down";
       const delayMs = i * 28;
+      const slotLeft = padL + i * slotW;
+      const barAria = `${state.macroEvent} ${fmtDateShort(ev.event_date)} ${state.macroAsset}: ${fmtMacroVal(v, isBps, { signed: true })}`;
+
       parts.push(
-        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${i}" x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="0.86" />`
+        `<rect class="bar-slot-hit" data-idx="${i}" x="${slotLeft.toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH.toFixed(1)}" />`
+      );
+      parts.push(
+        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${i}" tabindex="0" role="button" aria-label="${escapeHtml(
+          barAria
+        )}" x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="0.86" />`
       );
 
       let lblY = isPos ? by - 6 : by + bh + 12;
@@ -1962,7 +2193,7 @@
         ? `${v >= 0 ? "+" : ""}${Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(1)} bps`
         : `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
       parts.push(
-        `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;">${barLbl}</text>`
+        `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${barLbl}</text>`
       );
 
       if (events.length <= 16 || i % 2 === 0) {
@@ -1976,22 +2207,43 @@
 
     const tooltip = $("macro-chart-tooltip");
     const stage = container.parentElement;
-    container.querySelectorAll(".bar-hit").forEach((bar) => {
-      bar.addEventListener("mouseenter", (evt) => {
-        const ev = events[Number(bar.dataset.idx)];
-        if (!ev) return;
-        tooltip.innerHTML = `
-          <div class="tt-head mono">${escapeHtml(state.macroEvent)} · ${escapeHtml(fmtDateShort(ev.event_date))}</div>
-          <div class="tt-row"><span>${escapeHtml(state.macroAsset)} Day-1</span><strong class="mono ${macroSignClass(ev.day1_move_pct, isBps)}">${fmtMacroVal(ev.day1_move_pct, isBps, { signed: true })}</strong></div>
-          <div class="tt-row"><span>${isBps ? "5D Yield Δ" : "5D Drift"}</span><span class="mono ${macroSignClass(ev.drift_5d_pct, isBps)}">${fmtMacroVal(ev.drift_5d_pct, isBps, { signed: true })}</span></div>
-          <div class="tt-row"><span>T-1 VIX</span><span class="mono">${fmtNum(ev.vix_prior_close, 2)}</span></div>
-          <div class="tt-row"><span>Macro Value</span><span class="mono">${isFiniteNum(ev.fred_value) ? Number(ev.fred_value).toFixed(2) : "—"}</span></div>
-        `;
-        tooltip.classList.remove("hidden");
-        positionTooltip(evt, stage, tooltip);
-      });
-      bar.addEventListener("mousemove", (evt) => positionTooltip(evt, stage, tooltip));
-      bar.addEventListener("mouseleave", () => tooltip.classList.add("hidden"));
+    bindChartBarInteractions(container, stage, tooltip, events, (ev) => {
+      const actualVal = isFiniteNum(ev.actual) ? ev.actual : isFiniteNum(ev.fred_value) ? ev.fred_value : null;
+      const prevVal = isFiniteNum(ev.previous) ? ev.previous : isFiniteNum(ev._prev_fred_value) ? ev._prev_fred_value : null;
+      const consVal = isFiniteNum(ev.consensus) ? ev.consensus : null;
+
+      let macroRowHtml = "";
+      if (actualVal !== null) {
+        const cmpLabel = consVal !== null ? "Actual / Cons" : prevVal !== null ? "Actual / Prev" : "Release Value";
+        const cmpRight =
+          consVal !== null
+            ? `${Number(actualVal).toFixed(2)} / ${Number(consVal).toFixed(2)}`
+            : prevVal !== null
+            ? `${Number(actualVal).toFixed(2)} / ${Number(prevVal).toFixed(2)}`
+            : Number(actualVal).toFixed(2);
+        macroRowHtml = `<div class="tt-row"><span>${cmpLabel}</span><span class="mono">${escapeHtml(cmpRight)}</span></div>`;
+      }
+
+      const regime = classifyVixRegime(ev.vix_prior_close);
+      const vixRowHtml = isFiniteNum(ev.vix_prior_close)
+        ? `<div class="tt-row"><span>T-1 VIX</span><span class="mono">${fmtNum(ev.vix_prior_close, 2)}${
+            regime ? `<span class="tt-badge ${regime.cls}">${regime.label}</span>` : ""
+          }</span></div>`
+        : "";
+
+      return `
+        <div class="tt-head mono">
+          <span>${escapeHtml(fmtDateShort(ev.event_date))}</span>
+          <span class="tt-head-sub">${escapeHtml(state.macroEvent)}</span>
+        </div>
+        <div class="tt-primary">
+          <span class="tt-primary-lbl">${escapeHtml(state.macroAsset)} ${isBps ? "Yield Δ" : "Move"}</span>
+          <span class="tt-primary-val mono ${macroSignClass(ev.day1_move_pct, isBps)}">${fmtMacroVal(ev.day1_move_pct, isBps, { signed: true })}</span>
+        </div>
+        <div class="tt-row"><span>${isBps ? "5D Yield Δ" : "5D Drift"}</span><span class="mono ${macroSignClass(ev.drift_5d_pct, isBps)}">${fmtMacroVal(ev.drift_5d_pct, isBps, { signed: true })}</span></div>
+        ${macroRowHtml}
+        ${vixRowHtml}
+      `;
     });
   }
 
@@ -2097,7 +2349,7 @@
     syncUrlState("push");
   }
 
-  async function loadScreener(quarters = state.quarters) {
+  async function loadScreener(quarters = state.quarters, notify = false) {
     const q = Number(quarters) || 12;
     if (screenerAbortController) {
       screenerAbortController.abort();
@@ -2158,14 +2410,24 @@
       $("screener-empty").classList.add("hidden");
       renderScreenerTable();
       $("screener-panel").classList.remove("hidden");
+      if (notify) {
+        showToast("Catalyst screener refreshed", "success");
+      }
     } catch (err) {
       if (err && err.name === "AbortError") return;
       if (reqId !== screenerRequestSeq) return;
       state.screenerLoading = false;
       $("screener-loading").classList.add("hidden");
       const errBox = $("screener-error");
-      errBox.textContent = `Unable to load catalyst screener: ${err.message}`;
+      const errText = $("screener-error-text");
+      const msg = `Unable to load catalyst screener. ${err && err.message ? err.message : "Please try again."}`;
+      if (errText) {
+        errText.textContent = msg;
+      } else {
+        errBox.textContent = msg;
+      }
       errBox.classList.remove("hidden");
+      showToast("Unable to load catalyst screener", "error");
     }
   }
 
@@ -2183,7 +2445,7 @@
 
     if (!rows.length) {
       tbody.innerHTML =
-        '<tr><td colspan="11" style="text-align:center;color:#5C6470;padding:22px;">No cached tickers match the active filter.</td></tr>';
+        '<tr><td colspan="11" class="table-empty-cell">No cached tickers match the active filter.</td></tr>';
       return;
     }
 
@@ -2547,8 +2809,52 @@
     $("preview-card-btn").addEventListener("click", openCardModal);
     $("modal-close-btn").addEventListener("click", closeCardModal);
     $("modal-backdrop").addEventListener("click", closeCardModal);
+    const modalRetryBtn = $("modal-retry-btn");
+    if (modalRetryBtn) {
+      modalRetryBtn.addEventListener("click", openCardModal);
+    }
 
-    // Keyboard Shortcuts: '/' focuses search, Escape blurs search or closes modal
+    // Error Retry Buttons (Earnings, Fundamentals, Screener)
+    const earningsRetryBtn = $("earnings-retry-btn");
+    if (earningsRetryBtn) {
+      earningsRetryBtn.addEventListener("click", () => {
+        loadEarningsReport(state.ticker, state.quarters, true);
+      });
+    }
+    const fundamentalsRetryBtn = $("fundamentals-retry-btn");
+    if (fundamentalsRetryBtn) {
+      fundamentalsRetryBtn.addEventListener("click", () => {
+        loadFundamentals(state.ticker, true);
+      });
+    }
+    const screenerErrorRetryBtn = $("screener-error-retry-btn");
+    if (screenerErrorRetryBtn) {
+      screenerErrorRetryBtn.addEventListener("click", () => {
+        loadScreener(state.quarters);
+      });
+    }
+
+    // Mobile Collapsible Upcoming Rails (<=768px starts collapsed)
+    const mobileRailPairs = [
+      { section: $("earnings-upcoming-section"), toggle: $("earnings-upcoming-toggle") },
+      { section: $("macro-upcoming-section"), toggle: $("macro-upcoming-toggle") },
+    ];
+    const isMobileViewport = () => window.matchMedia && window.matchMedia("(max-width: 768px)").matches;
+    mobileRailPairs.forEach(({ section, toggle }) => {
+      if (!section || !toggle) return;
+      if (isMobileViewport()) {
+        section.classList.add("is-collapsed");
+        toggle.setAttribute("aria-expanded", "false");
+      } else {
+        toggle.setAttribute("aria-expanded", "true");
+      }
+      toggle.addEventListener("click", () => {
+        const collapsed = section.classList.toggle("is-collapsed");
+        toggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      });
+    });
+
+    // Keyboard Shortcuts: 1/2/3 switch workspaces, '/' focuses search, Esc closes modal/dropdown/focus
     document.addEventListener("keydown", (e) => {
       const modalOpen = !$("card-modal").classList.contains("hidden");
       if (e.key === "Escape") {
@@ -2556,6 +2862,12 @@
           closeCardModal();
           return;
         }
+        if (suggestMenu && !suggestMenu.classList.contains("hidden")) {
+          closeSuggestMenu();
+          return;
+        }
+        document.querySelectorAll(".chart-tooltip").forEach((tt) => tt.classList.add("hidden"));
+        document.querySelectorAll(".bar-hit.is-active").forEach((b) => b.classList.remove("is-active"));
         const active = document.activeElement;
         if (active && (active.tagName === "INPUT" || active.tagName === "SELECT" || active.tagName === "TEXTAREA")) {
           active.blur();
@@ -2563,21 +2875,32 @@
         return;
       }
 
-      if (e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey && !modalOpen) {
-        const active = document.activeElement;
-        const isTyping =
-          active &&
-          (active.tagName === "INPUT" ||
-            active.tagName === "TEXTAREA" ||
-            active.tagName === "SELECT" ||
-            active.isContentEditable);
-        if (!isTyping) {
-          e.preventDefault();
-          const input = state.activeTab === "screener" ? $("screener-search-input") : $("ticker-input");
-          if (input) {
-            input.focus();
-            input.select();
-          }
+      if (e.ctrlKey || e.metaKey || e.altKey || modalOpen) return;
+
+      const active = document.activeElement;
+      const isTyping =
+        active &&
+        (active.tagName === "INPUT" ||
+          active.tagName === "TEXTAREA" ||
+          active.tagName === "SELECT" ||
+          active.isContentEditable);
+      if (isTyping) return;
+
+      if (e.key === "1") {
+        e.preventDefault();
+        setTab("earnings", { historyMode: "push" });
+      } else if (e.key === "2") {
+        e.preventDefault();
+        setTab("macro", { historyMode: "push" });
+      } else if (e.key === "3") {
+        e.preventDefault();
+        setTab("screener", { historyMode: "push" });
+      } else if (e.key === "/") {
+        e.preventDefault();
+        const input = state.activeTab === "screener" ? $("screener-search-input") : $("ticker-input");
+        if (input) {
+          input.focus();
+          input.select();
         }
       }
     });
@@ -2676,7 +2999,7 @@
 
     const screenerRefreshBtn = $("screener-refresh-btn");
     if (screenerRefreshBtn) {
-      screenerRefreshBtn.addEventListener("click", () => loadScreener(state.quarters));
+      screenerRefreshBtn.addEventListener("click", () => loadScreener(state.quarters, true));
     }
     const screenerEmptyRetryBtn = $("screener-empty-retry-btn");
     if (screenerEmptyRetryBtn) {

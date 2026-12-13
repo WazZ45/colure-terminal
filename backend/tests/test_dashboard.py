@@ -552,3 +552,80 @@ def test_static_dashboard_v2_2_screener_and_deep_linking() -> None:
     assert "#copy-link-btn.copied" in styles_css
     assert "radial-gradient" not in styles_css
 
+
+def test_static_dashboard_v4_skeletons_tooltips_responsive_toasts_and_no_jargon() -> None:
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
+    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    # 1. Structured dark skeleton loading states across Earnings, Macro, Fundamentals, Screener
+    assert 'id="earnings-loading" class="skeleton-stack' in index_html
+    assert 'id="macro-loading" class="skeleton-stack' in index_html
+    assert 'id="fundamentals-loading" class="fundamentals-skeleton' in index_html
+    assert 'id="screener-loading" class="panel table-panel skeleton-screener' in index_html
+    assert "#161A21" in styles_css
+    assert "#1E242E" in styles_css
+    assert ".skeleton-chart-stage" in styles_css
+    assert ".skeleton-bars" in styles_css
+    assert ".skeleton-rev-bars" in styles_css
+
+    # 2. Interactive SVG chart hover & focus tooltips (Earnings & Macro)
+    assert 'id="chart-tooltip"' in index_html
+    assert 'id="macro-chart-tooltip"' in index_html
+    assert "bindChartBarInteractions(" in app_js
+    assert "classifyVixRegime(" in app_js
+    assert 'tabindex="0"' in app_js
+    assert ".bar-hit.is-active" in styles_css
+    assert ".bar-slot-hit" in styles_css
+    assert "background-color: #13161B;" in styles_css
+    assert "border: 1px solid #323946;" in styles_css
+
+    # 3. Responsive tablet (<=1024px) & mobile (<=768px) layout + sticky first column + collapsible rails
+    assert "@media (max-width: 1024px)" in styles_css
+    assert "@media (max-width: 768px)" in styles_css
+    assert "grid-template-columns: minmax(0, 1fr);" in styles_css
+    assert "position: sticky;" in styles_css
+    assert ".rail-icon-btn.rail-collapse-btn" in styles_css
+    assert 'id="earnings-upcoming-toggle"' in index_html
+    assert 'id="macro-upcoming-toggle"' in index_html
+
+    # 4. Keyboard shortcuts (1/2/3/slash/Esc), toast container, and one-click Retry buttons
+    assert 'e.key === "1"' in app_js
+    assert 'e.key === "2"' in app_js
+    assert 'e.key === "3"' in app_js
+    assert 'e.key === "/"' in app_js
+    assert 'e.key === "Escape"' in app_js
+    assert 'id="toast-container"' in index_html
+    assert "function showToast(" in app_js
+    assert "Link copied to clipboard" in app_js
+    assert ".toast-container" in styles_css
+    for retry_id in (
+        "earnings-retry-btn",
+        "fundamentals-retry-btn",
+        "macro-retry-btn",
+        "screener-error-retry-btn",
+        "modal-retry-btn",
+    ):
+        assert f'id="{retry_id}"' in index_html
+
+    # 5. Strict zero-jargon & clean market status cluster checks
+    cluster_start = index_html.index('id="market-status-cluster"')
+    cluster_tag = index_html[cluster_start : index_html.index(">", cluster_start)]
+    assert "title=" not in cluster_tag
+
+    for forbidden in (
+        "XBRL",
+        "CIK",
+        "v0.1.0",
+        "SEC EDGAR",
+        "batch_etl",
+        "FastAPI",
+        "SQLite",
+        ">RUST<",
+        ">PY<",
+    ):
+        assert forbidden not in index_html
+    assert "radial-gradient" not in styles_css
+
+

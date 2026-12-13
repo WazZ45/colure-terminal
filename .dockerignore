@@ -1,0 +1,39 @@
+# Version control & CI
+.git
+.gitignore
+.github
+
+# Python virtualenvs, caches & bytecode
+.venv
+.pytest_cache
+**/__pycache__
+**/*.pyc
+**/*.pyo
+**/*.pyd
+*.egg-info
+
+# Secrets & local environment files
+.env
+.env.*
+*.key
+*.pem
+
+# Local caches, SQLite databases & generated card outputs
+data/*.sqlite3*
+data/*.db
+*.sqlite
+*.sqlite3
+cards/
+
+# Rust build artifacts (compiled fresh inside Docker builder stage)
+engine/target
+
+# Project summary exports & docs not needed at runtime
+PROJE_OZETI.*
+docs/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode
+.idea
