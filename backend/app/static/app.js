@@ -2874,6 +2874,30 @@
     syncUrlState("push");
   }
 
+  let screenerAutoRefreshTimer = null;
+
+  function clearScreenerAutoRefresh() {
+    if (screenerAutoRefreshTimer) {
+      clearTimeout(screenerAutoRefreshTimer);
+      screenerAutoRefreshTimer = null;
+    }
+  }
+
+  function scheduleScreenerAutoRefresh() {
+    clearScreenerAutoRefresh();
+    const watchlistSize = Number(state.screenerMeta.watchlist_size || 0);
+    const cachedCount = Number(state.screenerMeta.cached_count || 0);
+    if (state.tab !== "screener" || watchlistSize <= 0 || cachedCount >= watchlistSize) {
+      return;
+    }
+    screenerAutoRefreshTimer = setTimeout(() => {
+      screenerAutoRefreshTimer = null;
+      if (state.tab === "screener" && !state.screenerLoading) {
+        loadScreener(state.quarters, false);
+      }
+    }, 8000);
+  }
+
   async function loadScreener(quarters = state.quarters, notify = false) {
     const q = Number(quarters) || 12;
     if (screenerAbortController) {
@@ -2928,14 +2952,19 @@
 
       if (state.screenerMeta.cached_count === 0 || !items.length) {
         $("screener-panel").classList.add("hidden");
-        $("screener-meta-badge").textContent = `Showing 0 / 0 cached tickers`;
+        const target = state.screenerMeta.watchlist_size || 0;
+        $("screener-meta-badge").textContent = target > 0
+          ? `Showing 0 / ${target} · Warming watchlist...`
+          : `Showing 0 / 0 cached tickers`;
         $("screener-empty").classList.remove("hidden");
+        scheduleScreenerAutoRefresh();
         return;
       }
 
       $("screener-empty").classList.add("hidden");
       renderScreenerTable();
       $("screener-panel").classList.remove("hidden");
+      scheduleScreenerAutoRefresh();
       if (notify) {
         showToast("Catalyst screener refreshed", "success");
       }
@@ -2961,8 +2990,11 @@
     const tbody = $("screener-tbody");
     const rows = getFilteredSortedScreenerItems();
     const cachedCount = state.screenerMeta.cached_count;
+    const watchlistSize = state.screenerMeta.watchlist_size;
+    const warmingSuffix =
+      watchlistSize > 0 && cachedCount < watchlistSize ? ` · Loading ${watchlistSize} watchlist...` : "";
 
-    $("screener-meta-badge").textContent = `Showing ${rows.length} / ${cachedCount} cached tickers`;
+    $("screener-meta-badge").textContent = `Showing ${rows.length} / ${cachedCount} tickers${warmingSuffix}`;
     $("screener-table-meta").textContent = `${state.screenerMeta.quarters}Q Study · Watchlist ${
       state.screenerMeta.watchlist_size
     }${state.screenerMeta.as_of ? ` · As of ${fmtDateShort(state.screenerMeta.as_of)}` : ""} · Click row to open Earnings Memory`;

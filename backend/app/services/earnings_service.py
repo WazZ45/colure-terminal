@@ -188,6 +188,17 @@ DEFAULT_WATCHLIST: tuple[str, ...] = (
     "ABNB",
     "UBER",
     "SHOP",
+    # S&P 500 Institutional Sector Leaders (Financials, Healthcare, Consumer)
+    "JPM",
+    "GS",
+    "BAC",
+    "V",
+    "MA",
+    "LLY",
+    "UNH",
+    "WMT",
+    "HD",
+    "DIS",
 )
 
 
@@ -645,29 +656,51 @@ class EarningsService:
     def prewarm_cold_cache(
         self,
         *,
-        tickers: tuple[str, ...] = QUICK_WATCH_WARMUP_TICKERS,
+        tickers: tuple[str, ...] | None = None,
         quarters: int = 12,
         upcoming_days: int = 60,
-        inter_ticker_delay: float = 0.8,
+        inter_ticker_delay: float = 0.25,
         sleep_fn: Callable[[float], None] = time.sleep,
     ) -> dict[str, int]:
         """
         Politely warm missing cold-start cache entries (60D upcoming calendar +
-        Quick Watch leaders) so fresh Render instances serve a populated Screener.
-        Never raises; skips any ticker/calendar that already has a fresh cache entry.
+        full institutional watchlist) so fresh Render instances serve a deeply
+        populated Screener without blocking live requests.
         """
         summary = {"upcoming_warmed": 0, "warmed": 0, "skipped": 0, "failed": 0}
+        upcoming_tickers: list[str] = []
 
         upcoming_key = f"upcoming:d{upcoming_days}:w{len(DEFAULT_WATCHLIST)}"
-        if self.cache.get(upcoming_key) is None:
+        cached_upcoming = self.cache.get(upcoming_key)
+        if cached_upcoming is None:
             try:
-                self.get_upcoming_earnings(days=upcoming_days, force_refresh=False)
+                upcoming_resp = self.get_upcoming_earnings(days=upcoming_days, force_refresh=False)
                 summary["upcoming_warmed"] = 1
+                upcoming_tickers = [item.ticker for item in upcoming_resp.items]
             except Exception as exc:
                 logger.warning("Cold-start upcoming calendar pre-warm skipped: %s", exc)
+        elif isinstance(cached_upcoming.get("items"), list):
+            upcoming_tickers = [
+                str(item.get("ticker", "")).strip().upper()
+                for item in cached_upcoming["items"]
+                if isinstance(item, dict) and item.get("ticker")
+            ]
+
+        if tickers is None:
+            # Prioritize Quick Watch 8, then soonest upcoming earnings, then remaining watchlist
+            ordered: list[str] = []
+            seen_order: set[str] = set()
+            for sym in (*QUICK_WATCH_WARMUP_TICKERS, *upcoming_tickers, *DEFAULT_WATCHLIST):
+                clean = sym.strip().upper()
+                if clean and clean not in seen_order:
+                    seen_order.add(clean)
+                    ordered.append(clean)
+            target_tickers: tuple[str, ...] = tuple(ordered)
+        else:
+            target_tickers = tickers
 
         pending_tickers: list[str] = []
-        for raw_sym in tickers:
+        for raw_sym in target_tickers:
             sym = raw_sym.strip().upper()
             if not sym or not TICKER_PATTERN.match(sym) or ".." in sym:
                 continue
@@ -702,7 +735,18 @@ class EarningsService:
         items: list[ScreenerRow] = []
         seen: set[str] = set()
 
-        for raw_sym in watchlist:
+        candidate_symbols: list[str] = list(watchlist)
+        suffix = f":q{quarters}"
+        try:
+            for key in self.cache.list_keys_by_prefix("earnings:", suffix):
+                if key.startswith("earnings:") and key.endswith(suffix):
+                    extra_sym = key[len("earnings:") : -len(suffix)].strip().upper()
+                    if extra_sym and TICKER_PATTERN.match(extra_sym) and ".." not in extra_sym:
+                        candidate_symbols.append(extra_sym)
+        except Exception as exc:
+            logger.debug("Optional extra cached screener key discovery skipped: %s", exc)
+
+        for raw_sym in candidate_symbols:
             sym = raw_sym.strip().upper()
             if not sym or sym in seen:
                 continue

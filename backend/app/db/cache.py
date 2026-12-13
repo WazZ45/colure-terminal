@@ -98,6 +98,16 @@ class SQLiteCache:
             conn.execute("DELETE FROM api_cache WHERE cache_key = ?", (key,))
             conn.commit()
 
+    def list_keys_by_prefix(self, prefix: str, suffix: str = "") -> list[str]:
+        """Return cached keys starting with ``prefix`` (and optionally ending with ``suffix``)."""
+        pattern = f"{prefix}%{suffix}"
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT cache_key FROM api_cache WHERE cache_key LIKE ?",
+                (pattern,),
+            ).fetchall()
+        return [str(r[0]) for r in rows if r and isinstance(r[0], str)]
+
     def purge_expired(self, older_than_seconds: int = 0) -> int:
         """Delete entries whose expiration is older than ``now - older_than_seconds``."""
         cutoff = time.time() - max(0, older_than_seconds)
