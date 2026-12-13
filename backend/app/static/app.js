@@ -6,6 +6,20 @@
   const VALID_TABS = new Set(["earnings", "macro", "screener"]);
   const VALID_MACRO_EVENTS = new Set(["FOMC", "CPI", "NFP", "PCE"]);
   const VALID_MACRO_ASSETS = new Set(["SPY", "QQQ", "DIA", "TLT", "GLD", "IWM", "US10Y"]);
+  const DEFAULT_WATCH_TICKERS = ["NVDA", "AVGO", "AAPL", "MSFT", "META", "AMZN", "TSLA", "ORCL", "AMD", "NFLX"];
+  const DEFAULT_WATCH_SET = new Set(DEFAULT_WATCH_TICKERS);
+  const PINNED_STORAGE_KEY = "catalyst_pinned_tickers";
+  const VALID_TICKER_RE = /^[A-Z0-9][A-Z0-9.\-]{0,9}$/;
+  const MACRO_CUSTOM_TICKER_RE = /^[A-Z][A-Z0-9.\-]{0,9}$/;
+  const SIM_RISK_FREE_RATE = 0.045;
+
+  function isValidTickerSymbol(sym) {
+    return VALID_TICKER_RE.test(sym) && !sym.includes("..");
+  }
+
+  function isValidCustomMacroAsset(sym) {
+    return MACRO_CUSTOM_TICKER_RE.test(sym) && !sym.includes("..");
+  }
   const VALID_SCREENER_FILTERS = new Set(["all", "rich", "fair", "cheap", "momentum", "mean-rev"]);
   const VALID_SCREENER_SORT_KEYS = new Set([
     "ticker",
@@ -50,6 +64,8 @@
     screenerLoading: false,
     screenerLoadedOnce: false,
     screenerLoadedQuarters: null,
+    pinnedTickers: [],
+    simParams: null,
   };
 
   // --- Utilities ---
@@ -202,6 +218,447 @@
   }
 
   const $ = (id) => document.getElementById(id);
+
+  // --- Personal Watchlist (localStorage) ---
+  function loadPinnedTickers() {
+    try {
+      const raw = window.localStorage.getItem(PINNED_STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return [];
+      const seen = new Set();
+      const cleaned = [];
+      for (const item of parsed) {
+        const sym = String(item || "").trim().toUpperCase();
+        if (sym && isValidCustomMacroAsset(sym) && !seen.has(sym)) {
+          seen.add(sym);
+          cleaned.push(sym);
+          if (cleaned.length >= 20) break;
+        }
+      }
+      return cleaned;
+    } catch {
+      return [];
+    }
+  }
+
+  function savePinnedTickers() {
+    try {
+      window.localStorage.setItem(PINNED_STORAGE_KEY, JSON.stringify(state.pinnedTickers));
+    } catch {
+      // Ignore storage quota or private-mode restrictions
+    }
+  }
+
+  function syncWatchToggleButton() {
+    const btn = $("watch-toggle-btn");
+    const icon = $("watch-toggle-icon");
+    if (!btn) return;
+    const sym = state.ticker;
+    const isPinned = state.pinnedTickers.includes(sym);
+    btn.classList.toggle("is-pinned", isPinned);
+    btn.setAttribute("aria-pressed", isPinned ? "true" : "false");
+    btn.title = isPinned ? `Unpin ${sym} from Quick Watch` : `Pin ${sym} to Quick Watch`;
+    if (icon) {
+      icon.textContent = isPinned ? "★" : "☆";
+    }
+  }
+
+  function renderQuickWatch() {
+    const grid = $("quick-tickers");
+    if (!grid) return;
+
+    const pinnedSet = new Set(state.pinnedTickers);
+    const customPinned = state.pinnedTickers.filter((sym) => !DEFAULT_WATCH_SET.has(sym));
+
+    const badge = $("pinned-watch-count");
+    if (badge) {
+      if (state.pinnedTickers.length > 0) {
+        badge.textContent = `★ ${state.pinnedTickers.length}`;
+        badge.classList.remove("hidden");
+      } else {
+        badge.classList.add("hidden");
+      }
+    }
+
+    const presetHtml = DEFAULT_WATCH_TICKERS.map((sym) => {
+      const activeCls = sym === state.ticker ? " active" : "";
+      const starredCls = pinnedSet.has(sym) ? " is-starred" : "";
+      const title = pinnedSet.has(sym) ? `${sym} (Pinned)` : sym;
+      return `<button type="button" class="watch-btn mono${activeCls}${starredCls}" data-ticker="${escapeHtml(
+        sym
+      )}" title="${escapeHtml(title)}">${escapeHtml(sym)}</button>`;
+    });
+
+    const customHtml = customPinned.map((sym) => {
+      const activeCls = sym === state.ticker ? " active" : "";
+      return `
+        <div class="watch-cell watch-pinned">
+          <button type="button" class="watch-btn mono${activeCls}" data-ticker="${escapeHtml(
+            sym
+          )}" title="${escapeHtml(sym)} (Pinned)">${escapeHtml(sym)}</button>
+          <button type="button" class="watch-unpin" data-unpin="${escapeHtml(
+            sym
+          )}" title="Unpin ${escapeHtml(sym)}" aria-label="Unpin ${escapeHtml(sym)}">&times;</button>
+        </div>
+      `;
+    });
+
+    grid.innerHTML = [...presetHtml, ...customHtml].join("");
+
+    grid.querySelectorAll(".watch-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sym = btn.dataset.ticker;
+        if (sym) {
+          loadEarningsReport(sym, $("quarters-select").value, false);
+          syncUrlState("push");
+        }
+      });
+    });
+
+    grid.querySelectorAll(".watch-unpin").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const sym = btn.dataset.unpin;
+        if (sym) unpinWatchTicker(sym);
+      });
+    });
+
+    syncWatchToggleButton();
+  }
+
+  function toggleWatchTicker(rawSym) {
+    const sym = String(rawSym || "").trim().toUpperCase();
+    if (!sym || !isValidCustomMacroAsset(sym)) return;
+    const idx = state.pinnedTickers.indexOf(sym);
+    if (idx >= 0) {
+      state.pinnedTickers.splice(idx, 1);
+      savePinnedTickers();
+      renderQuickWatch();
+      showToast(`Removed ${sym} from Quick Watch`, "info");
+    } else {
+      state.pinnedTickers.push(sym);
+      savePinnedTickers();
+      renderQuickWatch();
+      showToast(`Pinned ${sym} to Quick Watch`, "success");
+    }
+  }
+
+  function unpinWatchTicker(rawSym) {
+    const sym = String(rawSym || "").trim().toUpperCase();
+    const idx = state.pinnedTickers.indexOf(sym);
+    if (idx < 0) return;
+    state.pinnedTickers.splice(idx, 1);
+    savePinnedTickers();
+    renderQuickWatch();
+    showToast(`Removed ${sym} from Quick Watch`, "info");
+  }
+
+  // --- RFC-4180 & Formula-Safe Client-Side CSV Export ---
+  function escapeCsvCell(val) {
+    if (val === null || val === undefined) return "";
+    if (typeof val === "number") {
+      return Number.isFinite(val) ? String(val) : "";
+    }
+    let str = String(val);
+    if (/^[=@\t\r]/.test(str) || (/^[+-]/.test(str) && !/^[+-]?\d+(\.\d+)?%?$/.test(str))) {
+      str = `'${str}`;
+    }
+    if (/[",\r\n]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  function downloadCsv(filename, headers, rows) {
+    const lines = [headers.map(escapeCsvCell).join(",")];
+    rows.forEach((row) => {
+      lines.push(row.map(escapeCsvCell).join(","));
+    });
+    const csvContent = lines.join("\r\n") + "\r\n";
+    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function exportEarningsCsv() {
+    const report = state.currentReport;
+    const events = report && Array.isArray(report.events) ? report.events : [];
+    if (!events.length) {
+      showToast("No historical earnings rows to export", "info");
+      return;
+    }
+    const ticker = String(report.ticker || state.ticker).replace(/[^A-Za-z0-9._-]/g, "");
+    const headers = [
+      "Earnings Date",
+      "Session",
+      "Reaction Day",
+      "EPS Est",
+      "EPS Act",
+      "EPS Surprise %",
+      "Gap %",
+      "Intraday %",
+      "Day-1 %",
+      "5D Drift %",
+      "20D Drift %",
+      "Gap Behavior",
+    ];
+    const rows = events.map((ev) => [
+      ev.earnings_date ?? "",
+      ev.session ?? "",
+      ev.reaction_date ?? "",
+      isFiniteNum(ev.eps_estimate) ? Number(ev.eps_estimate) : "",
+      isFiniteNum(ev.eps_actual) ? Number(ev.eps_actual) : "",
+      isFiniteNum(ev.eps_surprise_pct) ? Number(ev.eps_surprise_pct) : "",
+      isFiniteNum(ev.gap_pct) ? Number(ev.gap_pct) : "",
+      isFiniteNum(ev.intraday_pct) ? Number(ev.intraday_pct) : "",
+      isFiniteNum(ev.day1_move_pct) ? Number(ev.day1_move_pct) : "",
+      isFiniteNum(ev.drift_5d_pct) ? Number(ev.drift_5d_pct) : "",
+      isFiniteNum(ev.drift_20d_pct) ? Number(ev.drift_20d_pct) : "",
+      ev.gap_behavior ?? "",
+    ]);
+    downloadCsv(`${ticker}_earnings_${events.length}Q.csv`, headers, rows);
+    showToast(`Exported ${ticker} earnings CSV (${rows.length} rows)`, "success");
+  }
+
+  function exportMacroCsv() {
+    const data = state.currentMacroReport;
+    const events =
+      data && Array.isArray(data.events)
+        ? data.events
+        : data && Array.isArray(data.reactions)
+        ? data.reactions
+        : [];
+    if (!events.length) {
+      showToast("No macro reaction rows to export", "info");
+      return;
+    }
+    const isBps = String((data && data.unit) || "").toLowerCase() === "bps" || state.macroAsset === "US10Y";
+    const evName = String(state.macroEvent || "MACRO").replace(/[^A-Za-z0-9._-]/g, "");
+    const assetName = String(state.macroAsset || "ASSET").replace(/[^A-Za-z0-9._-]/g, "");
+    const headers = [
+      "Event Date",
+      "Reaction Date",
+      isBps ? "Day-1 Yield Delta (bps)" : "Day-1 Move %",
+      isBps ? "5D Yield Delta (bps)" : "5D Drift %",
+      "T-1 VIX",
+      "Macro Value",
+    ];
+    const rows = events.map((ev) => [
+      ev.event_date ?? "",
+      ev.reaction_date ?? "",
+      isFiniteNum(ev.day1_move_pct) ? Number(ev.day1_move_pct) : "",
+      isFiniteNum(ev.drift_5d_pct) ? Number(ev.drift_5d_pct) : "",
+      isFiniteNum(ev.vix_prior_close) ? Number(ev.vix_prior_close) : "",
+      isFiniteNum(ev.fred_value) ? Number(ev.fred_value) : "",
+    ]);
+    downloadCsv(`${evName}_${assetName}_macro_reactions.csv`, headers, rows);
+    showToast(`Exported ${evName} ${assetName} macro CSV (${rows.length} rows)`, "success");
+  }
+
+  function exportScreenerCsv() {
+    const items = getFilteredSortedScreenerItems();
+    if (!items.length) {
+      showToast("No screener rows to export", "info");
+      return;
+    }
+    const headers = [
+      "Ticker",
+      "Company",
+      "Spot Price",
+      "Next Earnings",
+      "Days Until",
+      "Implied Move %",
+      "Avg Realized %",
+      "Median Realized %",
+      "Pricing",
+      "EPS Beat %",
+      "Up %",
+      "Follow-Thru %",
+      "Intraday Style",
+      "5D Drift %",
+      "Straddle Daily Theta",
+    ];
+    const rows = items.map((item) => [
+      item.ticker ?? "",
+      item.company_name ?? "",
+      isFiniteNum(item.spot_price) ? Number(item.spot_price) : "",
+      item.next_earnings_date ?? "",
+      isFiniteNum(item.days_until_earnings) ? Number(item.days_until_earnings) : "",
+      isFiniteNum(item.implied_move_pct) ? Number(item.implied_move_pct) : "",
+      isFiniteNum(item.avg_realized_move_pct) ? Number(item.avg_realized_move_pct) : "",
+      isFiniteNum(item.median_realized_move_pct) ? Number(item.median_realized_move_pct) : "",
+      item.valuation_vs_history ?? "",
+      isFiniteNum(item.eps_beat_rate_pct) ? Number(item.eps_beat_rate_pct) : "",
+      isFiniteNum(item.up_rate_pct) ? Number(item.up_rate_pct) : "",
+      isFiniteNum(item.follow_through_pct) ? Number(item.follow_through_pct) : "",
+      item.intraday_style ?? "",
+      isFiniteNum(item.avg_drift_5d_pct) ? Number(item.avg_drift_5d_pct) : "",
+      isFiniteNum(item.straddle_theta_daily) ? Number(item.straddle_theta_daily) : "",
+    ]);
+    downloadCsv(`catalyst_screener_${state.screenerMeta.quarters || state.quarters}Q.csv`, headers, rows);
+    showToast(`Exported screener CSV (${rows.length} tickers)`, "success");
+  }
+
+  // --- Client-Side European Black-Scholes IV Crush & Straddle Simulator ---
+  function normCdf(x) {
+    const sign = x < 0 ? -1 : 1;
+    const z = Math.abs(x) / Math.SQRT2;
+    const t = 1 / (1 + 0.3275911 * z);
+    const y =
+      1 -
+      (((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t) *
+        Math.exp(-z * z);
+    return 0.5 * (1 + sign * y);
+  }
+
+  function bsOptionPrices(S, K, T, r, sigma) {
+    if (S <= 0 || K <= 0) return { call: 0, put: 0 };
+    if (T <= 0 || sigma <= 0) {
+      return { call: Math.max(0, S - K), put: Math.max(0, K - S) };
+    }
+    const sqrtT = Math.sqrt(T);
+    const volSqrtT = sigma * sqrtT;
+    const d1 = (Math.log(S / K) + (r + 0.5 * sigma * sigma) * T) / volSqrtT;
+    const d2 = d1 - volSqrtT;
+    const discK = K * Math.exp(-r * T);
+    const call = Math.max(0, S * normCdf(d1) - discK * normCdf(d2));
+    const put = Math.max(0, discK * normCdf(-d2) - S * normCdf(-d1));
+    return { call, put };
+  }
+
+  function initScenarioSimulator(opt, fallbackSpot) {
+    const simEl = $("iv-simulator");
+    if (!simEl) return;
+
+    const g = opt && opt.atm_greeks ? opt.atm_greeks : null;
+    const spot = isFiniteNum(opt && opt.spot_price)
+      ? Number(opt.spot_price)
+      : isFiniteNum(fallbackSpot)
+      ? Number(fallbackSpot)
+      : 0;
+    const strike = isFiniteNum(opt && opt.atm_strike) ? Number(opt.atm_strike) : spot;
+    const iv = isFiniteNum(opt && opt.post_earnings_atm_iv) ? Number(opt.post_earnings_atm_iv) : 0;
+    const dteDays = isFiniteNum(opt && opt.dte_days) ? Math.max(1, Number(opt.dte_days)) : 1;
+
+    if (!g || !g.call || !g.put || spot <= 0 || strike <= 0 || iv <= 0) {
+      state.simParams = null;
+      simEl.classList.add("hidden");
+      return;
+    }
+
+    const callEntry =
+      isFiniteNum(opt.call_mid) && Number(opt.call_mid) > 0
+        ? Number(opt.call_mid)
+        : isFiniteNum(g.call.price)
+        ? Number(g.call.price)
+        : 0;
+    const putEntry =
+      isFiniteNum(opt.put_mid) && Number(opt.put_mid) > 0
+        ? Number(opt.put_mid)
+        : isFiniteNum(g.put.price)
+        ? Number(g.put.price)
+        : 0;
+    const straddleEntry =
+      isFiniteNum(opt.straddle_price) && Number(opt.straddle_price) > 0
+        ? Number(opt.straddle_price)
+        : callEntry + putEntry;
+
+    if (callEntry <= 0 || putEntry <= 0 || straddleEntry <= 0) {
+      state.simParams = null;
+      simEl.classList.add("hidden");
+      return;
+    }
+
+    state.simParams = { spot, strike, iv, dteDays, callEntry, putEntry, straddleEntry };
+
+    const spotSlider = $("sim-spot-slider");
+    const ivSlider = $("sim-iv-slider");
+    if (spotSlider) spotSlider.value = "0";
+    if (ivSlider) ivSlider.value = "-35";
+
+    simEl.classList.remove("hidden");
+    updateScenarioSimulator();
+  }
+
+  function updateScenarioSimulator() {
+    const p = state.simParams;
+    if (!p) return;
+
+    const spotSlider = $("sim-spot-slider");
+    const ivSlider = $("sim-iv-slider");
+    if (!spotSlider || !ivSlider) return;
+
+    const spotMovePct = Number(spotSlider.value) || 0;
+    const ivCrushPct = Number(ivSlider.value) || 0;
+
+    const postSpot = p.spot * (1 + spotMovePct / 100);
+    const postIv = Math.max(0.01, p.iv * (1 + ivCrushPct / 100));
+    const postDte = Math.max(p.dteDays - 1, 1);
+    const T = postDte / 365;
+
+    const post = bsOptionPrices(postSpot, p.strike, T, SIM_RISK_FREE_RATE, postIv);
+    const straddlePost = post.call + post.put;
+
+    const callPnl = post.call - p.callEntry;
+    const putPnl = post.put - p.putEntry;
+    const straddlePnl = straddlePost - p.straddleEntry;
+
+    const callRet = (callPnl / p.callEntry) * 100;
+    const putRet = (putPnl / p.putEntry) * 100;
+    const straddleRet = (straddlePnl / p.straddleEntry) * 100;
+
+    const spotBadge = $("sim-spot-badge");
+    if (spotBadge) {
+      spotBadge.textContent = `${spotMovePct >= 0 ? "+" : ""}${spotMovePct.toFixed(1)}%`;
+      spotBadge.className = `sim-badge mono ${spotMovePct > 0 ? "pos" : spotMovePct < 0 ? "neg" : ""}`;
+    }
+
+    const ivBadge = $("sim-iv-badge");
+    if (ivBadge) {
+      ivBadge.textContent = `${ivCrushPct}%`;
+    }
+
+    const metaEl = $("sim-params-meta");
+    if (metaEl) {
+      metaEl.textContent = `Sim Spot $${postSpot.toFixed(2)} · Post IV ${(postIv * 100).toFixed(1)}% · ${postDte} DTE`;
+    }
+
+    const setRow = (prefix, price, pnl, ret) => {
+      const priceEl = $(`sim-${prefix}-price`);
+      const pnlEl = $(`sim-${prefix}-pnl`);
+      const retEl = $(`sim-${prefix}-ret`);
+      const cls = signClass(pnl);
+      if (priceEl) priceEl.textContent = `$${price.toFixed(2)}`;
+      if (pnlEl) {
+        pnlEl.textContent = fmtDollarSigned(pnl, 2);
+        pnlEl.className = `num mono ${cls}`;
+      }
+      if (retEl) {
+        retEl.textContent = fmtSigned(ret, 1);
+        retEl.className = `num mono ${cls}`;
+      }
+    };
+
+    setRow("call", post.call, callPnl, callRet);
+    setRow("put", post.put, putPnl, putRet);
+    setRow("straddle", straddlePost, straddlePnl, straddleRet);
+
+    const beEl = $("sim-breakeven-val");
+    if (beEl) {
+      const beDown = Math.max(0, p.strike - p.straddleEntry);
+      const beUp = p.strike + p.straddleEntry;
+      const bePct = (p.straddleEntry / p.spot) * 100;
+      beEl.textContent = `$${beDown.toFixed(2)} / $${beUp.toFixed(2)} (±${bePct.toFixed(1)}%)`;
+    }
+  }
 
   // --- Restrained Institutional Toast Notifications ---
   function showToast(message, type = "info", durationMs = 3200) {
@@ -366,7 +823,7 @@
     const tab = VALID_TABS.has(rawTab) ? rawTab : "earnings";
 
     const rawTicker = (params.get("ticker") || "").trim().toUpperCase();
-    const ticker = /^[A-Z0-9.\-^]{1,12}$/.test(rawTicker) ? rawTicker : "NVDA";
+    const ticker = isValidTickerSymbol(rawTicker) ? rawTicker : "NVDA";
 
     const rawQuarters = parseInt(params.get("quarters") || "", 10);
     const quarters = Number.isInteger(rawQuarters) && rawQuarters >= 1 && rawQuarters <= 20 ? rawQuarters : 12;
@@ -375,7 +832,8 @@
     const event = VALID_MACRO_EVENTS.has(rawEvent) ? rawEvent : "FOMC";
 
     const rawAsset = (params.get("asset") || "").trim().toUpperCase();
-    const asset = VALID_MACRO_ASSETS.has(rawAsset) ? rawAsset : "SPY";
+    const asset =
+      VALID_MACRO_ASSETS.has(rawAsset) || isValidCustomMacroAsset(rawAsset) ? rawAsset : "SPY";
 
     const rawVixMin = (params.get("vix_min") || "").trim();
     const vixMin = rawVixMin !== "" && isFiniteNum(rawVixMin) && Number(rawVixMin) >= 0 ? rawVixMin : "";
@@ -686,7 +1144,10 @@
 
   async function loadEarningsReport(rawTicker, quarters = 12, refresh = false) {
     const ticker = String(rawTicker || "").trim().toUpperCase();
-    if (!ticker) return;
+    if (!ticker || !isValidTickerSymbol(ticker)) {
+      if (ticker) showToast("Enter a valid ticker symbol (e.g. NVDA, AAPL)", "error");
+      return;
+    }
 
     if (earningsAbortController) {
       earningsAbortController.abort();
@@ -781,6 +1242,7 @@
     document.querySelectorAll("#quick-tickers .watch-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.ticker === state.ticker);
     });
+    syncWatchToggleButton();
   }
 
   function buildMacroCardUrl(download = false) {
@@ -973,14 +1435,14 @@
       noteEl.classList.add("hidden");
     }
 
-    // Chart + ATM Greeks + Table
+    // Chart + ATM Greeks + Scenario Simulator + Table
     renderEarningsChart(report);
-    renderAtmGreeks(opt);
+    renderAtmGreeks(opt, report.spot_price);
     renderEventsTable(events);
   }
 
   // --- ATM Options & Greeks Panel (32% Right Panel) ---
-  function renderAtmGreeks(opt) {
+  function renderAtmGreeks(opt, fallbackSpot = null) {
     const body = $("greeks-body");
     const expMeta = $("greeks-expiry-meta");
 
@@ -1014,6 +1476,7 @@
 
     if (!g || !g.call || !g.put) {
       body.innerHTML = `${summaryStripHtml}<div class="greeks-empty">Greeks unavailable for this expiry</div>`;
+      initScenarioSimulator(null, fallbackSpot);
       return;
     }
 
@@ -1069,6 +1532,7 @@
         <div class="theta-burn-val mono ${thetaValCls}">${fmtDollarSigned(straddleTheta, 2, "/day")}</div>
       </div>
     `;
+    initScenarioSimulator(opt, fallbackSpot);
   }
 
   // --- Interactive Inline SVG Bar Chart (Earnings) ---
@@ -1954,12 +2418,34 @@
   }
 
   function syncMacroControls() {
+    const isPresetAsset = VALID_MACRO_ASSETS.has(state.macroAsset);
     document.querySelectorAll("#macro-event-pills .seg-btn").forEach((b) => {
       b.classList.toggle("active", b.dataset.event === state.macroEvent);
     });
-    document.querySelectorAll("#macro-asset-pills .seg-btn").forEach((b) => {
-      b.classList.toggle("active", b.dataset.asset === state.macroAsset);
+    document.querySelectorAll("#macro-asset-pills .seg-btn:not(#macro-custom-asset-pill)").forEach((b) => {
+      b.classList.toggle("active", isPresetAsset && b.dataset.asset === state.macroAsset);
     });
+
+    const customPill = $("macro-custom-asset-pill");
+    if (customPill) {
+      if (!isPresetAsset && state.macroAsset) {
+        customPill.textContent = state.macroAsset;
+        customPill.dataset.asset = state.macroAsset;
+        customPill.title = `Custom asset: ${state.macroAsset}`;
+        customPill.classList.remove("hidden");
+        customPill.classList.add("active");
+      } else {
+        customPill.classList.remove("active");
+        customPill.classList.add("hidden");
+        customPill.dataset.asset = "";
+      }
+    }
+
+    const customInput = $("macro-custom-asset-input");
+    if (customInput && document.activeElement !== customInput) {
+      customInput.value = isPresetAsset ? "" : state.macroAsset;
+    }
+
     document.querySelectorAll("#macro-upcoming-list .macro-group").forEach((grp) => {
       grp.classList.toggle("selected", grp.dataset.macroGroup === state.macroEvent);
     });
@@ -2004,7 +2490,9 @@
         } catch {
           // ignore
         }
-        throw new Error(detail);
+        const err = new Error(detail);
+        err.status = resp.status;
+        throw err;
       }
       const data = await resp.json();
       if (reqId !== macroRequestSeq) return;
@@ -2020,15 +2508,30 @@
       state.macroLoading = false;
       syncTopbarCardActions();
       $("macro-loading").classList.add("hidden");
-      $("macro-empty-title").textContent = "Macro Study Unavailable";
+      const status = err && err.status;
+      if (status === 404) {
+        $("macro-empty-title").textContent = "Ticker Not Found";
+      } else if (status === 400 || status === 422) {
+        $("macro-empty-title").textContent = "Invalid Asset or Filter";
+      } else {
+        $("macro-empty-title").textContent = "Macro Study Unavailable";
+      }
       const descEl = $("macro-empty-desc");
       if (descEl) {
-        descEl.textContent = `Could not load ${state.macroEvent} reactions for ${state.macroAsset}. ${
-          err && err.message ? err.message : "Please try again."
-        }`;
+        if (status === 404) {
+          descEl.textContent = `No market history was found for ${state.macroAsset}. Try another valid symbol or select a preset asset.`;
+        } else if (status === 400 || status === 422) {
+          descEl.textContent = `Could not run ${state.macroEvent} study for ${state.macroAsset}. ${
+            err && err.message ? err.message : "Verify the symbol and T-1 VIX filter range."
+          }`;
+        } else {
+          descEl.textContent = `Could not load ${state.macroEvent} reactions for ${state.macroAsset}. ${
+            err && err.message ? err.message : "Please try again."
+          }`;
+        }
       }
       $("macro-empty").classList.remove("hidden");
-      showToast(`Unable to load ${state.macroEvent} macro study`, "error");
+      showToast(`Unable to load ${state.macroEvent} study for ${state.macroAsset}`, "error");
     }
   }
 
@@ -2778,6 +3281,12 @@
         }
       }
 
+      if (!isValidTickerSymbol(rawUp)) {
+        closeSuggestMenu();
+        showToast("Enter a valid ticker symbol (e.g. NVDA, AAPL)", "error");
+        return;
+      }
+
       selectSuggestion(rawUp);
     });
 
@@ -2798,13 +3307,42 @@
       loadEarningsReport($("ticker-input").value || state.ticker, $("quarters-select").value, true);
     });
 
-    // Quick Watch Strip
-    document.querySelectorAll("#quick-tickers .watch-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        loadEarningsReport(btn.dataset.ticker, $("quarters-select").value, false);
-        syncUrlState("push");
+    // Personal Watchlist (localStorage Pin/Unpin) + Quick Watch Strip
+    state.pinnedTickers = loadPinnedTickers();
+    renderQuickWatch();
+
+    const watchToggleBtn = $("watch-toggle-btn");
+    if (watchToggleBtn) {
+      watchToggleBtn.addEventListener("click", () => {
+        toggleWatchTicker(state.ticker);
       });
-    });
+    }
+
+    // Interactive Post-Earnings IV Crush & Straddle Simulator Controls
+    const simSpotSlider = $("sim-spot-slider");
+    const simIvSlider = $("sim-iv-slider");
+    const simResetBtn = $("sim-reset-btn");
+    if (simSpotSlider) {
+      simSpotSlider.addEventListener("input", updateScenarioSimulator);
+    }
+    if (simIvSlider) {
+      simIvSlider.addEventListener("input", updateScenarioSimulator);
+    }
+    if (simResetBtn) {
+      simResetBtn.addEventListener("click", () => {
+        if (simSpotSlider) simSpotSlider.value = "0";
+        if (simIvSlider) simIvSlider.value = "-35";
+        updateScenarioSimulator();
+      });
+    }
+
+    // One-Click CSV Export Buttons
+    const exportEarningsBtn = $("export-earnings-csv-btn");
+    if (exportEarningsBtn) exportEarningsBtn.addEventListener("click", exportEarningsCsv);
+    const exportMacroBtn = $("export-macro-csv-btn");
+    if (exportMacroBtn) exportMacroBtn.addEventListener("click", exportMacroCsv);
+    const exportScreenerBtn = $("export-screener-csv-btn");
+    if (exportScreenerBtn) exportScreenerBtn.addEventListener("click", exportScreenerCsv);
 
     // Upcoming Window Selector & Manual Refresh
     $("upcoming-days").addEventListener("change", (e) => {
@@ -2945,12 +3483,32 @@
     });
     document.querySelectorAll("#macro-asset-pills .seg-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
-        state.macroAsset = btn.dataset.asset;
+        const asset = btn.dataset.asset;
+        if (!asset) return;
+        state.macroAsset = asset;
         syncMacroControls();
         syncUrlState("push");
         loadMacroReport();
       });
     });
+
+    const macroCustomForm = $("macro-custom-asset-form");
+    const macroCustomInput = $("macro-custom-asset-input");
+    if (macroCustomForm && macroCustomInput) {
+      macroCustomForm.addEventListener("submit", (e) => {
+        e.preventDefault();
+        const raw = macroCustomInput.value.trim().toUpperCase();
+        if (!raw || !isValidCustomMacroAsset(raw)) {
+          showToast("Enter a valid ticker symbol (letters, digits, . or -)", "error");
+          macroCustomInput.focus();
+          return;
+        }
+        state.macroAsset = raw;
+        syncMacroControls();
+        syncUrlState("push");
+        loadMacroReport();
+      });
+    }
     $("macro-run-btn").addEventListener("click", () => {
       syncUrlState("push");
       loadMacroReport();

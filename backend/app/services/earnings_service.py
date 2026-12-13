@@ -14,6 +14,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
 import re
 import threading
+import time
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
@@ -49,9 +50,20 @@ from app.services.rust_bridge import get_rust_engine
 
 logger = logging.getLogger(__name__)
 
-TICKER_PATTERN = re.compile(r"^[A-Z0-9.\-]{1,10}$")
+TICKER_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")
 DEFAULT_RISK_FREE_RATE = 0.04  # ~4% annualized US T-bill baseline
 _NY_TZ = ZoneInfo("America/New_York")
+
+QUICK_WATCH_WARMUP_TICKERS: tuple[str, ...] = (
+    "NVDA",
+    "AVGO",
+    "AAPL",
+    "MSFT",
+    "META",
+    "AMZN",
+    "TSLA",
+    "MU",
+)
 
 
 def us_market_now() -> datetime:
@@ -494,7 +506,7 @@ class EarningsService:
         force_refresh: bool = False,
     ) -> EarningsReportResponse:
         ticker_symbol = raw_ticker.strip().upper()
-        if not TICKER_PATTERN.match(ticker_symbol):
+        if not TICKER_PATTERN.match(ticker_symbol) or ".." in ticker_symbol:
             raise ValueError(f"Invalid ticker symbol: '{raw_ticker}'")
 
         cache_key = f"earnings:{ticker_symbol}:q{quarters}"
@@ -629,6 +641,53 @@ class EarningsService:
         # Cache calendar for 6 hours (auto-rolls over on US Eastern midnight as well)
         self.cache.set(cache_key, response.model_dump(), ttl_seconds=max(self.ttl_seconds, 21600))
         return response
+
+    def prewarm_cold_cache(
+        self,
+        *,
+        tickers: tuple[str, ...] = QUICK_WATCH_WARMUP_TICKERS,
+        quarters: int = 12,
+        upcoming_days: int = 60,
+        inter_ticker_delay: float = 0.8,
+        sleep_fn: Callable[[float], None] = time.sleep,
+    ) -> dict[str, int]:
+        """
+        Politely warm missing cold-start cache entries (60D upcoming calendar +
+        Quick Watch leaders) so fresh Render instances serve a populated Screener.
+        Never raises; skips any ticker/calendar that already has a fresh cache entry.
+        """
+        summary = {"upcoming_warmed": 0, "warmed": 0, "skipped": 0, "failed": 0}
+
+        upcoming_key = f"upcoming:d{upcoming_days}:w{len(DEFAULT_WATCHLIST)}"
+        if self.cache.get(upcoming_key) is None:
+            try:
+                self.get_upcoming_earnings(days=upcoming_days, force_refresh=False)
+                summary["upcoming_warmed"] = 1
+            except Exception as exc:
+                logger.warning("Cold-start upcoming calendar pre-warm skipped: %s", exc)
+
+        pending_tickers: list[str] = []
+        for raw_sym in tickers:
+            sym = raw_sym.strip().upper()
+            if not sym or not TICKER_PATTERN.match(sym) or ".." in sym:
+                continue
+            cache_key = f"earnings:{sym}:q{quarters}"
+            if self.cache.get(cache_key) is not None:
+                summary["skipped"] += 1
+                continue
+            pending_tickers.append(sym)
+
+        for idx, sym in enumerate(pending_tickers):
+            try:
+                self.get_earnings_report(sym, quarters=quarters, force_refresh=False)
+                summary["warmed"] += 1
+            except Exception as exc:
+                summary["failed"] += 1
+                logger.warning("Cold-start pre-warm failed for %s: %s", sym, exc)
+            if inter_ticker_delay > 0 and idx < len(pending_tickers) - 1:
+                sleep_fn(inter_ticker_delay)
+
+        return summary
 
     def get_screener(
         self,

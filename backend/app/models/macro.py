@@ -2,12 +2,22 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+MACRO_ASSET_REGEX = r"^[A-Z][A-Z0-9.\-]{0,9}$"
+
+
+def _reject_dot_segments(value: str) -> str:
+    if ".." in value:
+        raise ValueError("Invalid asset symbol: consecutive dots are not permitted.")
+    return value
+
 
 MacroEventType = Literal["FOMC", "CPI", "NFP", "PCE"]
-MacroAsset = Literal["SPY", "QQQ", "DIA", "TLT", "GLD", "IWM", "US10Y"]
+MacroPresetAsset = Literal["SPY", "QQQ", "DIA", "TLT", "GLD", "IWM", "US10Y"]
+MacroAsset = Annotated[str, Field(pattern=MACRO_ASSET_REGEX), AfterValidator(_reject_dot_segments)]
 
 
 class MacroEventReaction(BaseModel):

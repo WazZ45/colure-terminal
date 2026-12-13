@@ -8,6 +8,7 @@ and NYSE-listed US equities without any API keys.
 
 from __future__ import annotations
 
+import calendar
 from datetime import date, datetime, timedelta
 import logging
 import math
@@ -15,6 +16,7 @@ import re
 import threading
 import time
 from typing import Any, Literal
+from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 try:
@@ -44,6 +46,14 @@ _CHAINS_CACHE_TTL_SECONDS = 60.0
 
 _MONTH_DATE_RE = re.compile(r"([A-Z][a-z]{2,8}\s+\d{1,2},\s+\d{4})")
 _SLASH_DATE_RE = re.compile(r"(\d{1,2}/\d{1,2}/\d{4})")
+_NASDAQ_TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")
+
+
+def _validate_nasdaq_ticker(ticker: str) -> str:
+    key = ticker.strip().upper()
+    if not _NASDAQ_TICKER_RE.fullmatch(key) or ".." in key:
+        raise ProviderError(f"Invalid ticker symbol for Nasdaq API: '{ticker}'")
+    return key
 
 
 def _get_thread_session() -> Any:
@@ -75,6 +85,45 @@ def _parse_num(raw: Any) -> float | None:
     if math.isnan(f) or math.isinf(f) or f < 0:
         return None
     return round(f, 4)
+
+
+def _parse_signed_num(raw: Any) -> float | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        f = float(raw)
+        return None if (math.isnan(f) or math.isinf(f)) else round(f, 4)
+    text = str(raw).strip().replace("$", "").replace(",", "").replace("%", "")
+    if not text or text.lower() in ("--", "-", "n/a", "null", "none"):
+        return None
+    try:
+        f = float(text)
+    except ValueError:
+        return None
+    if math.isnan(f) or math.isinf(f):
+        return None
+    return round(f, 4)
+
+
+def _parse_fiscal_quarter_end(raw: Any) -> date | None:
+    if not isinstance(raw, str):
+        return None
+    cleaned = raw.strip()
+    if not cleaned:
+        return None
+    for fmt in ("%b %Y", "%B %Y"):
+        try:
+            dt = datetime.strptime(cleaned, fmt)
+            last_day = calendar.monthrange(dt.year, dt.month)[1]
+            return date(dt.year, dt.month, last_day)
+        except ValueError:
+            continue
+    for fmt in ("%Y-%m-%d", "%m/%d/%Y"):
+        try:
+            return datetime.strptime(cleaned, fmt).date()
+        except ValueError:
+            continue
+    return None
 
 
 def _parse_expiry_group(label: str) -> str | None:
@@ -164,7 +213,7 @@ def parse_nasdaq_option_chain_payload(payload: dict[str, Any]) -> dict[str, Opti
 
 
 def _fetch_all_nasdaq_chains(ticker: str) -> dict[str, OptionChainData]:
-    key = ticker.upper()
+    key = _validate_nasdaq_ticker(ticker)
     now = time.monotonic()
     with _CHAINS_CACHE_LOCK:
         cached = _NASDAQ_CHAINS_CACHE.get(key)
@@ -175,7 +224,7 @@ def _fetch_all_nasdaq_chains(ticker: str) -> dict[str, OptionChainData]:
     today_et = datetime.now(_NY_TZ).date()
     from_date = today_et.isoformat()
     to_date = (today_et + timedelta(days=180)).isoformat()
-    url = f"https://api.nasdaq.com/api/quote/{key}/option-chain"
+    url = f"https://api.nasdaq.com/api/quote/{quote(key, safe='')}/option-chain"
     params = {
         "assetclass": "stocks",
         "limit": "500",
@@ -272,11 +321,11 @@ def parse_nasdaq_earnings_date_payload(
 
 def fetch_nasdaq_upcoming_release(ticker: str) -> RawEarningsRelease | None:
     """Fetch the next scheduled earnings release via Nasdaq's crumb-free analyst endpoint."""
-    key = ticker.upper()
+    key = _validate_nasdaq_ticker(ticker)
     sess = _get_thread_session()
-    url = f"https://api.nasdaq.com/api/analyst/{key}/earnings-date"
+    url = f"https://api.nasdaq.com/api/analyst/{quote(key, safe='')}/earnings-date"
     try:
-        resp = sess.get(url, headers=_NASDAQ_HEADERS, timeout=5.0)
+        resp = sess.get(url, headers=_NASDAQ_HEADERS, timeout=8.0)
     except Exception as exc:
         raise ProviderError(f"Nasdaq earnings-date GET failed for {key}: {exc}") from exc
 
@@ -291,3 +340,73 @@ def fetch_nasdaq_upcoming_release(ticker: str) -> RawEarningsRelease | None:
         raise ProviderError(f"Nasdaq earnings-date invalid JSON for {key}: {exc}") from exc
 
     return parse_nasdaq_earnings_date_payload(payload if isinstance(payload, dict) else {})
+
+
+def parse_nasdaq_earnings_surprises_payload(
+    payload: dict[str, Any],
+) -> list[tuple[date, float | None, float | None, float | None]]:
+    """
+    Parse `/api/company/{ticker}/earnings-surprise` JSON into a list of
+    `(fiscal_quarter_end, eps_estimate, eps_actual, eps_surprise_pct)` tuples
+    sorted newest fiscal quarter first.
+    """
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return []
+    table = data.get("earningsSurpriseTable")
+    if not isinstance(table, dict):
+        return []
+    rows = table.get("rows")
+    if not isinstance(rows, list):
+        return []
+
+    parsed: list[tuple[date, float | None, float | None, float | None]] = []
+    seen_quarters: set[date] = set()
+
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        q_end = _parse_fiscal_quarter_end(row.get("fiscalQtrEnd"))
+        if q_end is None or q_end in seen_quarters:
+            continue
+
+        est = _parse_signed_num(row.get("consensusForecast"))
+        act = _parse_signed_num(row.get("eps"))
+        if est is None and act is None:
+            continue
+
+        surp_raw = _parse_signed_num(row.get("percentageSurprise"))
+        surp_pct = round(surp_raw, 2) if surp_raw is not None else None
+        if surp_pct is None and est is not None and act is not None and abs(est) > 1e-9:
+            surp_pct = round((act - est) / abs(est) * 100.0, 2)
+
+        seen_quarters.add(q_end)
+        parsed.append((q_end, est, act, surp_pct))
+
+    parsed.sort(key=lambda item: item[0], reverse=True)
+    return parsed
+
+
+def fetch_nasdaq_earnings_surprises(
+    ticker: str,
+) -> list[tuple[date, float | None, float | None, float | None]]:
+    """Fetch recent quarterly consensus/actual EPS surprises via Nasdaq's crumb-free public endpoint."""
+    key = _validate_nasdaq_ticker(ticker)
+    sess = _get_thread_session()
+    url = f"https://api.nasdaq.com/api/company/{quote(key, safe='')}/earnings-surprise"
+    try:
+        resp = sess.get(url, headers=_NASDAQ_HEADERS, timeout=8.0)
+    except Exception as exc:
+        raise ProviderError(f"Nasdaq earnings-surprise GET failed for {key}: {exc}") from exc
+
+    if resp.status_code == 404:
+        return []
+    if resp.status_code != 200:
+        raise ProviderError(f"Nasdaq earnings-surprise HTTP {resp.status_code} for {key}")
+
+    try:
+        payload = resp.json()
+    except ValueError as exc:
+        raise ProviderError(f"Nasdaq earnings-surprise invalid JSON for {key}: {exc}") from exc
+
+    return parse_nasdaq_earnings_surprises_payload(payload if isinstance(payload, dict) else {})

@@ -477,6 +477,13 @@ def test_macro_card_png_endpoint_inline_download_and_cache(
         r5 = client.get("/api/v1/macro/FOMC/card.png?asset=SPY")
         assert r5.status_code == 200
         assert len(rendered_calls) == 4
+
+        # 6. Custom US equity ticker (e.g. NVDA) renders PNG card cleanly
+        r6 = client.get("/api/v1/macro/FOMC/card.png?asset=nvda")
+        assert r6.status_code == 200
+        assert r6.headers["content-type"] == "image/png"
+        assert r6.headers["content-disposition"] == 'inline; filename="FOMC_NVDA_macro_card.png"'
+        assert rendered_calls[-1] == ("FOMC", "NVDA", None, None)
     finally:
         _clear_macro_png_cache()
 
@@ -493,7 +500,8 @@ def test_macro_card_png_endpoint_error_mappings(
     try:
         # 400 invalid event type / asset / VIX parameters
         assert client.get("/api/v1/macro/GDP/card.png?asset=SPY").status_code == 400
-        assert client.get("/api/v1/macro/FOMC/card.png?asset=AAPL").status_code == 400
+        assert client.get("/api/v1/macro/FOMC/card.png?asset=BAD$$$").status_code in (400, 422)
+        assert client.get("/api/v1/macro/FOMC/card.png?asset=<script>").status_code in (400, 422)
         assert client.get("/api/v1/macro/FOMC/card.png?asset=SPY&vix_min=bad").status_code == 400
         assert client.get("/api/v1/macro/FOMC/card.png?asset=SPY&vix_min=30&vix_max=15").status_code == 400
         assert client.get("/api/v1/macro/FOMC/card.png?asset=SPY&vix_max=200").status_code == 400
@@ -505,7 +513,8 @@ def test_macro_card_png_endpoint_error_mappings(
         monkeypatch.setattr(macro_cards_api, "render_macro_card_png_bytes", raise_no_browser)
         r_no_browser = client.get("/api/v1/macro/FOMC/card.png?asset=SPY")
         assert r_no_browser.status_code == 503
-        assert "Headless Edge not installed" in r_no_browser.json()["detail"]
+        assert "temporarily unavailable" in r_no_browser.json()["detail"].lower()
+        assert "Headless Edge" not in r_no_browser.json()["detail"]
 
         # 503 card render error
         def raise_render_err(_report: dict[str, Any]) -> bytes:
@@ -514,7 +523,8 @@ def test_macro_card_png_endpoint_error_mappings(
         monkeypatch.setattr(macro_cards_api, "render_macro_card_png_bytes", raise_render_err)
         r_render_err = client.get("/api/v1/macro/CPI/card.png?asset=QQQ")
         assert r_render_err.status_code == 503
-        assert "Headless browser crashed" in r_render_err.json()["detail"]
+        assert "unable to render" in r_render_err.json()["detail"].lower()
+        assert "crashed" not in r_render_err.json()["detail"]
 
         # 503 upstream macro data unavailable
         failing_stub = StubMacroService(cache=cache, fail_upstream=True)

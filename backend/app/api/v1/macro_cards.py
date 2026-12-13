@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+import logging
 import re
 import threading
 import time
@@ -13,9 +14,14 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from app.api.v1.macro import _parse_optional_vix, get_macro_service
 from app.services.card_renderer import BrowserNotFoundError, CardRenderError
 from app.services.macro_card_renderer import render_macro_card_png_bytes
-from app.services.macro_service import MacroDataUnavailableError, MacroService
+from app.services.macro_service import (
+    MacroAssetNotFoundError,
+    MacroDataUnavailableError,
+    MacroService,
+)
 
 router = APIRouter(prefix="/macro", tags=["Macro Cards"])
+logger = logging.getLogger(__name__)
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]")
 _MACRO_PNG_CACHE_MAX = 32
@@ -43,6 +49,7 @@ def _safe_filename_part(raw: str, fallback: str) -> str:
             "description": "High-resolution PNG macro catalyst summary card",
         },
         400: {"description": "Invalid event type, asset, or VIX filter parameters"},
+        404: {"description": "No historical market data found for requested asset"},
         503: {"description": "Upstream macro data or headless browser unavailable"},
     },
 )
@@ -50,7 +57,7 @@ def get_macro_card_png(
     event_type: str,
     asset: str = Query(
         default="SPY",
-        description="Target asset symbol (SPY, QQQ, DIA, TLT, GLD, IWM, US10Y)",
+        description="Target asset preset (SPY, QQQ, DIA, TLT, GLD, IWM, US10Y) or US equity/ETF ticker (e.g. NVDA)",
     ),
     vix_min: str | None = Query(
         default=None,
@@ -83,6 +90,8 @@ def get_macro_card_png(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except MacroAssetNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except MacroDataUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
@@ -111,9 +120,17 @@ def get_macro_card_png(
         try:
             png_bytes = render_macro_card_png_bytes(report.model_dump())
         except BrowserNotFoundError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            logger.warning("Macro card renderer browser unavailable: %s", exc)
+            raise HTTPException(
+                status_code=503,
+                detail="Macro card renderer is temporarily unavailable.",
+            ) from exc
         except CardRenderError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            logger.warning("Macro card PNG render failed: %s", exc)
+            raise HTTPException(
+                status_code=503,
+                detail="Unable to render macro catalyst card.",
+            ) from exc
 
         with _MACRO_PNG_CACHE_LOCK:
             _MACRO_PNG_CACHE[png_key] = (png_bytes, now + _MACRO_PNG_CACHE_TTL_SECONDS)

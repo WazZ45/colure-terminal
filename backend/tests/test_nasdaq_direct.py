@@ -4,8 +4,14 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
+from app.services.analytics import RawEarningsRelease
+from app.services.providers.base import ProviderError
 from app.services.providers.nasdaq_direct import (
+    fetch_nasdaq_earnings_surprises,
     parse_nasdaq_earnings_date_payload,
+    parse_nasdaq_earnings_surprises_payload,
     parse_nasdaq_option_chain_payload,
 )
 
@@ -102,3 +108,98 @@ def test_parse_nasdaq_earnings_date_payload_announcement_and_past_filter() -> No
         }
     }
     assert parse_nasdaq_earnings_date_payload(empty_payload, today_et=date(2026, 12, 13)) is None
+
+
+def test_parse_nasdaq_earnings_surprises_payload_signed_and_fallback_pct() -> None:
+    payload = {
+        "data": {
+            "symbol": "intc",
+            "earningsSurpriseTable": {
+                "rows": [
+                    {
+                        "fiscalQtrEnd": "Mar 2026",
+                        "dateReported": "4/23/2026",
+                        "eps": 0.17,
+                        "consensusForecast": "-0.10",
+                        "percentageSurprise": "270",
+                    },
+                    {
+                        "fiscalQtrEnd": "Sep 2026",
+                        "dateReported": "10/29/2026",
+                        "eps": -0.25,
+                        "consensusForecast": "-0.20",
+                        "percentageSurprise": "-25.0",
+                    },
+                    {
+                        "fiscalQtrEnd": "Jun 2026",
+                        "dateReported": "7/23/2026",
+                        "eps": "0.33",
+                        "consensusForecast": "$0.30",
+                        "percentageSurprise": "N/A",
+                    },
+                    {
+                        # Duplicate fiscal quarter should be ignored
+                        "fiscalQtrEnd": "Sep 2026",
+                        "dateReported": "10/29/2026",
+                        "eps": 9.99,
+                        "consensusForecast": 9.99,
+                        "percentageSurprise": "0",
+                    },
+                    {
+                        # Empty EPS row skipped
+                        "fiscalQtrEnd": "Dec 2025",
+                        "dateReported": "1/22/2026",
+                        "eps": "--",
+                        "consensusForecast": "N/A",
+                        "percentageSurprise": "N/A",
+                    },
+                ]
+            },
+        }
+    }
+
+    parsed = parse_nasdaq_earnings_surprises_payload(payload)
+    assert parsed == [
+        (date(2026, 9, 30), -0.2, -0.25, -25.0),
+        (date(2026, 6, 30), 0.3, 0.33, 10.0),  # computed fallback (0.33 - 0.30) / 0.30 * 100
+        (date(2026, 3, 31), -0.1, 0.17, 270.0),
+    ]
+
+    assert parse_nasdaq_earnings_surprises_payload({}) == []
+    assert parse_nasdaq_earnings_surprises_payload({"data": None}) == []
+
+
+def test_fetch_nasdaq_earnings_surprises_rejects_unsafe_ticker() -> None:
+    with pytest.raises(ProviderError, match="Invalid ticker symbol"):
+        fetch_nasdaq_earnings_surprises("../etc/passwd")
+
+
+def test_sec_fast_falls_back_to_nasdaq_surprises_when_yahoo_returns_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.services.providers.nasdaq_direct as nasdaq_mod
+    import app.services.providers.sec_earnings_fast as fast_mod
+
+    # Simulate Yahoo quoteSummary 429 error on Render
+    def _raise_yahoo_429(_ticker: str):
+        raise ProviderError("HTTP 429 rate limited")
+
+    expected_upcoming = RawEarningsRelease(
+        earnings_date=date(2027, 2, 24),
+        session="AMC",
+        eps_estimate=None,
+        eps_actual=None,
+        eps_surprise_pct=None,
+    )
+    expected_surprises = [
+        (date(2026, 10, 31), 2.47, 2.68, 8.5),
+        (date(2026, 7, 31), 2.09, 2.22, 6.22),
+    ]
+
+    monkeypatch.setattr(fast_mod, "fetch_yahoo_quote_summary_earnings", _raise_yahoo_429)
+    monkeypatch.setattr(nasdaq_mod, "fetch_nasdaq_upcoming_release", lambda _sym: expected_upcoming)
+    monkeypatch.setattr(nasdaq_mod, "fetch_nasdaq_earnings_surprises", lambda _sym: expected_surprises)
+
+    upcoming, recent_eps = fast_mod._fetch_yahoo_light_eps_and_next("NVDA")
+    assert upcoming == expected_upcoming
+    assert recent_eps == expected_surprises

@@ -14,6 +14,7 @@ import io
 import json
 import logging
 import math
+import re
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from pathlib import Path
@@ -30,8 +31,10 @@ import yfinance as yf
 from app.config import settings
 from app.db.cache import SQLiteCache
 from app.models.macro import (
+    MACRO_ASSET_REGEX,
     MacroAsset,
     MacroEventType,
+    MacroPresetAsset,
     MacroReportResponse,
     MacroUpcomingResponse,
 )
@@ -47,8 +50,9 @@ from app.services.macro_analytics import (
 logger = logging.getLogger(__name__)
 
 SUPPORTED_EVENT_TYPES: tuple[MacroEventType, ...] = ("FOMC", "CPI", "NFP", "PCE")
-SUPPORTED_ASSETS: tuple[MacroAsset, ...] = ("SPY", "QQQ", "DIA", "TLT", "GLD", "IWM", "US10Y")
-ASSET_MARKET_SYMBOLS: dict[MacroAsset, str] = {
+SUPPORTED_ASSETS: tuple[MacroPresetAsset, ...] = ("SPY", "QQQ", "DIA", "TLT", "GLD", "IWM", "US10Y")
+MACRO_ASSET_PATTERN = re.compile(MACRO_ASSET_REGEX)
+ASSET_MARKET_SYMBOLS: dict[str, str] = {
     "US10Y": "^TNX",
 }
 YIELD_ASSETS: frozenset[str] = frozenset({"US10Y"})
@@ -90,6 +94,20 @@ FRED_CACHE_TTL_SECONDS = 21600  # 6 hours
 
 class MacroDataUnavailableError(RuntimeError):
     """Raised when required upstream market data for a macro backtest cannot be fetched."""
+
+
+class MacroAssetNotFoundError(LookupError):
+    """Raised when no historical market bars exist for the requested macro asset symbol."""
+
+
+def normalize_macro_asset(raw_asset: str) -> str:
+    """Validate and normalize a preset or custom US equity/ETF ticker for macro studies."""
+    norm = raw_asset.strip().upper()
+    if not MACRO_ASSET_PATTERN.fullmatch(norm) or ".." in norm:
+        raise ValueError(
+            f"Invalid asset symbol '{raw_asset}'. Expected a curated preset or 1-10 character US ticker."
+        )
+    return norm
 
 
 def load_macro_calendar(calendar_path: Path = DEFAULT_CALENDAR_PATH) -> dict[str, Any]:
@@ -182,16 +200,12 @@ class MacroService:
                 f"Unsupported macro event type '{event_type}'. Supported: {', '.join(SUPPORTED_EVENT_TYPES)}"
             )
 
-        norm_asset = asset.strip().upper()
-        if norm_asset not in SUPPORTED_ASSETS:
-            raise ValueError(
-                f"Unsupported asset '{asset}'. Supported: {', '.join(SUPPORTED_ASSETS)}"
-            )
+        norm_asset = normalize_macro_asset(asset)
 
-        if vix_min is not None and vix_min < 0:
-            raise ValueError("vix_min must be non-negative.")
-        if vix_max is not None and vix_max < 0:
-            raise ValueError("vix_max must be non-negative.")
+        if vix_min is not None and (not math.isfinite(vix_min) or vix_min < 0):
+            raise ValueError("vix_min must be a finite non-negative number.")
+        if vix_max is not None and (not math.isfinite(vix_max) or vix_max < 0):
+            raise ValueError("vix_max must be a finite non-negative number.")
         if vix_min is not None and vix_max is not None and vix_min > vix_max:
             raise ValueError("vix_min cannot be greater than vix_max.")
 
@@ -253,6 +267,7 @@ class MacroService:
             v8_bars = fetch_yahoo_v8_daily_bars(symbol, start_date=start_date)
             if v8_bars:
                 return v8_bars
+            raise MacroAssetNotFoundError(f"No historical price data found for '{symbol}'.")
         except ProviderError as exc:
             logger.warning("Direct Yahoo v8 chart failed for macro symbol %s (%s); falling back to yfinance", symbol, exc)
 
@@ -262,7 +277,7 @@ class MacroService:
             raise MacroDataUnavailableError(f"Failed to fetch daily bars for '{symbol}': {exc}") from exc
 
         if hist is None or hist.empty:
-            raise MacroDataUnavailableError(f"No historical price data found for '{symbol}'.")
+            raise MacroAssetNotFoundError(f"No historical price data found for '{symbol}'.")
 
         hist = hist.copy()
         hist.index = pd.to_datetime(hist.index).tz_localize(None).normalize()
@@ -276,7 +291,7 @@ class MacroService:
             bars.append(DailyBar(trading_date=ts.date(), open=open_px, close=close_px))
 
         if not bars:
-            raise MacroDataUnavailableError(f"No valid OHLC bars returned for '{symbol}'.")
+            raise MacroAssetNotFoundError(f"No valid OHLC bars returned for '{symbol}'.")
         return bars
 
     def _fetch_fred_series(
@@ -338,7 +353,7 @@ class MacroService:
         vix_bars: list[DailyBar] = []
         try:
             vix_bars = self._fetch_daily_bars(VIX_SYMBOL, start_date=self.start_date)
-        except MacroDataUnavailableError:
+        except (MacroDataUnavailableError, MacroAssetNotFoundError):
             if vix_min is not None or vix_max is not None:
                 raise
             logger.warning("Optional ^VIX bars unavailable; proceeding without VIX context.")

@@ -19,6 +19,7 @@ from app.services.macro_analytics import (
 )
 from app.services.macro_service import (
     DEFAULT_CALENDAR_PATH,
+    MacroAssetNotFoundError,
     MacroDataUnavailableError,
     MacroService,
     load_macro_calendar,
@@ -234,9 +235,16 @@ def test_filter_upcoming_macro_events_window_and_sorting() -> None:
 class StubMacroService(MacroService):
     """Subclass overriding network fetches so router + SQLiteCache run deterministically."""
 
-    def __init__(self, cache: SQLiteCache, *, fail_upstream: bool = False) -> None:
+    def __init__(
+        self,
+        cache: SQLiteCache,
+        *,
+        fail_upstream: bool = False,
+        missing_symbols: set[str] | None = None,
+    ) -> None:
         super().__init__(cache=cache, ttl_seconds=3600)
         self.fail_upstream = fail_upstream
+        self.missing_symbols = missing_symbols or set()
         self.bar_fetch_calls = 0
         self.fred_fetch_calls = 0
 
@@ -244,6 +252,8 @@ class StubMacroService(MacroService):
         self.bar_fetch_calls += 1
         if self.fail_upstream:
             raise MacroDataUnavailableError(f"Upstream unavailable for {symbol}")
+        if symbol in self.missing_symbols:
+            raise MacroAssetNotFoundError(f"No historical price data found for '{symbol}'.")
 
         bars = _generate_trading_bars(date(2024, 1, 2), count=70, base_price=100.0 if symbol != "^VIX" else 18.0)
         by_date = {b.trading_date: i for i, b in enumerate(bars)}
@@ -338,14 +348,19 @@ def test_macro_router_validation_and_upstream_errors(tmp_path: Path) -> None:
 
     # Unsupported event type -> 400
     assert client.get("/api/v1/macro/GDP?asset=SPY").status_code == 400
-    # Unsupported asset -> 400
-    assert client.get("/api/v1/macro/FOMC?asset=AAPL").status_code == 400
+    # Invalid / unsafe asset strings -> 400
+    for bad_asset in ("BAD$$$", "123ABC", "TOOLONGTICKER", "../etc", "<script>", "SPY;DROP"):
+        assert client.get(f"/api/v1/macro/FOMC?asset={bad_asset}").status_code in (400, 422)
     # Inverted VIX bounds -> 400
     assert client.get("/api/v1/macro/FOMC?asset=SPY&vix_min=30&vix_max=15").status_code == 400
-    # Non-numeric / out-of-range VIX query params -> 400
+    # Non-numeric / out-of-range / NaN / Inf VIX query params -> 400
     assert client.get("/api/v1/macro/FOMC?asset=SPY&vix_min=abc").status_code == 400
     assert client.get("/api/v1/macro/FOMC?asset=SPY&vix_min=-5").status_code == 400
     assert client.get("/api/v1/macro/FOMC?asset=SPY&vix_max=200").status_code == 400
+    assert client.get("/api/v1/macro/FOMC?asset=SPY&vix_min=nan").status_code == 400
+    assert client.get("/api/v1/macro/FOMC?asset=SPY&vix_max=inf").status_code == 400
+    assert client.get("/api/v1/macro/FOMC?asset=SPY&vix_min=-inf").status_code == 400
+    assert client.get("/api/v1/macro/FOMC?asset=A..B").status_code == 400
 
     # All supported assets (SPY, QQQ, DIA, TLT, GLD, IWM, US10Y) & event types (FOMC, CPI, NFP, PCE) succeed
     for asset in ("SPY", "QQQ", "DIA", "TLT", "GLD", "IWM", "US10Y"):
@@ -364,6 +379,37 @@ def test_macro_router_validation_and_upstream_errors(tmp_path: Path) -> None:
     failing_stub = StubMacroService(cache=cache, fail_upstream=True)
     failing_client = TestClient(_build_test_app(failing_stub))
     assert failing_client.get("/api/v1/macro/FOMC?asset=TLT").status_code == 503
+
+
+def test_macro_router_custom_ticker_support_and_not_found(tmp_path: Path) -> None:
+    cache = SQLiteCache(tmp_path / "macro_custom_ticker.sqlite3")
+    stub = StubMacroService(cache=cache, missing_symbols={"NOPE999"})
+    client = TestClient(_build_test_app(stub))
+
+    # Custom US equity ticker (case-insensitive normalization) -> 200 with unit="pct"
+    r_nvda = client.get("/api/v1/macro/FOMC?asset=nvda")
+    assert r_nvda.status_code == 200
+    data = r_nvda.json()
+    assert data["event_type"] == "FOMC"
+    assert data["asset"] == "NVDA"
+    assert data["unit"] == "pct"
+    assert data["summary"]["events_analyzed"] == 2
+    assert data["cached"] is False
+
+    # Second call hits cache
+    r_nvda_cached = client.get("/api/v1/macro/FOMC?asset=NVDA")
+    assert r_nvda_cached.status_code == 200
+    assert r_nvda_cached.json()["cached"] is True
+
+    # Class-share tickers with dot or hyphen (e.g. BRK-B, BRK.B) also accepted
+    r_brk = client.get("/api/v1/macro/CPI?asset=BRK-B")
+    assert r_brk.status_code == 200
+    assert r_brk.json()["asset"] == "BRK-B"
+    assert r_brk.json()["unit"] == "pct"
+
+    # Unknown custom ticker with no market bars -> clean HTTP 404
+    r_missing = client.get("/api/v1/macro/FOMC?asset=NOPE999")
+    assert r_missing.status_code == 404
 
 
 def test_compute_macro_reactions_bps_yield_mode() -> None:

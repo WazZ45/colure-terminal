@@ -766,3 +766,101 @@ def test_earnings_screener_computed_metrics_sorting_hydration_and_stale(tmp_path
         assert resp_q8.json()["items"] == []
     finally:
         app.dependency_overrides.clear()
+
+
+def test_dashboard_dynamic_open_graph_and_twitter_meta_tags() -> None:
+    client = TestClient(app)
+
+    # 1. Valid ticker deep-link
+    r_ticker = client.get("/?ticker=nvda&quarters=8")
+    assert r_ticker.status_code == 200
+    assert "text/html" in r_ticker.headers["content-type"]
+    html_nvda = r_ticker.text
+    assert '<meta property="og:type" content="website" />' in html_nvda
+    assert '<meta property="og:title" content="NVDA Earnings Memory — Catalyst Terminal" />' in html_nvda
+    assert (
+        '<meta property="og:image" content="http://testserver/api/v1/earnings/NVDA/card.png?quarters=8" />'
+        in html_nvda
+    )
+    assert '<meta name="twitter:card" content="summary_large_image" />' in html_nvda
+
+    # 2. Macro tab deep-link (including custom ticker asset + HTTPS proxy header)
+    r_macro = client.get(
+        "/?tab=macro&event=cpi&asset=nvda",
+        headers={"X-Forwarded-Proto": "https"},
+    )
+    assert r_macro.status_code == 200
+    html_macro = r_macro.text
+    assert '<meta property="og:title" content="CPI × NVDA Macro Study — Catalyst Terminal" />' in html_macro
+    assert (
+        '<meta property="og:image" content="https://testserver/api/v1/macro/CPI/card.png?asset=NVDA" />'
+        in html_macro
+    )
+
+    # 3. Malicious / XSS query params must fall back to safe default OG tags without reflection
+    r_xss = client.get('/?ticker=<script>alert(1)</script>&quarters="><img src=x>')
+    assert r_xss.status_code == 200
+    html_xss = r_xss.text
+    assert "<script>alert(1)</script>" not in html_xss
+    assert "<img src=x>" not in html_xss
+    assert (
+        '<meta property="og:title" content="Catalyst Terminal — Institutional Earnings &amp; Macro Analytics" />'
+        in html_xss
+    )
+
+    r_macro_xss = client.get("/?tab=macro&event=FOMC&asset=<script>alert(2)</script>")
+    assert r_macro_xss.status_code == 200
+    assert "<script>alert(2)</script>" not in r_macro_xss.text
+    assert (
+        '<meta property="og:title" content="Catalyst Terminal — Institutional Earnings &amp; Macro Analytics" />'
+        in r_macro_xss.text
+    )
+
+
+def test_prewarm_cold_cache_warms_missing_skips_cached_and_handles_errors(tmp_path: Path) -> None:
+    cache = SQLiteCache(tmp_path / "prewarm.sqlite3")
+    stub = StubEarningsService(cache=cache)
+    sleeps: list[float] = []
+
+    # Pre-seed NVDA so prewarm skips it
+    stub.get_earnings_report("NVDA", quarters=12)
+    assert stub.fetch_calls == 1
+
+    summary = stub.prewarm_cold_cache(
+        tickers=("NVDA", "AVGO", "MISSING", "MSFT"),
+        quarters=12,
+        upcoming_days=60,
+        inter_ticker_delay=0.8,
+        sleep_fn=sleeps.append,
+    )
+
+    assert summary == {"upcoming_warmed": 1, "warmed": 2, "skipped": 1, "failed": 1}
+    assert stub.upcoming_calls == 1
+    assert stub.fetch_calls == 4  # initial NVDA + AVGO + MISSING + MSFT
+    assert sleeps == [0.8, 0.8]  # polite delay between the 3 pending tickers only
+
+    # Second run skips everything with zero sleeps or upstream fetches
+    sleeps.clear()
+    summary2 = stub.prewarm_cold_cache(
+        tickers=("NVDA", "AVGO", "MSFT"),
+        quarters=12,
+        upcoming_days=60,
+        inter_ticker_delay=0.8,
+        sleep_fn=sleeps.append,
+    )
+    assert summary2 == {"upcoming_warmed": 0, "warmed": 0, "skipped": 3, "failed": 0}
+    assert stub.upcoming_calls == 1
+    assert sleeps == []
+
+
+def test_earnings_rejects_dot_segment_traversal_tickers(tmp_path: Path) -> None:
+    cache = SQLiteCache(tmp_path / "dot_traversal.sqlite3")
+    stub = StubEarningsService(cache=cache)
+    app.dependency_overrides[get_earnings_service] = lambda: stub
+    try:
+        client = TestClient(app)
+        for bad in ("%2E%2E", "A..B", ".NVDA"):
+            resp = client.get(f"/api/v1/earnings/{bad}")
+            assert resp.status_code in (400, 404, 422)
+    finally:
+        app.dependency_overrides.clear()

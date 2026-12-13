@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import math
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.models.macro import MacroReportResponse, MacroUpcomingResponse
-from app.services.macro_service import MacroDataUnavailableError, MacroService
+from app.services.macro_service import (
+    MacroAssetNotFoundError,
+    MacroDataUnavailableError,
+    MacroService,
+)
 
 router = APIRouter(prefix="/macro", tags=["Macro Catalysts"])
 
@@ -27,10 +33,10 @@ def _parse_optional_vix(raw_value: str | None, param_name: str) -> float | None:
             status_code=400,
             detail=f"Invalid numeric value for '{param_name}': '{raw_value}'",
         ) from exc
-    if val < 0.0 or val > 150.0:
+    if not math.isfinite(val) or val < 0.0 or val > 150.0:
         raise HTTPException(
             status_code=400,
-            detail=f"'{param_name}' must be between 0 and 150.",
+            detail=f"'{param_name}' must be a finite number between 0 and 150.",
         )
     return val
 
@@ -61,7 +67,7 @@ def get_macro_report(
     event_type: str,
     asset: str = Query(
         default="SPY",
-        description="Target asset symbol (SPY, QQQ, DIA, TLT, GLD, IWM, US10Y)",
+        description="Target asset preset (SPY, QQQ, DIA, TLT, GLD, IWM, US10Y) or US equity/ETF ticker (e.g. NVDA)",
     ),
     vix_min: str | None = Query(
         default=None,
@@ -89,5 +95,7 @@ def get_macro_report(
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except MacroAssetNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     except MacroDataUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc

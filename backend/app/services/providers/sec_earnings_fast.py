@@ -314,7 +314,7 @@ def _fetch_sec_8k_events(cik: int) -> list[tuple[date, Literal["BMO", "AMC"]]]:
 def _fetch_yahoo_light_eps_and_next(
     ticker: str,
 ) -> tuple[RawEarningsRelease | None, list[tuple[date, float | None, float | None, float | None]]]:
-    """Fetch upcoming earnings date & last 4Q EPS via direct Yahoo JSON, with Nasdaq date fallback."""
+    """Fetch upcoming earnings date & last 4Q EPS via direct Yahoo JSON, with Nasdaq fallbacks."""
     upcoming: RawEarningsRelease | None = None
     recent_eps: list[tuple[date, float | None, float | None, float | None]] = []
     try:
@@ -329,6 +329,14 @@ def _fetch_yahoo_light_eps_and_next(
             upcoming = fetch_nasdaq_upcoming_release(ticker)
         except Exception as exc:
             logger.debug("Nasdaq upcoming earnings fallback skipped for %s: %s", ticker, exc)
+
+    if not recent_eps:
+        try:
+            from app.services.providers.nasdaq_direct import fetch_nasdaq_earnings_surprises
+
+            recent_eps = fetch_nasdaq_earnings_surprises(ticker)
+        except Exception as exc:
+            logger.debug("Nasdaq EPS surprise fallback skipped for %s: %s", ticker, exc)
 
     return upcoming, recent_eps
 
@@ -376,7 +384,7 @@ def fetch_fast_earnings_releases(
             if q_end in used_quarters:
                 continue
             lag_days = (ev_date - q_end).days
-            if 5 <= lag_days <= 95:
+            if 1 <= lag_days <= 95:
                 matched_est = est
                 matched_act = act
                 matched_surp = surp_pct

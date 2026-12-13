@@ -629,3 +629,98 @@ def test_static_dashboard_v4_skeletons_tooltips_responsive_toasts_and_no_jargon(
     assert "radial-gradient" not in styles_css
 
 
+def test_static_dashboard_v5_simulator_watchlist_csv_macro_custom_and_csp() -> None:
+    import re
+
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
+    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    # 1. Interactive Post-Earnings IV Crush & Straddle P&L Simulator
+    assert 'id="iv-simulator"' in index_html
+    assert 'id="sim-spot-slider"' in index_html
+    assert 'min="-15"' in index_html
+    assert 'max="15"' in index_html
+    assert 'step="0.5"' in index_html
+    assert 'id="sim-iv-slider"' in index_html
+    assert 'min="-60"' in index_html
+    assert 'max="0"' in index_html
+    assert 'step="5"' in index_html
+    for sim_id in (
+        "sim-spot-badge",
+        "sim-iv-badge",
+        "sim-call-price",
+        "sim-call-pnl",
+        "sim-call-ret",
+        "sim-put-price",
+        "sim-put-pnl",
+        "sim-put-ret",
+        "sim-straddle-price",
+        "sim-straddle-pnl",
+        "sim-straddle-ret",
+        "sim-breakeven-val",
+        "sim-reset-btn",
+    ):
+        assert f'id="{sim_id}"' in index_html
+    assert "function normCdf(" in app_js
+    assert "function bsOptionPrices(" in app_js
+    assert "function initScenarioSimulator(" in app_js
+    assert "function updateScenarioSimulator(" in app_js
+    assert "SIM_RISK_FREE_RATE = 0.045" in app_js
+    assert ".iv-simulator" in styles_css
+    assert ".sim-range" in styles_css
+
+    # 2. Personal Watchlist (localStorage Pin/Unpin)
+    assert 'id="watch-toggle-btn"' in index_html
+    assert 'id="watch-toggle-icon"' in index_html
+    assert 'id="pinned-watch-count"' in index_html
+    assert 'PINNED_STORAGE_KEY = "catalyst_pinned_tickers"' in app_js
+    assert "function loadPinnedTickers(" in app_js
+    assert "function renderQuickWatch(" in app_js
+    assert "function toggleWatchTicker(" in app_js
+    assert "function unpinWatchTicker(" in app_js
+    assert ".watch-toggle-btn.is-pinned" in styles_css
+    assert ".watch-unpin" in styles_css
+
+    # 3. One-Click CSV Export (Earnings, Macro, Screener) + Formula Neutralization
+    for csv_id in (
+        "export-earnings-csv-btn",
+        "export-macro-csv-btn",
+        "export-screener-csv-btn",
+    ):
+        assert f'id="{csv_id}"' in index_html
+    assert "Export CSV" in index_html
+    assert "function escapeCsvCell(" in app_js
+    assert "function downloadCsv(" in app_js
+    assert "URL.createObjectURL(" in app_js
+    assert "function exportEarningsCsv(" in app_js
+    assert "function exportMacroCsv(" in app_js
+    assert "function exportScreenerCsv(" in app_js
+    assert "/^[=@\\t\\r]/" in app_js
+
+    # 4. Macro Custom Ticker Input + URL Sync + Graceful 404/422 Handling
+    assert 'id="macro-custom-asset-form"' in index_html
+    assert 'id="macro-custom-asset-input"' in index_html
+    assert 'id="macro-custom-asset-apply"' in index_html
+    assert 'id="macro-custom-asset-pill"' in index_html
+    assert 'placeholder="Custom ticker..."' in index_html
+    assert "MACRO_CUSTOM_TICKER_RE = /^[A-Z][A-Z0-9.\\-]{0,9}$/" in app_js
+    assert "function isValidCustomMacroAsset(" in app_js
+    assert "function isValidTickerSymbol(" in app_js
+    assert 'status === 404' in app_js
+    assert 'status === 422' in app_js
+    assert ".macro-custom-asset-form" in styles_css
+
+    # 5. Strict CSP Compatibility (zero inline on* handlers, zero inline <script> bodies) & Zero Jargon
+    assert 'rel="icon"' in index_html
+    assert 'href="data:image/svg+xml,' in index_html
+    assert re.search(r"\bon[a-z]+\s*=", index_html, flags=re.IGNORECASE) is None
+    script_tags = re.findall(r"<script\b([^>]*)>(.*?)</script>", index_html, flags=re.IGNORECASE | re.DOTALL)
+    assert len(script_tags) == 1
+    assert 'src="/static/app.js"' in script_tags[0][0]
+    assert script_tags[0][1].strip() == ""
+    assert "radial-gradient" not in styles_css
+
+
+

@@ -4,13 +4,18 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Catalyst Terminal — Institutional Earnings &amp; Macro Analytics</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='30' height='30' x='1' y='1' rx='4' fill='%231A1E25' stroke='%23323946' stroke-width='2'/%3E%3Ctext x='16' y='21' text-anchor='middle' font-family='monospace' font-size='14' font-weight='700' fill='%23E5A93B'%3ECT%3C/text%3E%3C/svg%3E"
+  />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/static/styles.css" onerror="this.onerror=null;this.href='styles.css';" />
+  <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -100,6 +105,7 @@
         <div class="rail-section rail-watch">
           <div class="rail-section-head">
             <span class="rail-title">Quick Watch</span>
+            <span id="pinned-watch-count" class="rail-badge mono hidden" title="Pinned custom tickers"></span>
           </div>
           <div id="quick-tickers" class="watch-grid">
             <button type="button" class="watch-btn mono active" data-ticker="NVDA">NVDA</button>
@@ -242,7 +248,7 @@
                 <div class="skeleton-table-row"><span></span><span></span><span></span></div>
               </div>
               <div class="theta-burn-box">
-                <div style="display:flex;flex-direction:column;gap:4px;flex:1;">
+                <div class="skel-theta-copy">
                   <span class="skel skel-label skel-w-md"></span>
                   <span class="skel skel-sub skel-w-lg"></span>
                 </div>
@@ -282,6 +288,16 @@
               <span id="hero-sub" class="th-meta">12Q Event Study</span>
             </div>
             <div class="th-right">
+              <button
+                type="button"
+                class="btn btn-ghost btn-xs watch-toggle-btn"
+                id="watch-toggle-btn"
+                aria-pressed="false"
+                title="Pin or unpin ticker in Quick Watch"
+              >
+                <span id="watch-toggle-icon" aria-hidden="true">&#x2606;</span>
+                <span>Watch</span>
+              </button>
               <span id="hero-cache-badge" class="status-tag status-live mono">LIVE</span>
               <button type="button" class="btn btn-ghost btn-xs" id="refresh-btn" title="Bypass cache and fetch fresh data">
                 Refresh
@@ -409,6 +425,89 @@
               <div id="greeks-body" class="greeks-body">
                 <div class="greeks-empty">Greeks unavailable for this expiry</div>
               </div>
+
+              <!-- Interactive Post-Earnings IV Crush & Straddle P&L Simulator -->
+              <div id="iv-simulator" class="iv-simulator hidden" aria-label="Post-Earnings IV Crush and Straddle Scenario Simulator">
+                <div class="sim-head">
+                  <div class="sim-head-left">
+                    <span class="sim-title">Scenario Simulator</span>
+                    <span id="sim-params-meta" class="sim-meta mono">Sim Spot -- · Post IV --</span>
+                  </div>
+                  <button type="button" id="sim-reset-btn" class="sim-reset-btn mono" title="Reset simulator sliders">Reset</button>
+                </div>
+
+                <div class="sim-sliders">
+                  <div class="sim-slider-row">
+                    <div class="sim-slider-label-row">
+                      <label for="sim-spot-slider" class="sim-label">Spot Move</label>
+                      <span id="sim-spot-badge" class="sim-badge mono">+0.0%</span>
+                    </div>
+                    <input
+                      id="sim-spot-slider"
+                      class="sim-range"
+                      type="range"
+                      min="-15"
+                      max="15"
+                      step="0.5"
+                      value="0"
+                      aria-label="Simulated post-earnings spot move percentage"
+                    />
+                  </div>
+
+                  <div class="sim-slider-row">
+                    <div class="sim-slider-label-row">
+                      <label for="sim-iv-slider" class="sim-label">IV Crush</label>
+                      <span id="sim-iv-badge" class="sim-badge sim-badge-amber mono">-35%</span>
+                    </div>
+                    <input
+                      id="sim-iv-slider"
+                      class="sim-range"
+                      type="range"
+                      min="-60"
+                      max="0"
+                      step="5"
+                      value="-35"
+                      aria-label="Simulated post-earnings implied volatility crush percentage"
+                    />
+                  </div>
+                </div>
+
+                <table class="sim-table" aria-label="Simulated post-event option P&amp;L">
+                  <thead>
+                    <tr>
+                      <th>Position</th>
+                      <th class="num">Theo</th>
+                      <th class="num">P&amp;L</th>
+                      <th class="num">Ret %</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="sim-pos-name">ATM Call</td>
+                      <td id="sim-call-price" class="num mono">--</td>
+                      <td id="sim-call-pnl" class="num mono">--</td>
+                      <td id="sim-call-ret" class="num mono">--</td>
+                    </tr>
+                    <tr>
+                      <td class="sim-pos-name">ATM Put</td>
+                      <td id="sim-put-price" class="num mono">--</td>
+                      <td id="sim-put-pnl" class="num mono">--</td>
+                      <td id="sim-put-ret" class="num mono">--</td>
+                    </tr>
+                    <tr class="sim-row-straddle">
+                      <td class="sim-pos-name">Long Straddle</td>
+                      <td id="sim-straddle-price" class="num mono">--</td>
+                      <td id="sim-straddle-pnl" class="num mono">--</td>
+                      <td id="sim-straddle-ret" class="num mono">--</td>
+                    </tr>
+                  </tbody>
+                </table>
+
+                <div class="sim-breakeven">
+                  <span class="sim-be-lbl">Straddle Breakevens</span>
+                  <span id="sim-breakeven-val" class="sim-be-val mono">--</span>
+                </div>
+              </div>
             </aside>
           </div>
 
@@ -418,6 +517,16 @@
               <div class="panel-head-text">
                 <h2 class="panel-title">Historical Earnings Breakdown</h2>
                 <span id="table-meta" class="panel-meta">BMO / AMC reaction-day aligned · Most recent first</span>
+              </div>
+              <div class="panel-head-actions">
+                <button
+                  type="button"
+                  id="export-earnings-csv-btn"
+                  class="btn btn-ghost btn-xs export-csv-btn"
+                  title="Download historical earnings table as CSV"
+                >
+                  Export CSV
+                </button>
               </div>
             </div>
             <div class="table-scroll">
@@ -626,7 +735,7 @@
             </div>
           </div>
 
-          <div class="toolbar-group">
+          <div class="toolbar-group toolbar-asset">
             <span class="toolbar-label">Asset</span>
             <div id="macro-asset-pills" class="seg-group">
               <button type="button" class="seg-btn active mono" data-asset="SPY" title="S&amp;P 500 ETF">SPY</button>
@@ -636,7 +745,22 @@
               <button type="button" class="seg-btn mono" data-asset="TLT" title="20+ Year Treasury Bond ETF">TLT</button>
               <button type="button" class="seg-btn mono" data-asset="US10Y" title="US 10-Year Treasury Yield (bps)">US10Y</button>
               <button type="button" class="seg-btn mono" data-asset="GLD" title="Gold ETF">GLD</button>
+              <button type="button" id="macro-custom-asset-pill" class="seg-btn seg-btn-custom mono hidden" data-asset="" title="Active custom asset"></button>
             </div>
+            <form id="macro-custom-asset-form" class="macro-custom-asset-form" autocomplete="off">
+              <div class="macro-asset-input-box">
+                <span class="search-prefix mono" aria-hidden="true">$</span>
+                <input
+                  id="macro-custom-asset-input"
+                  type="text"
+                  placeholder="Custom ticker..."
+                  maxlength="10"
+                  spellcheck="false"
+                  aria-label="Custom macro asset ticker"
+                />
+              </div>
+              <button type="submit" id="macro-custom-asset-apply" class="btn btn-ghost btn-xs">Apply</button>
+            </form>
           </div>
 
           <div class="toolbar-group toolbar-vix">
@@ -764,6 +888,16 @@
                 <h2 class="panel-title">Historical Release Reactions</h2>
                 <span class="panel-meta">T-1 prior-close VIX prevents look-ahead bias · Most recent first</span>
               </div>
+              <div class="panel-head-actions">
+                <button
+                  type="button"
+                  id="export-macro-csv-btn"
+                  class="btn btn-ghost btn-xs export-csv-btn"
+                  title="Download macro release reactions as CSV"
+                >
+                  Export CSV
+                </button>
+              </div>
             </div>
             <div class="table-scroll">
               <table class="data-table">
@@ -876,6 +1010,16 @@
               <h2 class="panel-title">CATALYST SCREENER</h2>
               <span id="screener-table-meta" class="panel-meta mono">12Q Study · Click row to open Earnings Memory · Click header to sort</span>
             </div>
+            <div class="panel-head-actions">
+              <button
+                type="button"
+                id="export-screener-csv-btn"
+                class="btn btn-ghost btn-xs export-csv-btn"
+                title="Download filtered screener table as CSV"
+              >
+                Export CSV
+              </button>
+            </div>
           </div>
           <div class="table-scroll">
             <table id="screener-table" class="data-table screener-table">
@@ -903,8 +1047,10 @@
 
     <!-- Thin Institutional Footer -->
     <footer class="footer">
-      <span>Black-Scholes ATM IV &amp; Greeks · BMO/AMC Reaction-Aligned Studies · Informational analytics only — not investment advice.</span>
-      <span class="mono">CATALYST TERMINAL</span>
+      <span class="footer-disclaimer">
+        Market data &amp; options models are provided for informational analytics only — not investment advice.
+      </span>
+      <span class="footer-right mono">CATALYST TERMINAL · ET</span>
     </footer>
   </div>
 
@@ -939,6 +1085,6 @@
   <!-- Toast Notification Container (Bottom-Right) -->
   <div id="toast-container" class="toast-container" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 
-  <script src="/static/app.js" defer onerror="var s=document.createElement('script');s.src='app.js';document.body.appendChild(s);"></script>
+  <script src="/static/app.js" defer></script>
 </body>
 </html>

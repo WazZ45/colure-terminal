@@ -5,28 +5,39 @@ from __future__ import annotations
 from pathlib import Path
 
 from contextlib import asynccontextmanager
+import html
 import logging
 import os
+import re
 import threading
 from typing import AsyncIterator
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.cards import router as cards_router
-from app.api.v1.earnings import router as earnings_router
+from app.api.v1.earnings import get_earnings_service, router as earnings_router
 from app.api.v1.fundamentals import router as fundamentals_router
 from app.api.v1.macro import router as macro_router
 from app.api.v1.macro_cards import router as macro_cards_router
 from app.config import settings
+from app.middleware.security import RateLimitMiddleware, SecurityHeadersMiddleware
 from app.models.earnings import HealthResponse
+from app.services.macro_service import MACRO_ASSET_PATTERN, SUPPORTED_EVENT_TYPES
 from app.services.providers.yahoo_direct import warmup_yahoo_direct_crumb
 from app.services.rust_bridge import get_rust_engine
 
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+_OG_TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")
+_DEFAULT_OG_TITLE = "Catalyst Terminal — Institutional Earnings & Macro Analytics"
+_DEFAULT_OG_DESC = (
+    "Event-driven historical earnings memory, Black-Scholes options implied move "
+    "decomposition, and macroeconomic catalyst backtests for US equities."
+)
 
 
 def _warmup_yfinance_session() -> None:
@@ -36,10 +47,110 @@ def _warmup_yfinance_session() -> None:
         logger.info("Direct Yahoo IPv4 crumb session warm-up complete")
 
 
+def _startup_background_warmup() -> None:
+    """Pre-establish Yahoo crumb and politely warm cold SQLite cache for Screener & Quick Watch."""
+    try:
+        _warmup_yfinance_session()
+    except Exception as exc:
+        logger.warning("Startup Yahoo crumb warm-up failed: %s", exc)
+    try:
+        summary = get_earnings_service().prewarm_cold_cache()
+        logger.info("Startup cold-cache pre-warm complete: %s", summary)
+    except Exception as exc:
+        logger.warning("Startup cold-cache pre-warm failed: %s", exc)
+
+
+def _resolve_public_base_url(request: Request) -> str:
+    base_url = str(request.base_url).rstrip("/")
+    fwd_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    if fwd_proto == "https" and base_url.startswith("http://"):
+        base_url = "https://" + base_url[len("http://") :]
+    return base_url
+
+
+def _parse_og_quarters(raw_quarters: str | None) -> int:
+    if not raw_quarters:
+        return 12
+    cleaned = raw_quarters.strip()
+    if not cleaned.isdigit():
+        return 12
+    val = int(cleaned)
+    return val if 1 <= val <= 20 else 12
+
+
+def _build_og_meta_tags(
+    *,
+    base_url: str,
+    ticker: str | None = None,
+    tab: str | None = None,
+    event: str | None = None,
+    asset: str | None = None,
+    quarters: str | None = None,
+) -> str:
+    """Build strictly escaped Open Graph & Twitter Card `<meta>` tags with safe defaults."""
+    og_title = _DEFAULT_OG_TITLE
+    og_description = _DEFAULT_OG_DESC
+    og_image = f"{base_url}/api/v1/earnings/NVDA/card.png?quarters=12"
+
+    norm_tab = (tab or "").strip().lower()
+    q = _parse_og_quarters(quarters)
+
+    if norm_tab == "macro":
+        raw_ev = (event or "").strip().upper()
+        raw_asset = (asset or "").strip().upper()
+        ev_valid = raw_ev in SUPPORTED_EVENT_TYPES if raw_ev else True
+        asset_valid = (
+            bool(MACRO_ASSET_PATTERN.fullmatch(raw_asset) and ".." not in raw_asset)
+            if raw_asset
+            else True
+        )
+        if ev_valid and asset_valid:
+            ev = raw_ev or "FOMC"
+            ast = raw_asset or "SPY"
+            og_title = f"{ev} × {ast} Macro Study — Catalyst Terminal"
+            og_description = (
+                f"Historical {ev} macro catalyst reactions, Day-1 moves, 5D drift, "
+                f"and prior-close VIX regime breakdown for {ast}."
+            )
+            og_image = f"{base_url}/api/v1/macro/{ev}/card.png?asset={ast}"
+    elif ticker is not None and ticker.strip():
+        norm_ticker = ticker.strip().upper()
+        if _OG_TICKER_RE.fullmatch(norm_ticker) and ".." not in norm_ticker:
+            og_title = f"{norm_ticker} Earnings Memory — Catalyst Terminal"
+            og_description = (
+                f"Historical {norm_ticker} earnings reactions, options implied move vs realized "
+                f"volatility, gap-and-fade rates, and ATM Greeks over {q} quarters."
+            )
+            og_image = f"{base_url}/api/v1/earnings/{norm_ticker}/card.png?quarters={q}"
+
+    esc_type = html.escape("website", quote=True)
+    esc_title = html.escape(og_title, quote=True)
+    esc_desc = html.escape(og_description, quote=True)
+    esc_image = html.escape(og_image, quote=True)
+    esc_tw_card = html.escape("summary_large_image", quote=True)
+
+    return "\n".join(
+        [
+            f'  <meta property="og:type" content="{esc_type}" />',
+            f'  <meta property="og:title" content="{esc_title}" />',
+            f'  <meta property="og:description" content="{esc_desc}" />',
+            f'  <meta property="og:image" content="{esc_image}" />',
+            f'  <meta name="twitter:card" content="{esc_tw_card}" />',
+            f'  <meta name="twitter:title" content="{esc_title}" />',
+            f'  <meta name="twitter:description" content="{esc_desc}" />',
+            f'  <meta name="twitter:image" content="{esc_image}" />',
+        ]
+    )
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     if os.getenv("PYTEST_CURRENT_TEST") is None and os.getenv("CATALYST_DISABLE_WARMUP") != "1":
-        threading.Thread(target=_warmup_yfinance_session, name="yf-warmup", daemon=True).start()
+        threading.Thread(
+            target=_startup_background_warmup,
+            name="catalyst-warmup",
+            daemon=True,
+        ).start()
     yield
 
 
@@ -53,13 +164,15 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(RateLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=list(settings.cors_origins),
-    allow_credentials=True,
-    allow_methods=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "HEAD", "OPTIONS"],
     allow_headers=["*"],
 )
+app.add_middleware(SecurityHeadersMiddleware)
 
 app.include_router(earnings_router, prefix="/api/v1")
 app.include_router(cards_router, prefix="/api/v1")
@@ -71,8 +184,28 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 @app.get("/", include_in_schema=False)
-def serve_dashboard() -> FileResponse:
-    return FileResponse(STATIC_DIR / "index.html")
+def serve_dashboard(
+    request: Request,
+    ticker: str | None = None,
+    tab: str | None = None,
+    event: str | None = None,
+    asset: str | None = None,
+    quarters: str | None = None,
+) -> HTMLResponse:
+    index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    meta_tags = _build_og_meta_tags(
+        base_url=_resolve_public_base_url(request),
+        ticker=ticker,
+        tab=tab,
+        event=event,
+        asset=asset,
+        quarters=quarters,
+    )
+    if "</head>" in index_html:
+        rendered = index_html.replace("</head>", f"{meta_tags}\n</head>", 1)
+    else:
+        rendered = f"{meta_tags}\n{index_html}"
+    return HTMLResponse(content=rendered)
 
 
 @app.get("/health", response_model=HealthResponse, tags=["System"])
