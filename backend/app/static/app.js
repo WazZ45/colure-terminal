@@ -1300,6 +1300,104 @@
     prevBtn.title = "Preview Earnings Memory PNG Card";
   }
 
+  // --- BoardUI Micro-Chart Helpers (Sparklines & Progress Gauges) ---
+  const PRO_METRICS_STORAGE_KEY = "catalyst_pro_metrics_open";
+
+  function renderSparklineSvg(rawValues, opts = {}) {
+    const vals = (Array.isArray(rawValues) ? rawValues : []).filter(isFiniteNum).map(Number);
+    if (vals.length < 2) return "";
+    const w = 78;
+    const h = 30;
+    const padX = 3;
+    const padY = 4;
+    const refLine = isFiniteNum(opts.refLine) ? Number(opts.refLine) : null;
+    const zeroLine = Boolean(opts.zeroLine);
+
+    const bounds = [...vals];
+    if (refLine !== null) bounds.push(refLine);
+    if (zeroLine) bounds.push(0);
+
+    let minV = Math.min(...bounds);
+    let maxV = Math.max(...bounds);
+    if (Math.abs(maxV - minV) < 1e-6) {
+      minV -= 1;
+      maxV += 1;
+    }
+
+    const xAt = (i) => padX + (i / (vals.length - 1)) * (w - padX * 2);
+    const yAt = (v) => padY + ((maxV - v) / (maxV - minV)) * (h - padY * 2);
+
+    const stroke = opts.stroke || "#8A94A6";
+    const pts = vals.map((v, i) => `${xAt(i).toFixed(1)},${yAt(v).toFixed(1)}`);
+    const baseY = zeroLine ? yAt(0) : h - padY + 2;
+    const areaPath = `M ${xAt(0).toFixed(1)},${baseY.toFixed(1)} L ${pts.join(" L ")} L ${xAt(vals.length - 1).toFixed(1)},${baseY.toFixed(1)} Z`;
+
+    const parts = [`<svg viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">`];
+    if (zeroLine) {
+      const zy = yAt(0).toFixed(1);
+      parts.push(`<line x1="${padX}" y1="${zy}" x2="${w - padX}" y2="${zy}" stroke="#323946" stroke-width="0.9" stroke-dasharray="2,2" />`);
+    }
+    if (refLine !== null) {
+      const ry = yAt(refLine).toFixed(1);
+      parts.push(`<line x1="${padX}" y1="${ry}" x2="${w - padX}" y2="${ry}" stroke="#E5A93B" stroke-width="1" stroke-dasharray="2.5,2" stroke-opacity="0.85" />`);
+    }
+    parts.push(`<path d="${areaPath}" fill="${stroke}" fill-opacity="0.11" />`);
+    parts.push(`<polyline points="${pts.join(" ")}" fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />`);
+    const lastX = xAt(vals.length - 1).toFixed(1);
+    const lastY = yAt(vals[vals.length - 1]).toFixed(1);
+    parts.push(`<circle cx="${lastX}" cy="${lastY}" r="2.2" fill="${stroke}" />`);
+    parts.push("</svg>");
+    return parts.join("");
+  }
+
+  function renderGaugeBar(rawPct, tone = "amber") {
+    const pct = isFiniteNum(rawPct) ? Math.max(0, Math.min(100, Number(rawPct))) : 0;
+    const safeTone = ["amber", "pos", "neg", "slate"].includes(tone) ? tone : "amber";
+    return `<div class="kpi-gauge-track"><span class="kpi-gauge-fill gauge-${safeTone}" style="width:${pct.toFixed(1)}%"></span></div>`;
+  }
+
+  function renderSplitGaugeBar(rawUpPct) {
+    if (!isFiniteNum(rawUpPct)) {
+      return '<div class="kpi-gauge-track"><span class="kpi-gauge-fill gauge-slate" style="width:0%"></span></div>';
+    }
+    const up = Math.max(0, Math.min(100, Number(rawUpPct)));
+    const dn = Math.max(0, 100 - up);
+    return `<div class="kpi-gauge-track"><span class="kpi-gauge-fill gauge-pos" style="width:${up.toFixed(1)}%"></span><span class="kpi-gauge-fill gauge-neg" style="width:${dn.toFixed(1)}%"></span></div>`;
+  }
+
+  function setProMetricsExpanded(expanded, persist = true) {
+    const toggle = $("pro-metrics-toggle");
+    const grid = $("pro-metrics-grid");
+    const label = $("pro-metrics-toggle-label");
+    if (!toggle || !grid) return;
+    toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+    grid.classList.toggle("collapsed", !expanded);
+    if (label) label.textContent = expanded ? "Hide" : "Details";
+    if (persist) {
+      try {
+        window.localStorage.setItem(PRO_METRICS_STORAGE_KEY, expanded ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }
+
+  function initProMetricsToggle() {
+    const toggle = $("pro-metrics-toggle");
+    if (!toggle) return;
+    let initialOpen = false;
+    try {
+      initialOpen = window.localStorage.getItem(PRO_METRICS_STORAGE_KEY) === "1";
+    } catch {
+      initialOpen = false;
+    }
+    setProMetricsExpanded(initialOpen, false);
+    toggle.addEventListener("click", () => {
+      const currentlyOpen = toggle.getAttribute("aria-expanded") === "true";
+      setProMetricsExpanded(!currentlyOpen, true);
+    });
+  }
+
   function renderEarningsReport(report) {
     const s = report.summary || {};
     const opt = report.options_implied || null;
@@ -1433,6 +1531,47 @@
       noteEl.classList.remove("hidden");
     } else {
       noteEl.classList.add("hidden");
+    }
+
+    // BoardUI Micro-Charts inside the 4 Hero KPI Cards
+    const chronologicalEvents = [...events].reverse();
+    const absMovesAsc = chronologicalEvents.map((e) => Math.abs(Number(e.day1_move_pct))).filter(isFiniteNum);
+    const sparkImpliedEl = $("spark-implied");
+    if (sparkImpliedEl) {
+      sparkImpliedEl.innerHTML = renderSparklineSvg(absMovesAsc, {
+        stroke: "#8A94A6",
+        refLine: displayImplied,
+      });
+    }
+    const sparkRealizedEl = $("spark-realized");
+    if (sparkRealizedEl) {
+      sparkRealizedEl.innerHTML = renderSparklineSvg(absMovesAsc, {
+        stroke: "#1EC87B",
+      });
+    }
+    const sparkExceedEl = $("spark-exceed");
+    if (sparkExceedEl) {
+      const exceedTone = exceedPct === null ? "slate" : exceedPct >= 50 ? "pos" : exceedPct >= 25 ? "amber" : "slate";
+      sparkExceedEl.innerHTML = renderGaugeBar(exceedPct ?? 0, exceedTone);
+    }
+    const sparkIvEl = $("spark-iv");
+    if (sparkIvEl) {
+      const ivPctVal = opt && isFiniteNum(opt.post_earnings_atm_iv) ? Number(opt.post_earnings_atm_iv) * 100 : null;
+      const ivBarPct = ivPctVal !== null ? Math.min(100, (ivPctVal / 150) * 100) : 0;
+      const ivTone = ivPctVal === null ? "slate" : ivPctVal >= 85 ? "neg" : ivPctVal >= 45 ? "amber" : "pos";
+      sparkIvEl.innerHTML = renderGaugeBar(ivBarPct, ivTone);
+    }
+
+    // Progressive Kobra Pro Quant 1-Line Summary Preview
+    const proPreview = $("pro-strip-preview");
+    if (proPreview) {
+      const previewParts = [
+        `Beat→Up ${fmtPctInt(s.eps_beat_rate_pct)} (${upPct}% Up)`,
+        `Follow-Thru ${ftPct !== null ? `${ftPct}%` : "N/A"}${styleLabel !== "N/A" ? ` · ${styleLabel}` : ""}`,
+        `Gap Fade/Bn ${fmtPctInt(s.gap_up_fade_rate_pct)} / ${fmtPctInt(s.gap_down_bounce_rate_pct)}`,
+        `5D Drift ${fmtArrowSigned(s.avg_drift_5d_pct, 2)}`,
+      ];
+      proPreview.textContent = previewParts.join("   ·   ");
     }
 
     // Chart + ATM Greeks + Scenario Simulator + Table
@@ -1655,6 +1794,11 @@
       );
     }
 
+    // Kobra vertical dashed crosshair guide (tracks active hovered/focused bar)
+    svgParts.push(
+      `<line class="chart-crosshair" x1="0" y1="${padT}" x2="0" y2="${(height - padB).toFixed(1)}" />`
+    );
+
     // Bars
     const slotW = plotW / events.length;
     const barW = Math.min(30, Math.max(8, slotW * 0.56));
@@ -1667,13 +1811,13 @@
 
       if (events.length <= 14 || idx % 2 === 0) {
         svgParts.push(
-          `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" fill="#848D9C" font-size="9.5" font-family="IBM Plex Sans, Helvetica Neue, Arial, sans-serif">${escapeHtml(qLabel)}</text>`
+          `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" fill="#8A94A6" font-size="9.5" font-family="IBM Plex Sans, Helvetica Neue, Arial, sans-serif">${escapeHtml(qLabel)}</text>`
         );
       }
 
       if (!isFiniteNum(rawVal)) {
         svgParts.push(
-          `<text x="${cx.toFixed(1)}" y="${(zeroY - 5).toFixed(1)}" text-anchor="middle" fill="#5C6470" font-size="9">N/A</text>`
+          `<text x="${cx.toFixed(1)}" y="${(zeroY - 5).toFixed(1)}" text-anchor="middle" fill="#5F6878" font-size="9">N/A</text>`
         );
         return;
       }
@@ -1685,8 +1829,8 @@
       const bh = Math.max(2, Math.abs(yv - zeroY));
       const isPos = v >= 0;
       const exceeds = impliedMove !== null && Math.abs(v) > impliedMove;
-      const fill = isPos ? "#22C55E" : "#EF4444";
-      const opacity = exceeds ? "0.94" : "0.78";
+      const fill = isPos ? "#1EC87B" : "#F05252";
+      const opacity = exceeds ? "0.95" : "0.80";
       const animCls = isPos ? "bar-anim-up" : "bar-anim-down";
       const delayMs = idx * 42;
       const slotLeft = padL + idx * slotW;
@@ -1696,9 +1840,9 @@
         `<rect class="bar-slot-hit" data-idx="${idx}" x="${slotLeft.toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH.toFixed(1)}" />`
       );
       svgParts.push(
-        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" tabindex="0" role="button" aria-label="${escapeHtml(
+        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" data-cx="${cx.toFixed(1)}" tabindex="0" role="button" aria-label="${escapeHtml(
           barAria
-        )}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="${opacity}" />`
+        )}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" fill-opacity="${opacity}" />`
       );
 
       if (showAllBarLabels) {
@@ -1760,12 +1904,16 @@
     container.querySelectorAll(".bar-hit").forEach((b) => {
       barsByIdx.set(Number(b.dataset.idx), b);
     });
+    const crosshair = container.querySelector(".chart-crosshair");
 
     let activeIdx = null;
 
     function clearActive() {
       if (activeIdx !== null && barsByIdx.has(activeIdx)) {
         barsByIdx.get(activeIdx).classList.remove("is-active");
+      }
+      if (crosshair) {
+        crosshair.classList.remove("is-visible");
       }
       activeIdx = null;
       tooltip.classList.add("hidden");
@@ -1779,7 +1927,14 @@
       }
       activeIdx = idx;
       const bar = barsByIdx.get(idx);
-      if (bar) bar.classList.add("is-active");
+      if (bar) {
+        bar.classList.add("is-active");
+        if (crosshair && bar.dataset.cx) {
+          crosshair.setAttribute("x1", bar.dataset.cx);
+          crosshair.setAttribute("x2", bar.dataset.cx);
+          crosshair.classList.add("is-visible");
+        }
+      }
 
       tooltip.innerHTML = renderHtml(item, idx);
       tooltip.classList.remove("hidden");
@@ -2040,6 +2195,35 @@
       : "GAAP Gross Profit / Rev";
 
     $("fund-chart-meta").textContent = `${quartersAsc.length}Q Chronological`;
+
+    // BoardUI Micro-Charts inside the 4 Fundamentals Cards
+    const revSeries = quartersAsc.map((q) => q.revenue_musd).filter(isFiniteNum);
+    const sparkFundRev = $("spark-fund-rev");
+    if (sparkFundRev) {
+      sparkFundRev.innerHTML = renderSparklineSvg(revSeries, { stroke: "#E5A93B" });
+    }
+    const yoySeries = quartersAsc.map((q) => q.revenue_yoy_pct).filter(isFiniteNum);
+    const sparkFundYoy = $("spark-fund-yoy");
+    if (sparkFundYoy) {
+      const yoyStroke = isFiniteNum(yoyVal) && Number(yoyVal) < 0 ? "#F05252" : "#1EC87B";
+      sparkFundYoy.innerHTML = renderSparklineSvg(yoySeries, { stroke: yoyStroke, zeroLine: true });
+    }
+    const sparkFundNm = $("spark-fund-nm");
+    if (sparkFundNm) {
+      const nmVal = isFiniteNum(netMargin) ? Number(netMargin) : null;
+      sparkFundNm.innerHTML = renderGaugeBar(
+        nmVal !== null ? Math.min(100, Math.max(0, Math.abs(nmVal))) : 0,
+        nmVal === null ? "slate" : nmVal >= 0 ? "pos" : "neg"
+      );
+    }
+    const sparkFundGm = $("spark-fund-gm");
+    if (sparkFundGm) {
+      const gmVal = isFiniteNum(grossMargin) ? Number(grossMargin) : null;
+      sparkFundGm.innerHTML = renderGaugeBar(
+        gmVal !== null ? Math.min(100, Math.max(0, gmVal)) : 0,
+        gmVal === null ? "slate" : gmVal >= 40 ? "pos" : "amber"
+      );
+    }
 
     renderFundamentalsChart(quartersAsc);
     renderFundamentalsTable(quartersDesc);
@@ -2606,6 +2790,32 @@
       isBps ? " · 10Y Treasury Yield (bps)" : ""
     }${data.fred_series ? ` · FRED ${data.fred_series}` : ""}`;
 
+    // BoardUI Micro-Charts inside the 4 Macro KPI Cards
+    const macroAsc = [...events].reverse().slice(-16);
+    const sparkMacroSplit = $("spark-macro-split");
+    if (sparkMacroSplit) {
+      sparkMacroSplit.innerHTML = renderSplitGaugeBar(s.up_rate_pct);
+    }
+    const sparkMacroAbs = $("spark-macro-abs");
+    if (sparkMacroAbs) {
+      const macroAbsSeries = macroAsc.map((e) => Math.abs(Number(e.day1_move_pct))).filter(isFiniteNum);
+      sparkMacroAbs.innerHTML = renderSparklineSvg(macroAbsSeries, { stroke: "#E5A93B" });
+    }
+    const sparkMacroUp = $("spark-macro-up");
+    if (sparkMacroUp) {
+      const upRate = isFiniteNum(s.up_rate_pct) ? Number(s.up_rate_pct) : null;
+      sparkMacroUp.innerHTML = renderGaugeBar(
+        upRate ?? 0,
+        upRate === null ? "slate" : upRate >= 50 ? "pos" : "neg"
+      );
+    }
+    const sparkMacroDrift = $("spark-macro-drift");
+    if (sparkMacroDrift) {
+      const driftSeries = macroAsc.map((e) => e.drift_5d_pct).filter(isFiniteNum);
+      const driftStroke = isFiniteNum(s.avg_drift_5d_pct) && Number(s.avg_drift_5d_pct) < 0 ? "#F05252" : "#1EC87B";
+      sparkMacroDrift.innerHTML = renderSparklineSvg(driftSeries, { stroke: driftStroke, zeroLine: true });
+    }
+
     renderMacroChart(events, isBps);
 
     const tbody = $("macro-tbody");
@@ -2688,6 +2898,10 @@
       );
     }
 
+    parts.push(
+      `<line class="chart-crosshair" x1="0" y1="${padT}" x2="0" y2="${(height - padB).toFixed(1)}" />`
+    );
+
     const slotW = plotW / events.length;
     const barW = Math.min(26, Math.max(7, slotW * 0.62));
     events.forEach((ev, i) => {
@@ -2697,7 +2911,7 @@
       const by = Math.min(yv, zeroY);
       const bh = Math.max(2, Math.abs(yv - zeroY));
       const isPos = v >= 0;
-      const fill = isPos ? "#22C55E" : "#EF4444";
+      const fill = isPos ? "#1EC87B" : "#F05252";
       const animCls = isPos ? "bar-anim-up" : "bar-anim-down";
       const delayMs = i * 28;
       const slotLeft = padL + i * slotW;
@@ -2707,9 +2921,9 @@
         `<rect class="bar-slot-hit" data-idx="${i}" x="${slotLeft.toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH.toFixed(1)}" />`
       );
       parts.push(
-        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${i}" tabindex="0" role="button" aria-label="${escapeHtml(
+        `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${i}" data-cx="${cx.toFixed(1)}" tabindex="0" role="button" aria-label="${escapeHtml(
           barAria
-        )}" x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="0.86" />`
+        )}" x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" fill-opacity="0.88" />`
       );
 
       let lblY = isPos ? by - 6 : by + bh + 12;
@@ -3629,6 +3843,7 @@
     });
 
     // Initial load from URL deep-link state
+    initProMetricsToggle();
     checkHealth();
     setInterval(renderMarketStatusClock, 15000);
     setInterval(() => checkHealth(0), 60000);

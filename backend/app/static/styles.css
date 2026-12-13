@@ -11,26 +11,27 @@
   --border-subtle: #1D222B;
   --border-strong: #323946;
 
-  /* 60-30-10 Color Discipline (Color = Data, Never Decoration) */
-  --text-primary: #E6E8EC;
-  --text-secondary: #848D9C;
-  --text-muted: #5C6470;
+  /* 60-30-10 Color Discipline (BoardUI Calm Elevation × Kobra High-Contrast Data) */
+  --text-primary: #F1F3F7;
+  --text-secondary: #8A94A6;
+  --text-muted: #5F6878;
 
-  --pos: #22C55E;
-  --pos-bg: rgba(34, 197, 94, 0.11);
-  --pos-border: rgba(34, 197, 94, 0.34);
+  --pos: #1EC87B;
+  --pos-bg: rgba(30, 200, 123, 0.11);
+  --pos-border: rgba(30, 200, 123, 0.32);
 
-  --neg: #EF4444;
-  --neg-bg: rgba(239, 68, 68, 0.11);
-  --neg-border: rgba(239, 68, 68, 0.34);
+  --neg: #F05252;
+  --neg-bg: rgba(240, 82, 82, 0.11);
+  --neg-border: rgba(240, 82, 82, 0.32);
 
   --amber: #E5A93B;
   --amber-bg: rgba(229, 169, 59, 0.10);
-  --amber-border: rgba(229, 169, 59, 0.38);
+  --amber-border: rgba(229, 169, 59, 0.36);
 
-  /* Sharp Institutional Radii (3px-4px max) */
-  --radius-sm: 3px;
-  --radius-md: 4px;
+  /* BoardUI Soft Cards × Kobra Top Specular Hairline */
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
 
   /* Financial Typography (Institutional IBM Plex pair — zero Cascadia/AI-slop weights) */
   --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
@@ -306,41 +307,47 @@ html, body {
   text-align: right;
 }
 
-/* Mode Tabs (Topbar Inline Institutional Tabs) */
+/* Mode Tabs (BoardUI Pill Capsule × Kobra Crisp Contrast) */
 .mode-tabs {
   display: inline-flex;
-  align-items: stretch;
-  height: 44px;
+  align-items: center;
+  height: 32px;
+  padding: 2px;
   gap: 2px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   flex-shrink: 0;
 }
 
 .mode-tab {
   appearance: none;
-  border: none;
-  border-bottom: 2px solid transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-secondary);
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
+  height: 26px;
   padding: 0 12px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
-  transition: color 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
 }
 
 .mode-tab:hover {
   color: var(--text-primary);
-  background-color: var(--bg-surface-2);
+  background-color: rgba(26, 30, 37, 0.6);
 }
 
 .mode-tab.active {
   color: var(--text-primary);
-  border-bottom-color: var(--amber);
-  background-color: rgba(26, 30, 37, 0.55);
+  background-color: var(--bg-surface-2);
+  border-color: var(--border-strong);
+  box-shadow: var(--surface-highlight);
 }
 
 /* Buttons (Sharp 3px Institutional) */
@@ -943,10 +950,13 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  min-width: 0;
+  max-width: 100%;
   transition: opacity 0.14s ease;
 }
 
 .report-stack.is-updating .chart-stage,
+.report-stack.is-updating .kpi-board-grid,
 .report-stack.is-updating .metrics-matrix,
 .report-stack.is-updating .table-scroll {
   opacity: 0.52;
@@ -960,10 +970,11 @@ html, body {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px;
-  padding: 8px 12px;
+  padding: 10px 14px;
   background-color: var(--bg-surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  box-shadow: var(--surface-highlight);
 }
 
 .th-left,
@@ -1055,7 +1066,213 @@ html, body {
   background-color: var(--bg-surface-2);
 }
 
-/* Finviz-Style Dense Key Metrics Matrix (2x4 flat panel, 1px hairline dividers) */
+/* BoardUI Hero KPI Cards (4 Spacious Stat Cards with Embedded Micro-Charts) */
+.kpi-board-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.kpi-board-card {
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--surface-highlight);
+  padding: 11px 13px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.kpi-val-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kpi-board-card:hover {
+  border-color: var(--border-strong);
+}
+
+.kpi-board-card.metric-accent {
+  border-color: rgba(229, 169, 59, 0.34);
+  box-shadow: var(--surface-highlight), inset 0 2px 0 rgba(229, 169, 59, 0.55);
+}
+
+.kpi-board-body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.kpi-board-body-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.kpi-board-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.kpi-spark-slot {
+  width: 78px;
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.kpi-spark-slot svg {
+  width: 78px;
+  height: 30px;
+  display: block;
+  overflow: visible;
+}
+
+.kpi-progress-slot {
+  width: 100%;
+  min-height: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-gauge-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  display: flex;
+}
+
+.kpi-gauge-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kpi-gauge-fill.gauge-amber { background-color: var(--amber); }
+.kpi-gauge-fill.gauge-pos { background-color: var(--pos); }
+.kpi-gauge-fill.gauge-neg { background-color: var(--neg); }
+.kpi-gauge-fill.gauge-slate { background-color: #6B778D; }
+
+/* Progressive Kobra Pro Quant Strip (Calm 1-Line Summary -> Expandable 4-Col Hairline Grid) */
+.pro-metrics-shell {
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--surface-highlight);
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pro-strip-bar {
+  appearance: none;
+  border: none;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  background-color: var(--bg-surface-1);
+  color: var(--text-secondary);
+  padding: 7px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.pro-strip-bar:hover {
+  background-color: var(--bg-surface-2);
+  color: var(--text-primary);
+}
+
+.pro-strip-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--amber);
+  background-color: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+  border-radius: 4px;
+  padding: 1px 6px;
+  flex-shrink: 0;
+}
+
+.pro-strip-preview {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pro-strip-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.pro-chevron {
+  transition: transform 0.16s ease;
+}
+
+.pro-strip-bar[aria-expanded="true"] .pro-chevron {
+  transform: rotate(180deg);
+}
+
+.pro-strip-bar[aria-expanded="true"] {
+  border-bottom: 1px solid var(--border);
+  background-color: rgba(26, 30, 37, 0.55);
+}
+
+.pro-kobra-grid {
+  border: none;
+  border-radius: 0;
+}
+
+.pro-kobra-grid.collapsed {
+  display: none;
+}
+
+.pro-strip-skeleton {
+  height: 32px;
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+}
+
+/* Kobra Hairline Dense Key Metrics Matrix (1px hairline dividers) */
 .metrics-matrix {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1072,7 +1289,7 @@ html, body {
 
 .metric-cell {
   background-color: var(--bg-surface-1);
-  padding: 8px 11px;
+  padding: 9px 12px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1109,11 +1326,16 @@ html, body {
 }
 
 .metric-val {
-  font-size: 17px;
+  font-size: 19px;
   font-weight: 700;
   color: var(--text-primary);
-  line-height: 1.25;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
   white-space: nowrap;
+}
+
+.pro-kobra-grid .metric-val {
+  font-size: 16px;
 }
 
 .metric-sub {
@@ -1172,6 +1394,7 @@ html, body {
   background-color: var(--bg-surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
+  box-shadow: var(--surface-highlight);
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1184,9 +1407,22 @@ html, body {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 7px 11px;
-  background-color: var(--bg-surface-2);
+  padding: 9px 13px;
+  background-color: rgba(26, 30, 37, 0.55);
   border-bottom: 1px solid var(--border);
+}
+
+.chart-crosshair {
+  stroke: rgba(241, 243, 247, 0.24);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.1s ease;
+}
+
+.chart-crosshair.is-visible {
+  opacity: 1;
 }
 
 .panel-head-text {
@@ -1514,14 +1750,17 @@ html, body {
 .greeks-summary-strip {
   display: grid;
   grid-template-columns: minmax(72px, 1fr) minmax(96px, 1.35fr) minmax(72px, 1fr);
-  gap: 1px;
-  background-color: var(--border);
+  gap: 6px;
+  padding: 8px 10px;
+  background-color: var(--bg-surface-1);
   border-bottom: 1px solid var(--border);
 }
 
 .greeks-stat {
-  background-color: var(--bg-surface-1);
-  padding: 6px 7px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px 8px;
   min-width: 0;
 }
 
@@ -1988,8 +2227,9 @@ html, body {
 .fundamentals-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  background-color: var(--border);
+  gap: 10px;
+  padding: 12px;
+  background-color: var(--bg-base);
   border-bottom: 1px solid var(--border);
 }
 
@@ -2967,16 +3207,21 @@ html, body {
   .mode-tabs {
     grid-column: 1 / -1;
     grid-row: 3;
+    width: 100%;
+    min-width: 0;
     height: 34px;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0;
+    gap: 2px;
   }
 
   .mode-tab {
     justify-content: center;
-    padding: 0 6px;
-    font-size: 11.5px;
+    padding: 0 4px;
+    font-size: 11px;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .export-actions {
@@ -3028,9 +3273,37 @@ html, body {
   }
 
   .metrics-matrix,
+  .kpi-board-grid,
   .macro-matrix,
   .fundamentals-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpi-board-card {
+    padding: 9px 10px 10px;
+  }
+
+  .kpi-spark-slot {
+    width: 58px;
+    height: 24px;
+  }
+
+  .kpi-spark-slot svg {
+    width: 58px;
+    height: 24px;
+  }
+
+  .pro-strip-bar {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 7px 10px;
+  }
+
+  .pro-strip-preview {
+    order: 3;
+    flex-basis: 100%;
+    white-space: normal;
+    line-height: 1.35;
   }
 
   .metric-cell {
@@ -3128,6 +3401,7 @@ html, body {
 
 @media (max-width: 370px) {
   .metrics-matrix,
+  .kpi-board-grid,
   .macro-matrix,
   .fundamentals-summary {
     grid-template-columns: 1fr;

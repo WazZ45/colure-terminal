@@ -188,16 +188,13 @@
             </div>
           </div>
 
-          <div class="metrics-matrix skeleton-matrix" aria-hidden="true">
-            <div class="metric-cell metric-accent"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
-            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
-            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
-            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
-            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
-            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
-            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
-            <div class="metric-cell"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+          <div class="kpi-board-grid skeleton-board-grid" aria-hidden="true">
+            <div class="kpi-board-card metric-accent"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="kpi-board-card"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="kpi-board-card"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
+            <div class="kpi-board-card"><span class="skel skel-label"></span><span class="skel skel-val"></span><span class="skel skel-sub"></span></div>
           </div>
+          <div class="pro-strip-skeleton" aria-hidden="true"><span class="skel skel-sub skel-w-xl"></span></div>
 
           <div class="middle-split" aria-hidden="true">
             <div class="panel chart-panel">
@@ -305,78 +302,116 @@
             </div>
           </div>
 
-          <!-- Finviz-Style Dense Key Metrics Grid (2 rows x 4 cols, 1px hairline dividers) -->
-          <div class="metrics-matrix" aria-label="Key Earnings and Options Metrics">
-            <div class="metric-cell metric-accent">
+          <!-- Tier 1: BoardUI Hero KPI Stat Cards (4 Spacious Cards with Embedded Micro-Charts) -->
+          <div class="kpi-board-grid" aria-label="Core Earnings and Options Metrics">
+            <div class="kpi-board-card metric-accent">
               <div class="metric-head">
                 <span id="kpi-implied-label" class="metric-label">Implied Move</span>
                 <span id="kpi-val-tag" class="val-tag val-na mono">N/A</span>
               </div>
-              <div id="kpi-implied-val" class="metric-val mono text-amber">N/A</div>
+              <div class="kpi-val-row">
+                <div id="kpi-implied-val" class="metric-val mono text-amber">N/A</div>
+                <div id="spark-implied" class="kpi-spark-slot" aria-hidden="true"></div>
+              </div>
               <div id="kpi-implied-sub" class="metric-sub mono">Options chain unavailable</div>
             </div>
 
-            <div class="metric-cell">
+            <div class="kpi-board-card">
               <div class="metric-head">
                 <span class="metric-label">Avg / Med Realized</span>
                 <span id="kpi-quarters-tag" class="metric-micro mono">--Q</span>
               </div>
-              <div id="kpi-realized-val" class="metric-val mono">N/A</div>
+              <div class="kpi-val-row">
+                <div id="kpi-realized-val" class="metric-val mono">N/A</div>
+                <div id="spark-realized" class="kpi-spark-slot" aria-hidden="true"></div>
+              </div>
               <div id="kpi-realized-sub" class="metric-sub mono">Median --</div>
             </div>
 
-            <div class="metric-cell">
+            <div class="kpi-board-card">
               <div class="metric-head">
                 <span class="metric-label">Exceedance Rate</span>
                 <span id="kpi-exceed-tag" class="metric-micro mono">--</span>
               </div>
-              <div id="kpi-exceed-val" class="metric-val mono">N/A</div>
-              <div id="kpi-exceed-sub" class="metric-sub mono">Realized &gt; implied</div>
-            </div>
-
-            <div class="metric-cell">
-              <div class="metric-head">
-                <span class="metric-label">EPS Beat vs Up-Day</span>
-                <span id="kpi-up-tag" class="metric-micro mono">--</span>
+              <div class="kpi-board-body kpi-board-body-stack">
+                <div class="kpi-board-copy">
+                  <div id="kpi-exceed-val" class="metric-val mono">N/A</div>
+                  <div id="kpi-exceed-sub" class="metric-sub mono">Realized &gt; implied</div>
+                </div>
+                <div id="spark-exceed" class="kpi-progress-slot" aria-hidden="true"></div>
               </div>
-              <div id="kpi-beat-val" class="metric-val mono">N/A</div>
-              <div id="kpi-beat-sub" class="metric-sub mono">Day-1 positive closes --</div>
             </div>
 
-            <div class="metric-cell">
-              <div class="metric-head">
-                <span class="metric-label">Intraday Follow-Thru</span>
-                <span id="kpi-style-tag" class="val-tag val-na mono">--</span>
-              </div>
-              <div id="kpi-ft-val" class="metric-val mono">N/A</div>
-              <div id="kpi-ft-sub" class="metric-sub mono">Momentum vs mean-reversion</div>
-            </div>
-
-            <div class="metric-cell">
-              <div class="metric-head">
-                <span class="metric-label">Gap Fade / Bounce</span>
-                <span id="kpi-gap-counts" class="metric-micro mono">--</span>
-              </div>
-              <div id="kpi-fade-bounce-val" class="metric-val mono">N/A</div>
-              <div id="kpi-fade-bounce-sub" class="metric-sub mono">Gap-Up Fade · Gap-Dn Bounce</div>
-            </div>
-
-            <div class="metric-cell">
-              <div class="metric-head">
-                <span class="metric-label">5D / 20D Drift</span>
-                <span class="metric-micro mono">POST-T0</span>
-              </div>
-              <div id="kpi-drift-val" class="metric-val mono">N/A</div>
-              <div id="kpi-drift-sub" class="metric-sub mono">20D Avg Drift: --</div>
-            </div>
-
-            <div class="metric-cell">
+            <div class="kpi-board-card">
               <div class="metric-head">
                 <span class="metric-label">Expiry &amp; BS ATM IV</span>
                 <span id="kpi-iv-src" class="metric-micro mono">--</span>
               </div>
-              <div id="kpi-iv-val" class="metric-val mono">N/A</div>
-              <div id="kpi-iv-sub" class="metric-sub mono">No expiry selected</div>
+              <div class="kpi-board-body kpi-board-body-stack">
+                <div class="kpi-board-copy">
+                  <div id="kpi-iv-val" class="metric-val mono">N/A</div>
+                  <div id="kpi-iv-sub" class="metric-sub mono">No expiry selected</div>
+                </div>
+                <div id="spark-iv" class="kpi-progress-slot" aria-hidden="true"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tier 2: Progressive Kobra Pro Quant Strip (Clean 1-line summary -> Expandable 4-col hairline grid) -->
+          <div id="pro-metrics-shell" class="pro-metrics-shell">
+            <button
+              type="button"
+              id="pro-metrics-toggle"
+              class="pro-strip-bar"
+              aria-expanded="false"
+              aria-controls="pro-metrics-grid"
+            >
+              <span class="pro-strip-badge mono">PRO QUANT</span>
+              <span id="pro-strip-preview" class="pro-strip-preview mono">Loading behavioral signals...</span>
+              <span class="pro-strip-action">
+                <span id="pro-metrics-toggle-label">Details</span>
+                <svg class="pro-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </span>
+            </button>
+
+            <div id="pro-metrics-grid" class="metrics-matrix pro-kobra-grid collapsed" aria-label="Behavioral and Drift Quant Metrics">
+              <div class="metric-cell">
+                <div class="metric-head">
+                  <span class="metric-label">EPS Beat vs Up-Day</span>
+                  <span id="kpi-up-tag" class="metric-micro mono">--</span>
+                </div>
+                <div id="kpi-beat-val" class="metric-val mono">N/A</div>
+                <div id="kpi-beat-sub" class="metric-sub mono">Day-1 positive closes --</div>
+              </div>
+
+              <div class="metric-cell">
+                <div class="metric-head">
+                  <span class="metric-label">Intraday Follow-Thru</span>
+                  <span id="kpi-style-tag" class="val-tag val-na mono">--</span>
+                </div>
+                <div id="kpi-ft-val" class="metric-val mono">N/A</div>
+                <div id="kpi-ft-sub" class="metric-sub mono">Momentum vs mean-reversion</div>
+              </div>
+
+              <div class="metric-cell">
+                <div class="metric-head">
+                  <span class="metric-label">Gap Fade / Bounce</span>
+                  <span id="kpi-gap-counts" class="metric-micro mono">--</span>
+                </div>
+                <div id="kpi-fade-bounce-val" class="metric-val mono">N/A</div>
+                <div id="kpi-fade-bounce-sub" class="metric-sub mono">Gap-Up Fade · Gap-Dn Bounce</div>
+              </div>
+
+              <div class="metric-cell">
+                <div class="metric-head">
+                  <span class="metric-label">5D / 20D Drift</span>
+                  <span class="metric-micro mono">POST-T0</span>
+                </div>
+                <div id="kpi-drift-val" class="metric-val mono">N/A</div>
+                <div id="kpi-drift-sub" class="metric-sub mono">20D Avg Drift: --</div>
+              </div>
             </div>
           </div>
 
@@ -606,42 +641,58 @@
 
             <!-- Populated Financials Content -->
             <div id="fundamentals-content" class="fundamentals-content hidden">
-              <!-- Compact 4-Column Summary Strip -->
-              <div class="fundamentals-summary" aria-label="Key Financial Metrics">
-                <div class="metric-cell metric-accent">
+              <!-- BoardUI 4-Card Financial Summary with Embedded Sparklines & Gauges -->
+              <div class="fundamentals-summary kpi-board-grid" aria-label="Key Financial Metrics">
+                <div class="kpi-board-card metric-accent">
                   <div class="metric-head">
                     <span class="metric-label">Latest Rev</span>
                     <span id="fund-quarters-tag" class="metric-micro mono">--Q</span>
                   </div>
-                  <div id="fund-rev-val" class="metric-val mono text-amber">N/A</div>
+                  <div class="kpi-val-row">
+                    <div id="fund-rev-val" class="metric-val mono text-amber">N/A</div>
+                    <div id="spark-fund-rev" class="kpi-spark-slot" aria-hidden="true"></div>
+                  </div>
                   <div id="fund-rev-sub" class="metric-sub mono">Period --</div>
                 </div>
 
-                <div class="metric-cell">
+                <div class="kpi-board-card">
                   <div class="metric-head">
                     <span class="metric-label">Rev YoY %</span>
                     <span id="fund-yoy-tag" class="metric-micro mono">YOY</span>
                   </div>
-                  <div id="fund-yoy-val" class="metric-val mono">N/A</div>
+                  <div class="kpi-val-row">
+                    <div id="fund-yoy-val" class="metric-val mono">N/A</div>
+                    <div id="spark-fund-yoy" class="kpi-spark-slot" aria-hidden="true"></div>
+                  </div>
                   <div id="fund-yoy-sub" class="metric-sub mono">Revenue trajectory</div>
                 </div>
 
-                <div class="metric-cell">
+                <div class="kpi-board-card">
                   <div class="metric-head">
                     <span class="metric-label">Net Margin %</span>
                     <span class="metric-micro mono">LATEST</span>
                   </div>
-                  <div id="fund-net-margin-val" class="metric-val mono">N/A</div>
-                  <div id="fund-net-margin-sub" class="metric-sub mono">Avg: --</div>
+                  <div class="kpi-board-body kpi-board-body-stack">
+                    <div class="kpi-board-copy">
+                      <div id="fund-net-margin-val" class="metric-val mono">N/A</div>
+                      <div id="fund-net-margin-sub" class="metric-sub mono">Avg: --</div>
+                    </div>
+                    <div id="spark-fund-nm" class="kpi-progress-slot" aria-hidden="true"></div>
+                  </div>
                 </div>
 
-                <div class="metric-cell">
+                <div class="kpi-board-card">
                   <div class="metric-head">
                     <span class="metric-label">Gross Margin %</span>
                     <span class="metric-micro mono">GAAP</span>
                   </div>
-                  <div id="fund-gross-margin-val" class="metric-val mono">N/A</div>
-                  <div id="fund-gross-margin-sub" class="metric-sub mono">Op Margin: --</div>
+                  <div class="kpi-board-body kpi-board-body-stack">
+                    <div class="kpi-board-copy">
+                      <div id="fund-gross-margin-val" class="metric-val mono">N/A</div>
+                      <div id="fund-gross-margin-sub" class="metric-sub mono">Op Margin: --</div>
+                    </div>
+                    <div id="spark-fund-gm" class="kpi-progress-slot" aria-hidden="true"></div>
+                  </div>
                 </div>
               </div>
 
@@ -828,41 +879,57 @@
         </div>
 
         <div id="macro-report" class="report-stack hidden">
-          <!-- Macro Dense KPI Strip (1 row x 4 cols) -->
-          <div class="metrics-matrix macro-matrix">
-            <div class="metric-cell">
+          <!-- Macro BoardUI Hero KPI Cards with Micro-Charts -->
+          <div class="kpi-board-grid macro-matrix">
+            <div class="kpi-board-card">
               <div class="metric-head">
                 <span class="metric-label">Events Analyzed</span>
                 <span id="macro-kpi-asof" class="metric-micro mono">--</span>
               </div>
-              <div id="macro-kpi-count" class="metric-val mono">--</div>
-              <div id="macro-kpi-filter" class="metric-sub mono">All VIX regimes</div>
+              <div class="kpi-board-body kpi-board-body-stack">
+                <div class="kpi-board-copy">
+                  <div id="macro-kpi-count" class="metric-val mono">--</div>
+                  <div id="macro-kpi-filter" class="metric-sub mono">All VIX regimes</div>
+                </div>
+                <div id="spark-macro-split" class="kpi-progress-slot" aria-hidden="true"></div>
+              </div>
             </div>
 
-            <div class="metric-cell metric-accent">
+            <div class="kpi-board-card metric-accent">
               <div class="metric-head">
                 <span id="macro-kpi-abs-lbl" class="metric-label">Avg Abs Move</span>
                 <span id="macro-kpi-abs-tag" class="metric-micro mono">1D MAG</span>
               </div>
-              <div id="macro-kpi-abs" class="metric-val mono text-amber">--</div>
+              <div class="kpi-val-row">
+                <div id="macro-kpi-abs" class="metric-val mono text-amber">--</div>
+                <div id="spark-macro-abs" class="kpi-spark-slot" aria-hidden="true"></div>
+              </div>
               <div id="macro-kpi-median" class="metric-sub mono">Median: --</div>
             </div>
 
-            <div class="metric-cell">
+            <div class="kpi-board-card">
               <div class="metric-head">
                 <span id="macro-kpi-avg-lbl" class="metric-label">Avg Day-1 Move</span>
                 <span id="macro-kpi-up" class="metric-micro mono">Up --</span>
               </div>
-              <div id="macro-kpi-avg" class="metric-val mono">--</div>
-              <div id="macro-kpi-up-sub" class="metric-sub mono">Release-day close-to-close</div>
+              <div class="kpi-board-body kpi-board-body-stack">
+                <div class="kpi-board-copy">
+                  <div id="macro-kpi-avg" class="metric-val mono">--</div>
+                  <div id="macro-kpi-up-sub" class="metric-sub mono">Release-day close-to-close</div>
+                </div>
+                <div id="spark-macro-up" class="kpi-progress-slot" aria-hidden="true"></div>
+              </div>
             </div>
 
-            <div class="metric-cell">
+            <div class="kpi-board-card">
               <div class="metric-head">
                 <span id="macro-kpi-drift-lbl" class="metric-label">Avg 5D Drift</span>
                 <span id="macro-kpi-asset" class="metric-micro mono">SPY</span>
               </div>
-              <div id="macro-kpi-drift" class="metric-val mono">--</div>
+              <div class="kpi-val-row">
+                <div id="macro-kpi-drift" class="metric-val mono">--</div>
+                <div id="spark-macro-drift" class="kpi-spark-slot" aria-hidden="true"></div>
+              </div>
               <div id="macro-kpi-fred" class="metric-sub mono">Post-event drift</div>
             </div>
           </div>

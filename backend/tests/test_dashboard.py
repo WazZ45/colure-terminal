@@ -723,4 +723,47 @@ def test_static_dashboard_v5_simulator_watchlist_csv_macro_custom_and_csp() -> N
     assert "radial-gradient" not in styles_css
 
 
+def test_boardui_kobra_sparklines_crosshair_and_progressive_depth() -> None:
+    """Verify BoardUI sparkline/gauge KPI cards, Kobra progressive drawer, and chart crosshair."""
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
+    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    # BoardUI micro-chart slots across Earnings, Fundamentals, and Macro KPI cards
+    for spark_id in (
+        "spark-implied",
+        "spark-realized",
+        "spark-exceed",
+        "spark-iv",
+        "spark-fund-rev",
+        "spark-fund-yoy",
+        "spark-fund-nm",
+        "spark-fund-gm",
+        "spark-macro-split",
+        "spark-macro-abs",
+        "spark-macro-up",
+        "spark-macro-drift",
+    ):
+        assert f'id="{spark_id}"' in index_html
+
+    # Progressive disclosure Kobra Pro Quant strip
+    assert 'id="pro-metrics-shell"' in index_html
+    assert 'id="pro-metrics-toggle"' in index_html
+    assert 'id="pro-strip-preview"' in index_html
+    assert 'id="pro-metrics-grid"' in index_html
+    assert "PRO_METRICS_STORAGE_KEY" in app_js
+    assert "function renderSparklineSvg(" in app_js
+    assert "function renderGaugeBar(" in app_js
+    assert "function initProMetricsToggle(" in app_js
+
+    # Kobra crosshair on SVG charts + BoardUI elevation classes
+    assert "chart-crosshair" in app_js
+    assert ".chart-crosshair" in styles_css
+    assert ".kpi-board-grid" in styles_css
+    assert ".pro-metrics-shell" in styles_css
+    assert "radial-gradient" not in styles_css
+
+
+
 
