@@ -14,14 +14,17 @@ import io
 import json
 import logging
 import math
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from pathlib import Path
+import threading
+import time
 from typing import Any, Literal, cast
 from urllib.error import URLError
-from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+import requests
 import yfinance as yf
 
 from app.config import settings
@@ -51,9 +54,28 @@ ASSET_MARKET_SYMBOLS: dict[MacroAsset, str] = {
 YIELD_ASSETS: frozenset[str] = frozenset({"US10Y"})
 VIX_SYMBOL = "^VIX"
 
-# Keyless public FRED graph CSV endpoint (no API key required)
-FRED_CSV_URL_TEMPLATE = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}"
+# Keyless public FRED graph CSV endpoint (filtered to start_date via cosd for fast <1s downloads)
+FRED_CSV_URL_TEMPLATE = "https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={start_date}"
 FRED_SERIES_IDS: tuple[str, ...] = ("CPIAUCSL", "DFF", "DGS10", "PCEPI")
+FRED_FAILURE_COOLDOWN_SECONDS = 120.0
+_FRED_SESSION_LOCK = threading.Lock()
+_FRED_SESSION: requests.Session | None = None
+_FRED_FAILED_UNTIL: dict[str, float] = {}
+
+
+def _get_fred_session() -> requests.Session:
+    global _FRED_SESSION
+    with _FRED_SESSION_LOCK:
+        if _FRED_SESSION is None:
+            sess = requests.Session()
+            sess.headers.update(
+                {
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
+                    "Accept": "text/csv,text/plain;q=0.9,*/*;q=0.8",
+                }
+            )
+            _FRED_SESSION = sess
+        return _FRED_SESSION
 EVENT_TO_FRED_SERIES: dict[MacroEventType, str] = {
     "FOMC": "DFF",
     "CPI": "CPIAUCSL",
@@ -272,22 +294,26 @@ class MacroService:
             cached = self.cache.get(cache_key)
             if cached is not None and isinstance(cached.get("values"), dict):
                 return {date.fromisoformat(k): float(v) for k, v in cached["values"].items()}
+            if time.monotonic() < _FRED_FAILED_UNTIL.get(series_id, 0.0):
+                return {}
 
-        url = FRED_CSV_URL_TEMPLATE.format(series_id=series_id)
+        url = FRED_CSV_URL_TEMPLATE.format(series_id=series_id, start_date=self.start_date)
         min_date = date.fromisoformat(self.start_date)
         try:
-            req = Request(url, headers={"User-Agent": "CatalystTerminal/0.1"})
-            with urlopen(req, timeout=8.0) as resp:
-                csv_text = resp.read().decode("utf-8", errors="replace")
+            resp = _get_fred_session().get(url, timeout=10.0)
+            resp.raise_for_status()
+            csv_text = resp.text
             parsed = parse_fred_csv(csv_text, series_id=series_id, min_date=min_date)
             if parsed:
+                _FRED_FAILED_UNTIL.pop(series_id, None)
                 self.cache.set(
                     cache_key,
                     {"values": {d.isoformat(): v for d, v in parsed.items()}},
                     ttl_seconds=FRED_CACHE_TTL_SECONDS,
                 )
             return parsed
-        except (URLError, TimeoutError, OSError) as exc:
+        except (requests.RequestException, URLError, TimeoutError, OSError) as exc:
+            _FRED_FAILED_UNTIL[series_id] = time.monotonic() + FRED_FAILURE_COOLDOWN_SECONDS
             logger.warning("Optional FRED fetch failed for %s: %s", series_id, exc)
             return {}
 
@@ -320,14 +346,19 @@ class MacroService:
         paired_series = EVENT_TO_FRED_SERIES[event_type]
         fred_series_map: dict[str, dict[date, float]] = {}
         latest_fred_values: dict[str, float | None] = {}
-        for series_id in FRED_SERIES_IDS:
-            observations = self._fetch_fred_series(series_id, force_refresh=force_refresh)
-            fred_series_map[series_id] = observations
-            if observations:
-                latest_date = max(observations.keys())
-                latest_fred_values[series_id] = observations[latest_date]
-            else:
-                latest_fred_values[series_id] = None
+        with ThreadPoolExecutor(max_workers=len(FRED_SERIES_IDS)) as pool:
+            futs = {
+                sid: pool.submit(self._fetch_fred_series, sid, force_refresh=force_refresh)
+                for sid in FRED_SERIES_IDS
+            }
+            for series_id, fut in futs.items():
+                observations = fut.result()
+                fred_series_map[series_id] = observations
+                if observations:
+                    latest_date = max(observations.keys())
+                    latest_fred_values[series_id] = observations[latest_date]
+                else:
+                    latest_fred_values[series_id] = None
 
         reactions = compute_macro_reactions(
             bars=asset_bars,

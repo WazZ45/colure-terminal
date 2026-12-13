@@ -1,0 +1,293 @@
+"""
+Direct IPv4 Keep-Alive Nasdaq public JSON client for options chains & upcoming earnings dates.
+
+Serves as a crumb-free, cloud-IP-resilient fallback whenever Yahoo Finance's `/v1/test/getcrumb`
+rate-limits shared cloud datacenter IPs (HTTP 429 on Render/AWS/GCP). Works for both Nasdaq-
+and NYSE-listed US equities without any API keys.
+"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+import logging
+import math
+import re
+import threading
+import time
+from typing import Any, Literal
+from zoneinfo import ZoneInfo
+
+try:
+    from curl_cffi import CurlOpt
+    from curl_cffi import requests as cffi_requests
+except Exception:  # pragma: no cover - optional fallback if curl_cffi unavailable
+    CurlOpt = None  # type: ignore[assignment]
+    cffi_requests = None  # type: ignore[assignment]
+
+from app.services.analytics import RawEarningsRelease
+from app.services.providers.base import OptionChainData, OptionContract, ProviderError
+
+logger = logging.getLogger(__name__)
+
+_NY_TZ = ZoneInfo("America/New_York")
+_NASDAQ_HEADERS: dict[str, str] = {
+    "Accept": "application/json, text/plain, */*",
+    "Origin": "https://www.nasdaq.com",
+    "Referer": "https://www.nasdaq.com/",
+}
+
+_THREAD_LOCAL = threading.local()
+
+_CHAINS_CACHE_LOCK = threading.Lock()
+_NASDAQ_CHAINS_CACHE: dict[str, tuple[float, dict[str, OptionChainData]]] = {}
+_CHAINS_CACHE_TTL_SECONDS = 60.0
+
+_MONTH_DATE_RE = re.compile(r"([A-Z][a-z]{2,8}\s+\d{1,2},\s+\d{4})")
+_SLASH_DATE_RE = re.compile(r"(\d{1,2}/\d{1,2}/\d{4})")
+
+
+def _get_thread_session() -> Any:
+    if cffi_requests is None or CurlOpt is None:
+        raise ProviderError("curl_cffi is not available for Nasdaq direct JSON client.")
+    sess = getattr(_THREAD_LOCAL, "nasdaq_session", None)
+    if sess is None:
+        sess = cffi_requests.Session(
+            impersonate="chrome",
+            curl_options={CurlOpt.IPRESOLVE: 1},
+        )
+        _THREAD_LOCAL.nasdaq_session = sess
+    return sess
+
+
+def _parse_num(raw: Any) -> float | None:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        f = float(raw)
+        return None if (math.isnan(f) or math.isinf(f) or f < 0) else round(f, 4)
+    text = str(raw).strip().replace("$", "").replace(",", "")
+    if not text or text in ("--", "-", "N/A", "null", "None"):
+        return None
+    try:
+        f = float(text)
+    except ValueError:
+        return None
+    if math.isnan(f) or math.isinf(f) or f < 0:
+        return None
+    return round(f, 4)
+
+
+def _parse_expiry_group(label: str) -> str | None:
+    cleaned = label.strip()
+    for fmt in ("%B %d, %Y", "%b %d, %Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(cleaned, fmt).date().isoformat()
+        except ValueError:
+            continue
+    return None
+
+
+def parse_nasdaq_option_chain_payload(payload: dict[str, Any]) -> dict[str, OptionChainData]:
+    """Parse a Nasdaq `/api/quote/{ticker}/option-chain` JSON payload into `{expiry_iso: OptionChainData}`."""
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return {}
+    table = data.get("table")
+    if not isinstance(table, dict):
+        return {}
+    rows = table.get("rows")
+    if not isinstance(rows, list):
+        return {}
+
+    calls_by_exp: dict[str, list[OptionContract]] = {}
+    puts_by_exp: dict[str, list[OptionContract]] = {}
+    current_expiry: str | None = None
+
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        group_label = row.get("expirygroup")
+        if isinstance(group_label, str) and group_label.strip():
+            parsed_exp = _parse_expiry_group(group_label)
+            if parsed_exp:
+                current_expiry = parsed_exp
+                calls_by_exp.setdefault(current_expiry, [])
+                puts_by_exp.setdefault(current_expiry, [])
+            continue
+
+        if current_expiry is None:
+            continue
+
+        strike = _parse_num(row.get("strike"))
+        if strike is None or strike <= 0:
+            continue
+
+        c_bid = _parse_num(row.get("c_Bid"))
+        c_ask = _parse_num(row.get("c_Ask"))
+        c_last = _parse_num(row.get("c_Last"))
+        if any(v is not None and v > 0 for v in (c_bid, c_ask, c_last)):
+            calls_by_exp[current_expiry].append(
+                OptionContract(
+                    strike=strike,
+                    bid=c_bid,
+                    ask=c_ask,
+                    last_price=c_last,
+                    implied_volatility=None,
+                )
+            )
+
+        p_bid = _parse_num(row.get("p_Bid"))
+        p_ask = _parse_num(row.get("p_Ask"))
+        p_last = _parse_num(row.get("p_Last"))
+        if any(v is not None and v > 0 for v in (p_bid, p_ask, p_last)):
+            puts_by_exp[current_expiry].append(
+                OptionContract(
+                    strike=strike,
+                    bid=p_bid,
+                    ask=p_ask,
+                    last_price=p_last,
+                    implied_volatility=None,
+                )
+            )
+
+    chains: dict[str, OptionChainData] = {}
+    for exp_iso in sorted(calls_by_exp.keys()):
+        calls = calls_by_exp.get(exp_iso, [])
+        puts = puts_by_exp.get(exp_iso, [])
+        if calls and puts:
+            chains[exp_iso] = OptionChainData(
+                expiry=exp_iso,
+                calls=tuple(calls),
+                puts=tuple(puts),
+            )
+    return chains
+
+
+def _fetch_all_nasdaq_chains(ticker: str) -> dict[str, OptionChainData]:
+    key = ticker.upper()
+    now = time.monotonic()
+    with _CHAINS_CACHE_LOCK:
+        cached = _NASDAQ_CHAINS_CACHE.get(key)
+        if cached is not None and (now - cached[0]) <= _CHAINS_CACHE_TTL_SECONDS:
+            return cached[1]
+
+    sess = _get_thread_session()
+    today_et = datetime.now(_NY_TZ).date()
+    from_date = today_et.isoformat()
+    to_date = (today_et + timedelta(days=180)).isoformat()
+    url = f"https://api.nasdaq.com/api/quote/{key}/option-chain"
+    params = {
+        "assetclass": "stocks",
+        "limit": "500",
+        "fromdate": from_date,
+        "todate": to_date,
+        "excode": "oprac",
+        "callput": "callput",
+        "money": "at",
+        "type": "all",
+    }
+
+    try:
+        resp = sess.get(url, params=params, headers=_NASDAQ_HEADERS, timeout=8.0)
+    except Exception as exc:
+        raise ProviderError(f"Nasdaq option-chain GET failed for {key}: {exc}") from exc
+
+    if resp.status_code != 200:
+        raise ProviderError(f"Nasdaq option-chain HTTP {resp.status_code} for {key}")
+
+    try:
+        payload = resp.json()
+    except ValueError as exc:
+        raise ProviderError(f"Nasdaq option-chain invalid JSON for {key}: {exc}") from exc
+
+    chains = parse_nasdaq_option_chain_payload(payload if isinstance(payload, dict) else {})
+    with _CHAINS_CACHE_LOCK:
+        if len(_NASDAQ_CHAINS_CACHE) > 128:
+            cutoff = now - _CHAINS_CACHE_TTL_SECONDS
+            stale_keys = [k for k, (ts, _) in _NASDAQ_CHAINS_CACHE.items() if ts < cutoff]
+            for k in stale_keys:
+                _NASDAQ_CHAINS_CACHE.pop(k, None)
+        _NASDAQ_CHAINS_CACHE[key] = (time.monotonic(), chains)
+    return chains
+
+
+def fetch_nasdaq_options_expirations(ticker: str) -> list[str]:
+    """Fetch sorted ISO option expiration dates via Nasdaq's crumb-free public option-chain API."""
+    chains = _fetch_all_nasdaq_chains(ticker)
+    return sorted(chains.keys())
+
+
+def fetch_nasdaq_option_chain(ticker: str, expiry: str) -> OptionChainData | None:
+    """Fetch ATM option chain for `expiry` (`YYYY-MM-DD`) via Nasdaq's public option-chain API."""
+    chains = _fetch_all_nasdaq_chains(ticker)
+    return chains.get(expiry)
+
+
+def parse_nasdaq_earnings_date_payload(
+    payload: dict[str, Any],
+    *,
+    today_et: date | None = None,
+) -> RawEarningsRelease | None:
+    """Parse `/api/analyst/{ticker}/earnings-date` JSON into an upcoming `RawEarningsRelease`."""
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return None
+
+    ref_today = today_et or datetime.now(_NY_TZ).date()
+    announcement = str(data.get("announcement") or "")
+    report_text = str(data.get("reportText") or "")
+
+    ev_date: date | None = None
+    m_month = _MONTH_DATE_RE.search(announcement) or _MONTH_DATE_RE.search(report_text)
+    if m_month:
+        token = m_month.group(1)
+        for fmt in ("%b %d, %Y", "%B %d, %Y"):
+            try:
+                ev_date = datetime.strptime(token, fmt).date()
+                break
+            except ValueError:
+                continue
+
+    if ev_date is None:
+        m_slash = _SLASH_DATE_RE.search(report_text) or _SLASH_DATE_RE.search(announcement)
+        if m_slash:
+            try:
+                ev_date = datetime.strptime(m_slash.group(1), "%m/%d/%Y").date()
+            except ValueError:
+                ev_date = None
+
+    if ev_date is None or ev_date < ref_today:
+        return None
+
+    lower_text = f"{announcement} {report_text}".lower()
+    session: Literal["BMO", "AMC"] = "BMO" if "before market open" in lower_text else "AMC"
+    return RawEarningsRelease(
+        earnings_date=ev_date,
+        session=session,
+        eps_estimate=None,
+        eps_actual=None,
+        eps_surprise_pct=None,
+    )
+
+
+def fetch_nasdaq_upcoming_release(ticker: str) -> RawEarningsRelease | None:
+    """Fetch the next scheduled earnings release via Nasdaq's crumb-free analyst endpoint."""
+    key = ticker.upper()
+    sess = _get_thread_session()
+    url = f"https://api.nasdaq.com/api/analyst/{key}/earnings-date"
+    try:
+        resp = sess.get(url, headers=_NASDAQ_HEADERS, timeout=5.0)
+    except Exception as exc:
+        raise ProviderError(f"Nasdaq earnings-date GET failed for {key}: {exc}") from exc
+
+    if resp.status_code == 404:
+        return None
+    if resp.status_code != 200:
+        raise ProviderError(f"Nasdaq earnings-date HTTP {resp.status_code} for {key}")
+
+    try:
+        payload = resp.json()
+    except ValueError as exc:
+        raise ProviderError(f"Nasdaq earnings-date invalid JSON for {key}: {exc}") from exc
+
+    return parse_nasdaq_earnings_date_payload(payload if isinstance(payload, dict) else {})

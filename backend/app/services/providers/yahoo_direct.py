@@ -38,6 +38,8 @@ _YAHOO_HOSTS: tuple[str, ...] = (
 _SESSION_LOCK = threading.Lock()
 _DIRECT_SESSION: Any = None
 _DIRECT_CRUMB: str | None = None
+_CRUMB_COOLDOWN_UNTIL: float = 0.0
+_CRUMB_429_COOLDOWN_SECONDS = 180.0
 
 _CHAIN_CACHE_LOCK = threading.Lock()
 _RECENT_CHAIN_CACHE: dict[tuple[str, str], tuple[float, OptionChainData]] = {}
@@ -58,10 +60,14 @@ def _safe_float(val: Any) -> float | None:
 
 def _init_session_and_crumb_locked(timeout: float = 4.0) -> tuple[Any, str]:
     """Initialize or refresh the IPv4 `curl_cffi` session and Yahoo crumb (caller holds `_SESSION_LOCK`)."""
-    global _DIRECT_SESSION, _DIRECT_CRUMB
+    global _DIRECT_SESSION, _DIRECT_CRUMB, _CRUMB_COOLDOWN_UNTIL
 
     if cffi_requests is None or CurlOpt is None:
         raise ProviderError("curl_cffi is not available for direct Yahoo JSON client.")
+
+    now = time.monotonic()
+    if now < _CRUMB_COOLDOWN_UNTIL:
+        raise ProviderError("Yahoo Finance crumb rate-limited (cooldown active).")
 
     if _DIRECT_SESSION is None:
         _DIRECT_SESSION = cffi_requests.Session(
@@ -76,6 +82,7 @@ def _init_session_and_crumb_locked(timeout: float = 4.0) -> tuple[Any, str]:
         logger.debug("fc.yahoo.com cookie seed warning: %s", exc)
 
     last_exc: Exception | None = None
+    saw_429 = False
     for host in _YAHOO_HOSTS:
         try:
             resp = _DIRECT_SESSION.get(
@@ -86,11 +93,16 @@ def _init_session_and_crumb_locked(timeout: float = 4.0) -> tuple[Any, str]:
             text = (resp.text or "").strip()
             if resp.status_code == 200 and text and not text.startswith("<") and not text.startswith("{"):
                 _DIRECT_CRUMB = text
+                _CRUMB_COOLDOWN_UNTIL = 0.0
                 return _DIRECT_SESSION, _DIRECT_CRUMB
+            if resp.status_code == 429:
+                saw_429 = True
             last_exc = RuntimeError(f"HTTP {resp.status_code} crumb response from {host}")
         except Exception as exc:
             last_exc = exc
 
+    if saw_429:
+        _CRUMB_COOLDOWN_UNTIL = time.monotonic() + _CRUMB_429_COOLDOWN_SECONDS
     raise ProviderError(f"Failed to initialize Yahoo Finance crumb: {last_exc}")
 
 
@@ -177,7 +189,7 @@ def fetch_yahoo_quote_summary_earnings(
         return None, []
 
     res0 = results[0]
-    today = date.today()
+    today = datetime.now(_NY_TZ).date()
     upcoming: RawEarningsRelease | None = None
 
     cal_earnings = ((res0.get("calendarEvents") or {}).get("earnings")) or {}

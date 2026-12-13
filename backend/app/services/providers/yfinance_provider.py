@@ -418,13 +418,20 @@ class YFinanceProvider:
         return releases
 
     def get_upcoming_release(self, ticker: str) -> RawEarningsRelease | None:
-        """Fetch only the next scheduled earnings release via lightweight ~200ms quoteSummary JSON."""
+        """Fetch only the next scheduled earnings release via quoteSummary JSON with Nasdaq fallback."""
         if self._custom_factory:
             return None
+        from app.services.providers.nasdaq_direct import fetch_nasdaq_upcoming_release
         from app.services.providers.yahoo_direct import fetch_yahoo_quote_summary_earnings
 
-        upcoming, _ = fetch_yahoo_quote_summary_earnings(ticker)
-        return upcoming
+        try:
+            upcoming, _ = fetch_yahoo_quote_summary_earnings(ticker)
+            if upcoming is not None:
+                return upcoming
+        except ProviderError as exc:
+            logger.debug("Yahoo quoteSummary upcoming failed for %s (%s); trying Nasdaq fallback", ticker, exc)
+
+        return fetch_nasdaq_upcoming_release(ticker)
 
     def get_earnings_dates(self, ticker: str, limit: int = 24) -> list[RawEarningsRelease]:
         if not self._custom_factory:
@@ -438,9 +445,21 @@ class YFinanceProvider:
 
     def get_options_expirations(self, ticker: str) -> list[str]:
         if not self._custom_factory:
+            from app.services.providers.nasdaq_direct import fetch_nasdaq_options_expirations
             from app.services.providers.yahoo_direct import fetch_yahoo_v7_options_expirations
 
-            return fetch_yahoo_v7_options_expirations(ticker)
+            try:
+                exps = fetch_yahoo_v7_options_expirations(ticker)
+                if exps:
+                    return exps
+            except ProviderError as exc:
+                logger.info(
+                    "Yahoo options expirations unavailable for %s (%s); falling back to Nasdaq API",
+                    ticker,
+                    exc,
+                )
+
+            return fetch_nasdaq_options_expirations(ticker)
 
         def _fetch() -> list[str]:
             yf_ticker = self._ticker_factory(ticker)
@@ -450,9 +469,22 @@ class YFinanceProvider:
 
     def get_option_chain(self, ticker: str, expiry: str) -> OptionChainData | None:
         if not self._custom_factory:
+            from app.services.providers.nasdaq_direct import fetch_nasdaq_option_chain
             from app.services.providers.yahoo_direct import fetch_yahoo_v7_option_chain
 
-            return fetch_yahoo_v7_option_chain(ticker, expiry)
+            try:
+                chain = fetch_yahoo_v7_option_chain(ticker, expiry)
+                if chain is not None:
+                    return chain
+            except ProviderError as exc:
+                logger.info(
+                    "Yahoo option chain unavailable for %s %s (%s); falling back to Nasdaq API",
+                    ticker,
+                    expiry,
+                    exc,
+                )
+
+            return fetch_nasdaq_option_chain(ticker, expiry)
 
         def _fetch() -> Any:
             yf_ticker = self._ticker_factory(ticker)

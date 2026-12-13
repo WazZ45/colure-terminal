@@ -323,10 +323,19 @@
     clockEl.textContent = info.timeStr;
   }
 
-  async function checkHealth() {
+  let healthRetryTimer = null;
+
+  function markApiOnline() {
+    if (!apiHealthState.online) {
+      apiHealthState.online = true;
+      renderMarketStatusClock();
+    }
+  }
+
+  async function checkHealth(retriesLeft = 2) {
     renderMarketStatusClock();
     try {
-      const resp = await fetch("/health");
+      const resp = await fetch("/health", { cache: "no-store" });
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const data = await resp.json();
       apiHealthState = {
@@ -334,8 +343,18 @@
         version: data.version || "",
         rustEngine: Boolean(data.rust_engine),
       };
+      if (healthRetryTimer) {
+        clearTimeout(healthRetryTimer);
+        healthRetryTimer = null;
+      }
     } catch {
       apiHealthState = { online: false, version: "", rustEngine: false };
+      if (retriesLeft > 0 && !healthRetryTimer) {
+        healthRetryTimer = setTimeout(() => {
+          healthRetryTimer = null;
+          checkHealth(retriesLeft - 1);
+        }, 4000);
+      }
     }
     renderMarketStatusClock();
   }
@@ -589,6 +608,7 @@
       const url = `/api/v1/earnings/upcoming?days=${encodeURIComponent(days)}${refresh ? "&refresh=true" : ""}`;
       const resp = await fetch(url);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      markApiOnline();
       const data = await resp.json();
       state.upcomingItems = Array.isArray(data.items) ? data.items : [];
       metaEl.textContent = `${data.window_days || days}D · ${state.upcomingItems.length} tracked · ET`;
@@ -714,6 +734,7 @@
     try {
       const resp = await fetch(url, { signal: earningsAbortController.signal });
       if (reqId !== earningsRequestSeq) return;
+      if (resp.ok) markApiOnline();
       if (!resp.ok) {
         let detail = `Request failed (${resp.status})`;
         try {
@@ -1974,6 +1995,7 @@
         signal: macroAbortController.signal,
       });
       if (reqId !== macroRequestSeq) return;
+      if (resp.ok) markApiOnline();
       if (!resp.ok) {
         let detail = `HTTP ${resp.status}`;
         try {
@@ -2373,6 +2395,7 @@
     try {
       const resp = await fetch(url, { signal: screenerAbortController.signal });
       if (reqId !== screenerRequestSeq) return;
+      if (resp.ok) markApiOnline();
       if (!resp.ok) {
         let detail = `HTTP ${resp.status}`;
         try {
@@ -3018,6 +3041,7 @@
     // Initial load from URL deep-link state
     checkHealth();
     setInterval(renderMarketStatusClock, 15000);
+    setInterval(() => checkHealth(0), 60000);
     loadUpcomingEarnings(60);
     const initialState = parseUrlState(window.location.search);
     applyUrlState(initialState, { historyMode: "replace" });

@@ -314,12 +314,23 @@ def _fetch_sec_8k_events(cik: int) -> list[tuple[date, Literal["BMO", "AMC"]]]:
 def _fetch_yahoo_light_eps_and_next(
     ticker: str,
 ) -> tuple[RawEarningsRelease | None, list[tuple[date, float | None, float | None, float | None]]]:
-    """Fetch upcoming earnings date (`calendarEvents`) and last 4Q EPS (`earningsHistory`) via direct JSON."""
+    """Fetch upcoming earnings date & last 4Q EPS via direct Yahoo JSON, with Nasdaq date fallback."""
+    upcoming: RawEarningsRelease | None = None
+    recent_eps: list[tuple[date, float | None, float | None, float | None]] = []
     try:
-        return fetch_yahoo_quote_summary_earnings(ticker)
+        upcoming, recent_eps = fetch_yahoo_quote_summary_earnings(ticker)
     except Exception as exc:
         logger.debug("Direct quoteSummary fetch skipped for %s: %s", ticker, exc)
-        return None, []
+
+    if upcoming is None:
+        try:
+            from app.services.providers.nasdaq_direct import fetch_nasdaq_upcoming_release
+
+            upcoming = fetch_nasdaq_upcoming_release(ticker)
+        except Exception as exc:
+            logger.debug("Nasdaq upcoming earnings fallback skipped for %s: %s", ticker, exc)
+
+    return upcoming, recent_eps
 
 
 def fetch_fast_earnings_releases(
