@@ -21,7 +21,13 @@ from app.models.earnings import (
     UpcomingEarningsResponse,
 )
 from app.services.analytics import DailyBar, RawEarningsRelease, bs_option_price
-from app.services.earnings_service import DEFAULT_WATCHLIST, EarningsService, TickerNotFoundError
+from app.services.earnings_service import (
+    DEFAULT_WATCHLIST,
+    WATCHLIST_SECTORS,
+    EarningsService,
+    TickerNotFoundError,
+    get_ticker_sector,
+)
 from app.services.providers import OptionChainData, OptionContract
 from app.services.rust_bridge import get_rust_engine
 
@@ -864,3 +870,126 @@ def test_earnings_rejects_dot_segment_traversal_tickers(tmp_path: Path) -> None:
             assert resp.status_code in (400, 404, 422)
     finally:
         app.dependency_overrides.clear()
+
+
+def test_default_watchlist_100_tickers_and_canonical_sector_mapping() -> None:
+    allowed_sectors = {
+        "Tech & AI",
+        "Semis",
+        "Software",
+        "Financials",
+        "Healthcare",
+        "Consumer",
+        "Energy & Ind",
+        "Fintech & Growth",
+    }
+
+    assert len(DEFAULT_WATCHLIST) == 100
+    assert len(set(DEFAULT_WATCHLIST)) == 100
+    assert set(WATCHLIST_SECTORS.keys()) == set(DEFAULT_WATCHLIST)
+
+    for sym in DEFAULT_WATCHLIST:
+        assert sym == sym.strip().upper()
+        sector = WATCHLIST_SECTORS[sym]
+        assert sector in allowed_sectors
+        assert get_ticker_sector(sym) == sector
+
+    # Verify all 8 sectors are populated
+    assert set(WATCHLIST_SECTORS.values()) == allowed_sectors
+
+    # Verify spot mappings and "Other" fallback
+    assert get_ticker_sector("nvda") == "Tech & AI"
+    assert get_ticker_sector(" JPM ") == "Financials"
+    assert get_ticker_sector("AVGO") == "Semis"
+    assert get_ticker_sector("CRWD") == "Software"
+    assert get_ticker_sector("LLY") == "Healthcare"
+    assert get_ticker_sector("COST") == "Consumer"
+    assert get_ticker_sector("XOM") == "Energy & Ind"
+    assert get_ticker_sector("COIN") == "Fintech & Growth"
+    assert get_ticker_sector("RKLB") == "Other"
+    assert get_ticker_sector("UNKNOWN99") == "Other"
+
+
+def test_earnings_screener_includes_sector_for_watchlist_and_extra_tickers(tmp_path: Path) -> None:
+    from app.services.earnings_service import us_market_today
+
+    today = us_market_today()
+    cache = SQLiteCache(tmp_path / "screener_sectors.sqlite3")
+    service = EarningsService(cache=cache, ttl_seconds=3600, provider=_ExplodingProvider())
+
+    def _minimal_report(sym: str) -> dict[str, object]:
+        return {
+            "ticker": sym,
+            "as_of": today.isoformat(),
+            "spot_price": 100.0,
+            "quarters_analyzed": 1,
+            "cached": False,
+            "summary": {
+                "avg_realized_move_pct": 4.2,
+                "median_realized_move_pct": 4.2,
+                "eps_beat_rate_pct": 100.0,
+                "gap_up_count": 1,
+                "gap_up_fade_rate_pct": 0.0,
+                "gap_down_count": 0,
+                "gap_down_bounce_rate_pct": None,
+                "avg_drift_5d_pct": 1.0,
+                "avg_drift_20d_pct": 2.0,
+            },
+            "options_implied": None,
+            "events": [
+                _make_screener_event(earnings_date="2026-11-18", day1_move_pct=4.2, gap_behavior="Gap-Up & Go")
+            ],
+        }
+
+    for sym in ("NVDA", "JPM", "RKLB"):
+        cache.set(f"earnings:{sym}:q12", _minimal_report(sym), ttl_seconds=3600)
+
+    app.dependency_overrides[get_earnings_service] = lambda: service
+    try:
+        client = TestClient(app)
+        resp = client.get("/api/v1/earnings/screener?quarters=12")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["watchlist_size"] == 100
+        assert data["cached_count"] == 3
+
+        by_sym = {row["ticker"]: row for row in data["items"]}
+        assert by_sym["NVDA"]["sector"] == "Tech & AI"
+        assert by_sym["JPM"]["sector"] == "Financials"
+        assert by_sym["RKLB"]["sector"] == "Other"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_prewarm_cold_cache_concurrent_workers_and_error_isolation(tmp_path: Path) -> None:
+    import threading
+
+    cache = SQLiteCache(tmp_path / "prewarm_concurrent.sqlite3")
+    stub = StubEarningsService(cache=cache)
+    call_lock = threading.Lock()
+    warmed_symbols: list[str] = []
+    orig_fetch = stub._fetch_and_compute
+
+    def _thread_safe_fetch(ticker_symbol: str, quarters: int) -> EarningsReportResponse:
+        with call_lock:
+            warmed_symbols.append(ticker_symbol)
+            return orig_fetch(ticker_symbol, quarters)
+
+    stub._fetch_and_compute = _thread_safe_fetch  # type: ignore[method-assign]
+
+    # Pre-seed NVDA so concurrent prewarm skips it
+    stub.get_earnings_report("NVDA", quarters=12)
+    warmed_symbols.clear()
+
+    summary = stub.prewarm_cold_cache(
+        tickers=("NVDA", "JPM", "XOM", "MISSING", "LLY", "COST"),
+        quarters=12,
+        upcoming_days=60,
+        inter_ticker_delay=0.0,
+        max_workers=3,
+    )
+
+    assert summary == {"upcoming_warmed": 1, "warmed": 4, "skipped": 1, "failed": 1}
+    assert set(warmed_symbols) == {"JPM", "XOM", "MISSING", "LLY", "COST"}
+    for sym in ("NVDA", "JPM", "XOM", "LLY", "COST"):
+        assert cache.get(f"earnings:{sym}:q12") is not None

@@ -20,3 +20,5 @@ services:
         value: "*"
       - key: PYTHONUNBUFFERED
         value: "1"
+      - key: CATALYST_CARD_BACKEND
+        value: pillow

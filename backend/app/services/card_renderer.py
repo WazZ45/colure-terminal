@@ -10,6 +10,7 @@ Rust ATM Greeks / Straddle Daily Theta Burn strip) and renders high-resolution
 from __future__ import annotations
 
 import html
+import logging
 import os
 import shutil
 import subprocess
@@ -18,6 +19,8 @@ from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 EDGE_CANDIDATES: tuple[Path, ...] = (
     Path(r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"),
@@ -956,7 +959,20 @@ def render_card_html(report: Mapping[str, Any] | Any) -> str:
 """
 
 
-def render_card_png_bytes(report: Mapping[str, Any] | Any, timeout_seconds: float = 30.0) -> bytes:
+def _resolve_card_backend() -> str:
+    """Return configured PNG card rendering backend: 'pillow', 'chromium', or 'auto'."""
+    raw = os.getenv("CATALYST_CARD_BACKEND", "").strip().lower()
+    if raw in ("pillow", "chromium", "auto"):
+        return raw
+    if raw:
+        logger.warning("Unknown CATALYST_CARD_BACKEND=%r; defaulting to 'auto'", raw)
+        return "auto"
+    if os.getenv("CATALYST_CARD_FALLBACK_PILLOW", "").strip() == "1":
+        return "auto"
+    return "chromium"
+
+
+def _render_card_png_chromium(report: Mapping[str, Any] | Any, timeout_seconds: float = 30.0) -> bytes:
     """Render an earnings report to 2x retina PNG bytes via headless Edge/Chrome."""
     browser = _find_browser()
     html_content = render_card_html(report)
@@ -1008,3 +1024,29 @@ def render_card_png_bytes(report: Mapping[str, Any] | Any, timeout_seconds: floa
             raise CardRenderError("Headless browser completed but produced no PNG output.")
 
         return out_png.read_bytes()
+
+
+def render_card_png_bytes(report: Mapping[str, Any] | Any, timeout_seconds: float = 30.0) -> bytes:
+    """Render an earnings report to 2x retina PNG bytes (2400x1350).
+
+    Backend selection via CATALYST_CARD_BACKEND:
+    - 'pillow': direct pure-Python Pillow renderer (<12MB RAM, ~80ms)
+    - 'auto': try headless Chromium first; fall back to Pillow on error unless
+      CATALYST_CARD_FALLBACK_PILLOW=0
+    - 'chromium' (or unset): headless Chromium/Edge only
+    """
+    backend = _resolve_card_backend()
+    if backend == "pillow":
+        from app.services.pillow_card_renderer import render_earnings_card_png_pillow
+
+        return render_earnings_card_png_pillow(report)
+
+    try:
+        return _render_card_png_chromium(report, timeout_seconds=timeout_seconds)
+    except (BrowserNotFoundError, CardRenderError) as exc:
+        if backend == "auto" and os.getenv("CATALYST_CARD_FALLBACK_PILLOW", "1").strip() != "0":
+            logger.warning("Chromium earnings card render failed (%s); falling back to Pillow.", exc)
+            from app.services.pillow_card_renderer import render_earnings_card_png_pillow
+
+            return render_earnings_card_png_pillow(report)
+        raise

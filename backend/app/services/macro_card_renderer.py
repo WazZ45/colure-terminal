@@ -11,7 +11,9 @@ Edge or Chrome/Chromium.
 from __future__ import annotations
 
 import html
+import logging
 import math
+import os
 import subprocess
 import tempfile
 from collections.abc import Mapping
@@ -23,7 +25,10 @@ from app.services.card_renderer import (
     BrowserNotFoundError,
     CardRenderError,
     _find_browser,
+    _resolve_card_backend,
 )
+
+logger = logging.getLogger(__name__)
 
 
 def _normalize_report(report: Mapping[str, Any] | Any) -> dict[str, Any]:
@@ -1006,7 +1011,7 @@ def render_macro_card_html(report: Mapping[str, Any] | Any) -> str:
 """
 
 
-def render_macro_card_png_bytes(
+def _render_macro_card_png_chromium(
     report: Mapping[str, Any] | Any,
     timeout_seconds: float = 30.0,
 ) -> bytes:
@@ -1061,3 +1066,32 @@ def render_macro_card_png_bytes(
             raise CardRenderError("Headless browser completed but produced no PNG output.")
 
         return out_png.read_bytes()
+
+
+def render_macro_card_png_bytes(
+    report: Mapping[str, Any] | Any,
+    timeout_seconds: float = 30.0,
+) -> bytes:
+    """Render a macro catalyst report to 2x retina PNG bytes (2400x1350).
+
+    Backend selection via CATALYST_CARD_BACKEND:
+    - 'pillow': direct pure-Python Pillow renderer (<12MB RAM, ~80ms)
+    - 'auto': try headless Chromium first; fall back to Pillow on error unless
+      CATALYST_CARD_FALLBACK_PILLOW=0
+    - 'chromium' (or unset): headless Chromium/Edge only
+    """
+    backend = _resolve_card_backend()
+    if backend == "pillow":
+        from app.services.pillow_card_renderer import render_macro_card_png_pillow
+
+        return render_macro_card_png_pillow(report)
+
+    try:
+        return _render_macro_card_png_chromium(report, timeout_seconds=timeout_seconds)
+    except (BrowserNotFoundError, CardRenderError) as exc:
+        if backend == "auto" and os.getenv("CATALYST_CARD_FALLBACK_PILLOW", "1").strip() != "0":
+            logger.warning("Chromium macro card render failed (%s); falling back to Pillow.", exc)
+            from app.services.pillow_card_renderer import render_macro_card_png_pillow
+
+            return render_macro_card_png_pillow(report)
+        raise

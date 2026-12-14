@@ -127,6 +127,7 @@ class UpcomingEarningsResponse(BaseModel):
 class ScreenerRow(BaseModel):
     ticker: str
     company_name: str | None = None
+    sector: str = "Other"
     as_of: str
     spot_price: float
     quarters_analyzed: int

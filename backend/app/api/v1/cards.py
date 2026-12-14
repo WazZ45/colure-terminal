@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+import logging
 import re
 import threading
 import time
@@ -16,14 +17,27 @@ from app.services.card_renderer import (
     render_card_png_bytes,
 )
 from app.services.earnings_service import EarningsService, TickerNotFoundError
+from app.services.providers import ProviderError
 
 router = APIRouter(prefix="/earnings", tags=["Cards"])
+logger = logging.getLogger(__name__)
 
 _SAFE_FILENAME_RE = re.compile(r"[^A-Za-z0-9._-]")
+_INTERNAL_PATH_RE = re.compile(
+    r"(?:[A-Za-z]:\\[^\s'\",;]+|/(?:usr|app|home|tmp|var|etc|opt|root|bin|lib)[^\s'\",;]*)"
+)
 _PNG_CACHE_MAX = 32
 _PNG_CACHE_TTL_SECONDS = 1800
 _PNG_CACHE_LOCK = threading.Lock()
 _PNG_CACHE: OrderedDict[tuple[str, int, str, float], tuple[bytes, float]] = OrderedDict()
+
+
+def _sanitize_error_detail(message: str, fallback: str) -> str:
+    """Avoid leaking raw filesystem paths in HTTP 503 error details."""
+    text = (message or "").strip()
+    if not text or _INTERNAL_PATH_RE.search(text):
+        return fallback
+    return text
 
 
 def _clear_png_cache() -> None:
@@ -64,6 +78,12 @@ def get_earnings_card_png(
         )
     except TickerNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ProviderError as exc:
+        logger.warning("Upstream market data unavailable for earnings card %s: %s", ticker, exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Upstream market data temporarily unavailable.",
+        ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -82,9 +102,19 @@ def get_earnings_card_png(
         try:
             png_bytes = render_card_png_bytes(report.model_dump())
         except BrowserNotFoundError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            logger.warning("Earnings card renderer browser unavailable: %s", exc)
+            raise HTTPException(
+                status_code=503,
+                detail=_sanitize_error_detail(
+                    str(exc), "Earnings card renderer is temporarily unavailable."
+                ),
+            ) from exc
         except CardRenderError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
+            logger.warning("Earnings card PNG render failed: %s", exc)
+            raise HTTPException(
+                status_code=503,
+                detail=_sanitize_error_detail(str(exc), "Unable to render earnings card."),
+            ) from exc
 
         with _PNG_CACHE_LOCK:
             _PNG_CACHE[png_key] = (png_bytes, now + _PNG_CACHE_TTL_SECONDS)

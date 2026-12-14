@@ -66,14 +66,6 @@
 
       <div class="topbar-right">
         <div class="export-actions">
-          <button
-            type="button"
-            class="btn btn-ghost btn-xs"
-            id="copy-link-btn"
-            title="Copy shareable link to current view"
-          >
-            Copy Link
-          </button>
           <button type="button" class="btn btn-ghost btn-xs" id="preview-card-btn" disabled>
             Preview Card
           </button>
@@ -104,8 +96,31 @@
       <aside class="left-rail">
         <div class="rail-section rail-watch">
           <div class="rail-section-head">
-            <span class="rail-title">Quick Watch</span>
-            <span id="pinned-watch-count" class="rail-badge mono hidden" title="Pinned custom tickers"></span>
+            <div class="rail-title-group">
+              <span class="rail-title">Quick Watch</span>
+              <span
+                id="watch-storage-hint"
+                class="rail-info-hint mono"
+                title="Saved locally in this browser — share link to sync across devices"
+                aria-label="Saved locally in this browser — share link to sync across devices"
+                tabindex="0"
+              >i</span>
+            </div>
+            <div class="rail-watch-actions">
+              <span id="pinned-watch-count" class="rail-badge mono hidden" title="Pinned custom tickers"></span>
+              <button
+                type="button"
+                id="share-watchlist-btn"
+                class="rail-share-btn"
+                title="Copy shareable Quick Watch link to sync across devices"
+                aria-label="Share Quick Watch link"
+              >
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M6.5 9.5L9.5 6.5M7.2 4.6L8.6 3.2a2.5 2.5 0 0 1 3.54 3.54l-1.4 1.4M8.8 11.4l-1.4 1.4a2.5 2.5 0 0 1-3.54-3.54l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>Share</span>
+              </button>
+            </div>
           </div>
           <div id="quick-tickers" class="watch-grid">
             <button type="button" class="watch-btn mono active" data-ticker="NVDA">NVDA</button>
@@ -989,36 +1004,116 @@
     <!-- CATALYST SCREENER WORKSPACE -->
     <section id="workspace-screener" class="workspace workspace-screener" aria-label="Catalyst Screener">
       <div class="content screener-content">
-        <!-- Screener Controls Bar -->
+        <!-- Screener Controls Bar (Two-Row BoardUI × Kobra Multi-Facet Filter Bar) -->
         <div class="screener-toolbar">
-          <div class="toolbar-group">
-            <span class="toolbar-label">Filter</span>
-            <div id="screener-filter-pills" class="seg-group" role="group" aria-label="Screener preset filter">
-              <button type="button" class="seg-btn active" data-filter="all">All</button>
-              <button type="button" class="seg-btn" data-filter="rich">Rich</button>
-              <button type="button" class="seg-btn" data-filter="fair">Fair</button>
-              <button type="button" class="seg-btn" data-filter="cheap">Cheap</button>
-              <button type="button" class="seg-btn" data-filter="momentum">Momentum</button>
-              <button type="button" class="seg-btn" data-filter="mean-rev">Mean-Rev</button>
+          <div class="screener-toolbar-row">
+            <div class="toolbar-group">
+              <span class="toolbar-label">Filter</span>
+              <div id="screener-filter-pills" class="seg-group" role="group" aria-label="Screener preset filter">
+                <button type="button" class="seg-btn active" data-filter="all">All</button>
+                <button type="button" class="seg-btn" data-filter="rich">Rich</button>
+                <button type="button" class="seg-btn" data-filter="fair">Fair</button>
+                <button type="button" class="seg-btn" data-filter="cheap">Cheap</button>
+                <button type="button" class="seg-btn" data-filter="momentum">Momentum</button>
+                <button type="button" class="seg-btn" data-filter="mean-rev">Mean-Rev</button>
+              </div>
+            </div>
+
+            <div class="screener-toolbar-right">
+              <div class="screener-search-box">
+                <span class="search-prefix mono" aria-hidden="true">$</span>
+                <input
+                  id="screener-search-input"
+                  type="text"
+                  placeholder="Filter ticker..."
+                  maxlength="10"
+                  spellcheck="false"
+                  autocomplete="off"
+                  aria-label="Filter screener by ticker symbol"
+                />
+              </div>
+
+              <form id="screener-add-form" class="screener-add-form" autocomplete="off">
+                <div class="screener-add-box">
+                  <span class="search-prefix mono" aria-hidden="true">+</span>
+                  <input
+                    id="screener-add-input"
+                    type="text"
+                    placeholder="Add ticker..."
+                    maxlength="10"
+                    spellcheck="false"
+                    aria-label="Add US ticker to screener"
+                  />
+                </div>
+                <button type="submit" id="screener-add-btn" class="btn btn-amber btn-xs" title="Fetch and add any US ticker to screener">
+                  + Add Ticker
+                </button>
+              </form>
+
+              <span id="screener-meta-badge" class="screener-meta-badge mono">Showing 0 / 0 cached tickers</span>
+              <button type="button" id="screener-refresh-btn" class="btn btn-ghost btn-xs" title="Reload cached screener table">
+                Refresh
+              </button>
             </div>
           </div>
 
-          <div class="screener-toolbar-right">
-            <div class="screener-search-box">
-              <span class="search-prefix mono" aria-hidden="true">$</span>
-              <input
-                id="screener-search-input"
-                type="text"
-                placeholder="Filter ticker..."
-                maxlength="10"
-                spellcheck="false"
-                autocomplete="off"
-                aria-label="Filter screener by ticker symbol"
-              />
+          <div class="screener-facets-row" aria-label="Multi-facet screener filters">
+            <div class="screener-facets-grid">
+              <label class="screener-facet">
+                <span class="screener-facet-lbl">Sector</span>
+                <select id="screener-sector-filter" class="screener-facet-select" aria-label="Filter by sector">
+                  <option value="">All Sectors</option>
+                  <option value="Tech &amp; AI">Tech &amp; AI</option>
+                  <option value="Semis">Semis</option>
+                  <option value="Software">Software</option>
+                  <option value="Financials">Financials</option>
+                  <option value="Healthcare">Healthcare</option>
+                  <option value="Consumer">Consumer</option>
+                  <option value="Energy &amp; Ind">Energy &amp; Ind</option>
+                  <option value="Fintech &amp; Growth">Fintech &amp; Growth</option>
+                  <option value="Other">Other</option>
+                </select>
+              </label>
+
+              <label class="screener-facet">
+                <span class="screener-facet-lbl">Upcoming</span>
+                <select id="screener-window-filter" class="screener-facet-select mono" aria-label="Filter by upcoming earnings window">
+                  <option value="">Any Window</option>
+                  <option value="7">Next 7D</option>
+                  <option value="14">Next 14D</option>
+                  <option value="30">Next 30D</option>
+                  <option value="60">Next 60D</option>
+                </select>
+              </label>
+
+              <label class="screener-facet">
+                <span class="screener-facet-lbl">Min Implied</span>
+                <select id="screener-implied-filter" class="screener-facet-select mono" aria-label="Filter by minimum implied move">
+                  <option value="">Any Implied</option>
+                  <option value="5">&ge; 5%</option>
+                  <option value="8">&ge; 8%</option>
+                  <option value="10">&ge; 10%</option>
+                </select>
+              </label>
+
+              <label class="screener-facet">
+                <span class="screener-facet-lbl">Min Beat %</span>
+                <select id="screener-beat-filter" class="screener-facet-select mono" aria-label="Filter by minimum EPS beat rate">
+                  <option value="">Any Beat</option>
+                  <option value="75">&ge; 75%</option>
+                  <option value="90">&ge; 90%</option>
+                </select>
+              </label>
             </div>
-            <span id="screener-meta-badge" class="screener-meta-badge mono">Showing 0 / 0 cached tickers</span>
-            <button type="button" id="screener-refresh-btn" class="btn btn-ghost btn-xs" title="Reload cached screener table">
-              Refresh
+
+            <button
+              type="button"
+              id="screener-reset-filters-btn"
+              class="btn btn-ghost btn-xs screener-reset-btn"
+              disabled
+              title="Reset all active screener filters"
+            >
+              Reset Filters
             </button>
           </div>
         </div>

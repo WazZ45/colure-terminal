@@ -501,10 +501,11 @@ def test_static_dashboard_v2_2_screener_and_deep_linking() -> None:
     ):
         assert f">{col}<" in index_html
 
-    # Copy Link button positioned left of Preview Card in top command bar
-    assert 'id="copy-link-btn"' in index_html
-    assert "Copy Link" in index_html
-    assert index_html.index('id="copy-link-btn"') < index_html.index('id="preview-card-btn"')
+    # Copy Link button removed from top command bar (leaving Preview Card, Export PNG, ET clock)
+    assert 'id="copy-link-btn"' not in index_html
+    assert "Copy Link" not in index_html
+    assert 'id="preview-card-btn"' in index_html
+    assert 'id="download-card-btn"' in index_html
 
     # Screener JS API contract, sorting, filtering, row navigation, and AbortController
     assert "/api/v1/earnings/screener?quarters=" in app_js
@@ -533,23 +534,22 @@ def test_static_dashboard_v2_2_screener_and_deep_linking() -> None:
     assert "▲" in app_js
     assert "▼" in app_js
 
-    # URL Deep-Linking & Copy Link JS handling
+    # URL Deep-Linking & Clipboard JS handling
     assert "parseUrlState(" in app_js
     assert "syncUrlState(" in app_js
     assert "applyUrlState(" in app_js
     assert "history.pushState" in app_js
     assert "history.replaceState" in app_js
     assert 'addEventListener("popstate"' in app_js
-    assert "copyCurrentLink" in app_js
+    assert "copyTextToClipboard(" in app_js
     assert "navigator.clipboard" in app_js
-    assert "Copied ✓" in app_js
 
-    # Screener & Copy Link CSS adheres to institutional charcoal theme
+    # Screener CSS adheres to institutional charcoal theme
     assert ".workspace-screener" in styles_css
     assert ".screener-toolbar" in styles_css
     assert ".screener-table" in styles_css
     assert ".screener-row" in styles_css
-    assert "#copy-link-btn.copied" in styles_css
+    assert "#copy-link-btn" not in styles_css
     assert "radial-gradient" not in styles_css
 
 
@@ -598,7 +598,8 @@ def test_static_dashboard_v4_skeletons_tooltips_responsive_toasts_and_no_jargon(
     assert 'e.key === "Escape"' in app_js
     assert 'id="toast-container"' in index_html
     assert "function showToast(" in app_js
-    assert "Link copied to clipboard" in app_js
+    assert "Card PNG downloaded" in app_js
+    assert "Watchlist link copied — open on any device to sync" in app_js
     assert ".toast-container" in styles_css
     for retry_id in (
         "earnings-retry-btn",
@@ -622,6 +623,8 @@ def test_static_dashboard_v4_skeletons_tooltips_responsive_toasts_and_no_jargon(
         "batch_etl",
         "FastAPI",
         "SQLite",
+        "Pillow",
+        "localStorage",
         ">RUST<",
         ">PY<",
     ):
@@ -763,6 +766,82 @@ def test_boardui_kobra_sparklines_crosshair_and_progressive_depth() -> None:
     assert ".kpi-board-grid" in styles_css
     assert ".pro-metrics-shell" in styles_css
     assert "radial-gradient" not in styles_css
+
+
+def test_static_dashboard_v6_export_png_facets_add_ticker_and_portable_watchlist() -> None:
+    """Verify Copy Link removal, Export PNG fetch+Blob UX, multi-facet Screener, and ?watch= sync."""
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
+    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+
+    # 1. Copy Link removed cleanly from top command bar
+    assert 'id="copy-link-btn"' not in index_html
+    assert "copyCurrentLink" not in app_js
+    assert "copy-link-btn" not in app_js
+
+    # 2. Reliable Export PNG (fetch + Blob download, Exporting... state, image/png check)
+    assert 'id="download-card-btn"' in index_html
+    assert 'id="modal-download-link"' in index_html
+    assert "async function handleCardPngDownload(" in app_js
+    assert "Exporting..." in app_js
+    assert 'contentType.includes("image/png")' in app_js
+    assert "Card PNG downloaded" in app_js
+    assert ".btn.is-exporting" in styles_css
+
+    # 3. Finviz / BoardUI Multi-Facet Screener Filters + Add Ticker + Sector Tag + CSV
+    for elem_id in (
+        "screener-sector-filter",
+        "screener-window-filter",
+        "screener-implied-filter",
+        "screener-beat-filter",
+        "screener-reset-filters-btn",
+        "screener-add-form",
+        "screener-add-input",
+        "screener-add-btn",
+    ):
+        assert f'id="{elem_id}"' in index_html
+
+    for sector in (
+        "Tech &amp; AI",
+        "Semis",
+        "Software",
+        "Financials",
+        "Healthcare",
+        "Consumer",
+        "Energy &amp; Ind",
+        "Fintech &amp; Growth",
+        "Other",
+    ):
+        assert sector in index_html
+
+    for facet_opt in ("Next 7D", "Next 14D", "Next 30D", "Next 60D", "Any Window", "Any Implied", "Any Beat"):
+        assert facet_opt in index_html
+
+    assert "VALID_SCREENER_SECTORS" in app_js
+    assert "function resetScreenerFilters(" in app_js
+    assert "async function handleScreenerAddTicker(" in app_js
+    assert "screener-sector-tag" in app_js
+    assert '"Sector"' in app_js
+    assert ".screener-facets-row" in styles_css
+    assert ".screener-sector-tag" in styles_css
+    assert ".screener-add-form" in styles_css
+
+    # 4. Portable Browser Watchlist (?watch=NVDA,MU,PLTR)
+    assert 'id="watch-storage-hint"' in index_html
+    assert 'id="share-watchlist-btn"' in index_html
+    assert "Saved locally in this browser — share link to sync across devices" in index_html
+    assert "localStorage" not in index_html
+    assert "function parseWatchParam(" in app_js
+    assert "function syncWatchlistFromUrl(" in app_js
+    assert "async function shareWatchlistLink(" in app_js
+    assert "/?watch=" in app_js
+    assert "Watchlist link copied — open on any device to sync" in app_js
+    assert "to Quick Watch" in app_js
+    assert ".rail-share-btn" in styles_css
+    assert ".rail-info-hint" in styles_css
+    assert "radial-gradient" not in styles_css
+
 
 
 

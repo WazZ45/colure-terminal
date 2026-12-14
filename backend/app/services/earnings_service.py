@@ -143,63 +143,134 @@ def _hydrate_upcoming_response(
     needs_eod_refresh = (cached_as_of != today_iso) or dropped_any
     return response, needs_eod_refresh
 
-DEFAULT_WATCHLIST: tuple[str, ...] = (
-    # Nasdaq-100 Mega-Cap & AI Leaders
-    "NVDA",
-    "AAPL",
-    "MSFT",
-    "AMZN",
-    "META",
-    "GOOGL",
-    "TSLA",
-    "AVGO",
-    "NFLX",
-    "COST",
-    # Semiconductors & AI Hardware
-    "AMD",
-    "MU",
-    "QCOM",
-    "INTC",
-    "TXN",
-    "AMAT",
-    "LRCX",
-    "KLAC",
-    "MRVL",
-    "ARM",
-    "TSM",
-    "ASML",
-    "SMCI",
-    # Cloud, Cyber & Enterprise AI Software
-    "PLTR",
-    "ORCL",
-    "CRM",
-    "ADBE",
-    "CSCO",
-    "CRWD",
-    "PANW",
-    "DDOG",
-    "NOW",
-    "SNOW",
-    "APP",
-    # High-Volume Growth, Fintech & Digital Platforms
-    "COIN",
-    "MSTR",
-    "HOOD",
-    "ABNB",
-    "UBER",
-    "SHOP",
-    # S&P 500 Institutional Sector Leaders (Financials, Healthcare, Consumer)
-    "JPM",
-    "GS",
-    "BAC",
-    "V",
-    "MA",
-    "LLY",
-    "UNH",
-    "WMT",
-    "HD",
-    "DIS",
+ALLOWED_SECTORS: tuple[str, ...] = (
+    "Tech & AI",
+    "Semis",
+    "Software",
+    "Financials",
+    "Healthcare",
+    "Consumer",
+    "Energy & Ind",
+    "Fintech & Growth",
 )
+
+WATCHLIST_SECTORS: dict[str, str] = {
+    # Tech & AI (12)
+    "NVDA": "Tech & AI",
+    "AAPL": "Tech & AI",
+    "MSFT": "Tech & AI",
+    "AMZN": "Tech & AI",
+    "META": "Tech & AI",
+    "GOOGL": "Tech & AI",
+    "TSLA": "Tech & AI",
+    "NFLX": "Tech & AI",
+    "CSCO": "Tech & AI",
+    "IBM": "Tech & AI",
+    "DELL": "Tech & AI",
+    "ANET": "Tech & AI",
+    # Semis (16)
+    "AVGO": "Semis",
+    "AMD": "Semis",
+    "MU": "Semis",
+    "QCOM": "Semis",
+    "INTC": "Semis",
+    "TXN": "Semis",
+    "AMAT": "Semis",
+    "LRCX": "Semis",
+    "KLAC": "Semis",
+    "MRVL": "Semis",
+    "ARM": "Semis",
+    "TSM": "Semis",
+    "ASML": "Semis",
+    "SMCI": "Semis",
+    "ON": "Semis",
+    "ADI": "Semis",
+    # Software (16)
+    "PLTR": "Software",
+    "ORCL": "Software",
+    "CRM": "Software",
+    "ADBE": "Software",
+    "CRWD": "Software",
+    "PANW": "Software",
+    "DDOG": "Software",
+    "NOW": "Software",
+    "SNOW": "Software",
+    "APP": "Software",
+    "NET": "Software",
+    "ZS": "Software",
+    "FTNT": "Software",
+    "WDAY": "Software",
+    "INTU": "Software",
+    "MDB": "Software",
+    # Financials (10)
+    "JPM": "Financials",
+    "GS": "Financials",
+    "BAC": "Financials",
+    "MS": "Financials",
+    "WFC": "Financials",
+    "C": "Financials",
+    "BLK": "Financials",
+    "SCHW": "Financials",
+    "AXP": "Financials",
+    "SPGI": "Financials",
+    # Healthcare (10)
+    "LLY": "Healthcare",
+    "UNH": "Healthcare",
+    "JNJ": "Healthcare",
+    "ABBV": "Healthcare",
+    "MRK": "Healthcare",
+    "TMO": "Healthcare",
+    "ABT": "Healthcare",
+    "ISRG": "Healthcare",
+    "AMGN": "Healthcare",
+    "PFE": "Healthcare",
+    # Consumer (12)
+    "COST": "Consumer",
+    "WMT": "Consumer",
+    "HD": "Consumer",
+    "DIS": "Consumer",
+    "NKE": "Consumer",
+    "MCD": "Consumer",
+    "SBUX": "Consumer",
+    "TGT": "Consumer",
+    "LOW": "Consumer",
+    "BKNG": "Consumer",
+    "CMG": "Consumer",
+    "LULU": "Consumer",
+    # Energy & Ind (12)
+    "XOM": "Energy & Ind",
+    "CVX": "Energy & Ind",
+    "COP": "Energy & Ind",
+    "SLB": "Energy & Ind",
+    "CAT": "Energy & Ind",
+    "DE": "Energy & Ind",
+    "GE": "Energy & Ind",
+    "HON": "Energy & Ind",
+    "RTX": "Energy & Ind",
+    "LMT": "Energy & Ind",
+    "BA": "Energy & Ind",
+    "UPS": "Energy & Ind",
+    # Fintech & Growth (12)
+    "V": "Fintech & Growth",
+    "MA": "Fintech & Growth",
+    "PYPL": "Fintech & Growth",
+    "COIN": "Fintech & Growth",
+    "MSTR": "Fintech & Growth",
+    "HOOD": "Fintech & Growth",
+    "ABNB": "Fintech & Growth",
+    "UBER": "Fintech & Growth",
+    "SHOP": "Fintech & Growth",
+    "DASH": "Fintech & Growth",
+    "SOFI": "Fintech & Growth",
+    "SPOT": "Fintech & Growth",
+}
+
+DEFAULT_WATCHLIST: tuple[str, ...] = tuple(WATCHLIST_SECTORS.keys())
+
+
+def get_ticker_sector(ticker: str) -> str:
+    """Return the canonical Screener sector label for a ticker, or 'Other' if unmapped."""
+    return WATCHLIST_SECTORS.get(ticker.strip().upper(), "Other")
 
 
 class TickerNotFoundError(ValueError):
@@ -659,13 +730,14 @@ class EarningsService:
         tickers: tuple[str, ...] | None = None,
         quarters: int = 12,
         upcoming_days: int = 60,
-        inter_ticker_delay: float = 0.25,
+        inter_ticker_delay: float = 0.15,
         sleep_fn: Callable[[float], None] = time.sleep,
+        max_workers: int = 3,
     ) -> dict[str, int]:
         """
         Politely warm missing cold-start cache entries (60D upcoming calendar +
-        full institutional watchlist) so fresh Render instances serve a deeply
-        populated Screener without blocking live requests.
+        full 100-ticker institutional watchlist) so fresh Render instances serve a
+        deeply populated Screener without blocking live requests or tripping rate limits.
         """
         summary = {"upcoming_warmed": 0, "warmed": 0, "skipped": 0, "failed": 0}
         upcoming_tickers: list[str] = []
@@ -710,15 +782,57 @@ class EarningsService:
                 continue
             pending_tickers.append(sym)
 
-        for idx, sym in enumerate(pending_tickers):
-            try:
-                self.get_earnings_report(sym, quarters=quarters, force_refresh=False)
-                summary["warmed"] += 1
-            except Exception as exc:
-                summary["failed"] += 1
-                logger.warning("Cold-start pre-warm failed for %s: %s", sym, exc)
-            if inter_ticker_delay > 0 and idx < len(pending_tickers) - 1:
-                sleep_fn(inter_ticker_delay)
+        effective_workers = max(1, int(max_workers))
+        use_concurrent = (
+            effective_workers > 1
+            and sleep_fn is time.sleep
+            and len(pending_tickers) > 1
+        )
+
+        if not use_concurrent:
+            for idx, sym in enumerate(pending_tickers):
+                try:
+                    self.get_earnings_report(sym, quarters=quarters, force_refresh=False)
+                    summary["warmed"] += 1
+                except Exception as exc:
+                    summary["failed"] += 1
+                    logger.warning("Cold-start pre-warm failed for %s: %s", sym, exc)
+                if inter_ticker_delay > 0 and idx < len(pending_tickers) - 1:
+                    sleep_fn(inter_ticker_delay)
+            return summary
+
+        queue_lock = threading.Lock()
+        summary_lock = threading.Lock()
+        next_idx = 0
+        total_pending = len(pending_tickers)
+
+        def _prewarm_worker() -> None:
+            nonlocal next_idx
+            while True:
+                with queue_lock:
+                    if next_idx >= total_pending:
+                        return
+                    sym = pending_tickers[next_idx]
+                    next_idx += 1
+                    has_more = next_idx < total_pending
+
+                try:
+                    self.get_earnings_report(sym, quarters=quarters, force_refresh=False)
+                    with summary_lock:
+                        summary["warmed"] += 1
+                except Exception as exc:
+                    with summary_lock:
+                        summary["failed"] += 1
+                    logger.warning("Cold-start pre-warm failed for %s: %s", sym, exc)
+
+                if inter_ticker_delay > 0 and has_more:
+                    sleep_fn(inter_ticker_delay)
+
+        worker_count = min(effective_workers, total_pending)
+        with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="prewarm") as pool:
+            futures = [pool.submit(_prewarm_worker) for _ in range(worker_count)]
+            for fut in as_completed(futures):
+                fut.result()
 
         return summary
 
@@ -822,6 +936,7 @@ class EarningsService:
                 ScreenerRow(
                     ticker=report.ticker,
                     company_name=report.company_name,
+                    sector=get_ticker_sector(sym),
                     as_of=report.as_of,
                     spot_price=report.spot_price,
                     quarters_analyzed=report.quarters_analyzed,
@@ -922,7 +1037,7 @@ class EarningsService:
         items: list[UpcomingEarningsItem] = []
         failed_count = 0
 
-        with ThreadPoolExecutor(max_workers=6) as pool:
+        with ThreadPoolExecutor(max_workers=10) as pool:
             futures = {
                 pool.submit(self._fetch_single_upcoming, sym, now_et, days): sym
                 for sym in watchlist

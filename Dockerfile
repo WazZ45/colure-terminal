@@ -24,7 +24,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app/backend \
     PORT=8000 \
     CACHE_DB_PATH=/app/data/cache.sqlite3 \
-    CATALYST_BROWSER_PATH=/usr/bin/chromium
+    CATALYST_BROWSER_PATH=/usr/bin/chromium \
+    CATALYST_CARD_BACKEND=auto
 
 WORKDIR /app
 

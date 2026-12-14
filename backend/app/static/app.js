@@ -20,7 +20,26 @@
   function isValidCustomMacroAsset(sym) {
     return MACRO_CUSTOM_TICKER_RE.test(sym) && !sym.includes("..");
   }
+
+  function isValidStrictTicker(sym) {
+    return MACRO_CUSTOM_TICKER_RE.test(sym) && !sym.includes("..");
+  }
+
   const VALID_SCREENER_FILTERS = new Set(["all", "rich", "fair", "cheap", "momentum", "mean-rev"]);
+  const VALID_SCREENER_SECTORS = new Set([
+    "Tech & AI",
+    "Semis",
+    "Software",
+    "Financials",
+    "Healthcare",
+    "Consumer",
+    "Energy & Ind",
+    "Fintech & Growth",
+    "Other",
+  ]);
+  const VALID_SCREENER_WINDOWS = new Set(["7", "14", "30", "60"]);
+  const VALID_SCREENER_IMPLIED = new Set(["5", "8", "10"]);
+  const VALID_SCREENER_BEAT = new Set(["75", "90"]);
   const VALID_SCREENER_SORT_KEYS = new Set([
     "ticker",
     "spot_price",
@@ -58,6 +77,10 @@
     screenerItems: [],
     screenerMeta: { as_of: null, quarters: 12, watchlist_size: 0, cached_count: 0 },
     screenerFilter: "all",
+    screenerSector: "",
+    screenerWindow: "",
+    screenerMinImplied: "",
+    screenerMinBeat: "",
     screenerSearch: "",
     screenerSortKey: "days_until_earnings",
     screenerSortDir: "asc",
@@ -354,6 +377,97 @@
     showToast(`Removed ${sym} from Quick Watch`, "info");
   }
 
+  function parseWatchParam(rawWatch) {
+    if (!rawWatch) return [];
+    const seen = new Set();
+    const cleaned = [];
+    for (const part of String(rawWatch).split(",")) {
+      const sym = part.trim().toUpperCase();
+      if (sym && isValidStrictTicker(sym) && !seen.has(sym)) {
+        seen.add(sym);
+        cleaned.push(sym);
+        if (cleaned.length >= 20) break;
+      }
+    }
+    return cleaned;
+  }
+
+  function syncWatchlistFromUrl(watchTickers) {
+    if (!Array.isArray(watchTickers) || !watchTickers.length) return 0;
+    const merged = [];
+    const seen = new Set();
+    for (const sym of [...watchTickers, ...state.pinnedTickers]) {
+      if (isValidStrictTicker(sym) && !seen.has(sym)) {
+        seen.add(sym);
+        merged.push(sym);
+        if (merged.length >= 20) break;
+      }
+    }
+    state.pinnedTickers = merged;
+    savePinnedTickers();
+    renderQuickWatch();
+    const count = watchTickers.length;
+    showToast(`Synced ${count} ${count === 1 ? "ticker" : "tickers"} to Quick Watch`, "success");
+    return count;
+  }
+
+  async function copyTextToClipboard(text) {
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        // fall through to textarea fallback
+      }
+    }
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.top = "-9999px";
+      ta.style.left = "-9999px";
+      document.body.appendChild(ta);
+      ta.select();
+      const copied = document.execCommand("copy");
+      document.body.removeChild(ta);
+      return Boolean(copied);
+    } catch {
+      return false;
+    }
+  }
+
+  let shareWatchlistTimer = null;
+
+  async function shareWatchlistLink() {
+    const source = state.pinnedTickers.length > 0 ? state.pinnedTickers : DEFAULT_WATCH_TICKERS;
+    const validTickers = source.filter((sym) => isValidStrictTicker(sym)).slice(0, 20);
+    if (!validTickers.length) return;
+
+    const shareUrl = `${window.location.origin}/?watch=${validTickers.join(",")}`;
+    const copied = await copyTextToClipboard(shareUrl);
+
+    const btn = $("share-watchlist-btn");
+    if (btn) {
+      const labelEl = btn.querySelector("span");
+      if (shareWatchlistTimer) clearTimeout(shareWatchlistTimer);
+      btn.classList.toggle("copied", copied);
+      if (labelEl) labelEl.textContent = copied ? "Copied" : "Failed";
+      shareWatchlistTimer = setTimeout(() => {
+        btn.classList.remove("copied");
+        if (labelEl) labelEl.textContent = "Share";
+        shareWatchlistTimer = null;
+      }, 1500);
+    }
+
+    showToast(
+      copied
+        ? "Watchlist link copied — open on any device to sync"
+        : "Unable to copy watchlist link",
+      copied ? "success" : "error"
+    );
+  }
+
   // --- RFC-4180 & Formula-Safe Client-Side CSV Export ---
   function escapeCsvCell(val) {
     if (val === null || val === undefined) return "";
@@ -472,6 +586,7 @@
     const headers = [
       "Ticker",
       "Company",
+      "Sector",
       "Spot Price",
       "Next Earnings",
       "Days Until",
@@ -489,6 +604,7 @@
     const rows = items.map((item) => [
       item.ticker ?? "",
       item.company_name ?? "",
+      item.sector ?? "Other",
       isFiniteNum(item.spot_price) ? Number(item.spot_price) : "",
       item.next_earnings_date ?? "",
       isFiniteNum(item.days_until_earnings) ? Number(item.days_until_earnings) : "",
@@ -844,6 +960,18 @@
     const rawFilter = (params.get("filter") || "").trim().toLowerCase();
     const filter = VALID_SCREENER_FILTERS.has(rawFilter) ? rawFilter : "all";
 
+    const rawSector = (params.get("sector") || "").trim();
+    const sector = VALID_SCREENER_SECTORS.has(rawSector) ? rawSector : "";
+
+    const rawWindow = (params.get("window") || "").trim();
+    const windowDays = VALID_SCREENER_WINDOWS.has(rawWindow) ? rawWindow : "";
+
+    const rawMinImplied = (params.get("min_implied") || "").trim();
+    const minImplied = VALID_SCREENER_IMPLIED.has(rawMinImplied) ? rawMinImplied : "";
+
+    const rawMinBeat = (params.get("min_beat") || "").trim();
+    const minBeat = VALID_SCREENER_BEAT.has(rawMinBeat) ? rawMinBeat : "";
+
     const rawSort = (params.get("sort") || "").trim();
     const sort = VALID_SCREENER_SORT_KEYS.has(rawSort) ? rawSort : "days_until_earnings";
 
@@ -856,8 +984,26 @@
         : "desc";
 
     const searchQ = (params.get("search") || params.get("q") || "").trim().toUpperCase().slice(0, 10);
+    const watch = parseWatchParam(params.get("watch"));
 
-    return { tab, ticker, quarters, event, asset, vixMin, vixMax, filter, sort, dir, search: searchQ };
+    return {
+      tab,
+      ticker,
+      quarters,
+      event,
+      asset,
+      vixMin,
+      vixMax,
+      filter,
+      sector,
+      windowDays,
+      minImplied,
+      minBeat,
+      sort,
+      dir,
+      search: searchQ,
+      watch,
+    };
   }
 
   function buildUrlForState() {
@@ -874,6 +1020,18 @@
       params.set("tab", "screener");
       if (state.screenerFilter && state.screenerFilter !== "all") {
         params.set("filter", state.screenerFilter);
+      }
+      if (state.screenerSector) {
+        params.set("sector", state.screenerSector);
+      }
+      if (state.screenerWindow) {
+        params.set("window", state.screenerWindow);
+      }
+      if (state.screenerMinImplied) {
+        params.set("min_implied", state.screenerMinImplied);
+      }
+      if (state.screenerMinBeat) {
+        params.set("min_beat", state.screenerMinBeat);
       }
       params.set("sort", state.screenerSortKey);
       params.set("dir", state.screenerSortDir);
@@ -915,6 +1073,10 @@
   }
 
   function applyUrlState(parsed, { historyMode = null } = {}) {
+    if (Array.isArray(parsed.watch) && parsed.watch.length > 0) {
+      syncWatchlistFromUrl(parsed.watch);
+    }
+
     state.ticker = parsed.ticker;
     state.quarters = parsed.quarters;
     state.macroEvent = parsed.event;
@@ -922,6 +1084,10 @@
     state.macroVixMin = parsed.vixMin;
     state.macroVixMax = parsed.vixMax;
     state.screenerFilter = parsed.filter;
+    state.screenerSector = parsed.sector || "";
+    state.screenerWindow = parsed.windowDays || "";
+    state.screenerMinImplied = parsed.minImplied || "";
+    state.screenerMinBeat = parsed.minBeat || "";
     state.screenerSortKey = parsed.sort;
     state.screenerSortDir = parsed.dir;
     state.screenerSearch = parsed.search;
@@ -968,54 +1134,91 @@
     }
   }
 
-  let copyLinkTimer = null;
+  // --- Reliable Card PNG Fetch + Blob Download ---
+  async function handleCardPngDownload(e, btnEl) {
+    if (e && typeof e.preventDefault === "function") {
+      e.preventDefault();
+    }
+    if (!btnEl) return;
+    if (
+      btnEl.classList.contains("disabled") ||
+      btnEl.getAttribute("aria-disabled") === "true" ||
+      btnEl.dataset.exporting === "true"
+    ) {
+      return;
+    }
 
-  async function copyCurrentLink() {
-    syncUrlState("replace");
-    const url = window.location.href;
-    let copied = false;
+    let url = btnEl.getAttribute("href") || "";
+    let filename = btnEl.getAttribute("download") || "";
 
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      try {
-        await navigator.clipboard.writeText(url);
-        copied = true;
-      } catch {
-        copied = false;
+    if (state.activeTab === "macro") {
+      if (!state.currentMacroReport) return;
+      url = buildMacroCardUrl(true);
+      filename = `${state.macroEvent}_${state.macroAsset}_macro_card.png`;
+    } else if (state.activeTab === "earnings") {
+      if (!state.currentReport) return;
+      const ticker = String(state.currentReport.ticker || state.ticker).replace(/[^A-Za-z0-9._-]/g, "");
+      url = `/api/v1/earnings/${encodeURIComponent(ticker)}/card.png?download=true&quarters=${encodeURIComponent(
+        state.quarters
+      )}`;
+      filename = `${ticker}_earnings_card.png`;
+    } else if (!url || url === "#") {
+      return;
+    }
+
+    if (!filename) {
+      filename = "catalyst_card.png";
+    }
+
+    const originalText = btnEl.textContent.trim() || "Export PNG";
+    btnEl.dataset.exporting = "true";
+    btnEl.classList.add("is-exporting");
+    btnEl.setAttribute("aria-busy", "true");
+    btnEl.textContent = "Exporting...";
+
+    try {
+      const resp = await fetch(url, { cache: "no-store" });
+      if (!resp.ok) {
+        let friendlyErr = "Card PNG export is temporarily unavailable. Please try again shortly.";
+        if (resp.status === 429) {
+          friendlyErr = "Too many card exports — please wait a moment and try again.";
+        } else if (resp.status === 404) {
+          friendlyErr = "Snapshot card is unavailable for this selection.";
+        } else if (resp.status === 400 || resp.status === 422) {
+          friendlyErr = "Invalid parameters for card export.";
+        }
+        throw new Error(friendlyErr);
       }
-    }
 
-    if (!copied) {
-      try {
-        const ta = document.createElement("textarea");
-        ta.value = url;
-        ta.setAttribute("readonly", "");
-        ta.style.position = "fixed";
-        ta.style.top = "-9999px";
-        ta.style.left = "-9999px";
-        document.body.appendChild(ta);
-        ta.select();
-        copied = document.execCommand("copy");
-        document.body.removeChild(ta);
-      } catch {
-        copied = false;
+      const contentType = (resp.headers.get("content-type") || "").toLowerCase();
+      if (!contentType.includes("image/png")) {
+        throw new Error("Unable to export card image right now. Please try again.");
       }
-    }
 
-    const btn = $("copy-link-btn");
-    if (btn) {
-      if (copyLinkTimer) clearTimeout(copyLinkTimer);
-      btn.textContent = copied ? "Copied ✓" : "Copy Failed";
-      btn.classList.toggle("copied", copied);
-      copyLinkTimer = setTimeout(() => {
-        btn.textContent = "Copy Link";
-        btn.classList.remove("copied");
-        copyLinkTimer = null;
-      }, 1500);
+      const blob = await resp.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = blobUrl;
+      link.download = filename;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1500);
+
+      showToast("Card PNG downloaded", "success");
+    } catch (err) {
+      const msg =
+        err && err.message && !/^failed to fetch$/i.test(err.message)
+          ? err.message
+          : "Unable to export card PNG right now. Please try again.";
+      showToast(msg, "error");
+    } finally {
+      delete btnEl.dataset.exporting;
+      btnEl.classList.remove("is-exporting");
+      btnEl.removeAttribute("aria-busy");
+      btnEl.textContent = originalText;
     }
-    showToast(
-      copied ? "Link copied to clipboard" : "Unable to copy link to clipboard",
-      copied ? "success" : "error"
-    );
   }
 
   // --- Tab Switching ---
@@ -2990,10 +3193,55 @@
   let screenerAbortController = null;
   let screenerRequestSeq = 0;
 
+  function hasActiveScreenerFilters() {
+    return Boolean(
+      (state.screenerFilter && state.screenerFilter !== "all") ||
+        state.screenerSearch ||
+        state.screenerSector ||
+        state.screenerWindow ||
+        state.screenerMinImplied ||
+        state.screenerMinBeat
+    );
+  }
+
   function syncScreenerControls() {
     document.querySelectorAll("#screener-filter-pills .seg-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.filter === state.screenerFilter);
     });
+
+    const facetBindings = [
+      { id: "screener-sector-filter", val: state.screenerSector },
+      { id: "screener-window-filter", val: state.screenerWindow },
+      { id: "screener-implied-filter", val: state.screenerMinImplied },
+      { id: "screener-beat-filter", val: state.screenerMinBeat },
+    ];
+    facetBindings.forEach(({ id, val }) => {
+      const el = $(id);
+      if (!el) return;
+      el.value = val || "";
+      el.classList.toggle("is-filtered", Boolean(val));
+    });
+
+    const resetBtn = $("screener-reset-filters-btn");
+    if (resetBtn) {
+      const active = hasActiveScreenerFilters();
+      resetBtn.disabled = !active;
+      resetBtn.classList.toggle("is-active", active);
+    }
+  }
+
+  function resetScreenerFilters() {
+    state.screenerFilter = "all";
+    state.screenerSearch = "";
+    state.screenerSector = "";
+    state.screenerWindow = "";
+    state.screenerMinImplied = "";
+    state.screenerMinBeat = "";
+    const searchInput = $("screener-search-input");
+    if (searchInput) searchInput.value = "";
+    syncScreenerControls();
+    if (state.screenerItems.length) renderScreenerTable();
+    syncUrlState("replace");
   }
 
   function valuationRank(val) {
@@ -3007,12 +3255,34 @@
   function getFilteredSortedScreenerItems() {
     const filter = state.screenerFilter;
     const search = state.screenerSearch.trim().toUpperCase();
+    const sector = state.screenerSector;
+    const maxWindowDays = state.screenerWindow ? Number(state.screenerWindow) : null;
+    const minImplied = state.screenerMinImplied ? Number(state.screenerMinImplied) : null;
+    const minBeat = state.screenerMinBeat ? Number(state.screenerMinBeat) : null;
 
     const filtered = state.screenerItems.filter((item) => {
       if (search) {
         const symMatch = String(item.ticker || "").toUpperCase().includes(search);
         const nameMatch = String(item.company_name || "").toUpperCase().includes(search);
-        if (!symMatch && !nameMatch) return false;
+        const sectorMatch = String(item.sector || "").toUpperCase().includes(search);
+        if (!symMatch && !nameMatch && !sectorMatch) return false;
+      }
+      if (sector) {
+        const itemSector = String(item.sector || "Other");
+        if (itemSector !== sector) return false;
+      }
+      if (maxWindowDays !== null) {
+        if (!isFiniteNum(item.days_until_earnings)) return false;
+        const d = Number(item.days_until_earnings);
+        if (d < 0 || d > maxWindowDays) return false;
+      }
+      if (minImplied !== null) {
+        if (!isFiniteNum(item.implied_move_pct)) return false;
+        if (Math.abs(Number(item.implied_move_pct)) < minImplied) return false;
+      }
+      if (minBeat !== null) {
+        if (!isFiniteNum(item.eps_beat_rate_pct)) return false;
+        if (Number(item.eps_beat_rate_pct) < minBeat) return false;
       }
       if (filter === "rich" || filter === "fair" || filter === "cheap") {
         return String(item.valuation_vs_history || "").toLowerCase() === filter;
@@ -3101,15 +3371,67 @@
     clearScreenerAutoRefresh();
     const watchlistSize = Number(state.screenerMeta.watchlist_size || 0);
     const cachedCount = Number(state.screenerMeta.cached_count || 0);
-    if (state.tab !== "screener" || watchlistSize <= 0 || cachedCount >= watchlistSize) {
+    if (state.activeTab !== "screener" || watchlistSize <= 0 || cachedCount >= watchlistSize) {
       return;
     }
     screenerAutoRefreshTimer = setTimeout(() => {
       screenerAutoRefreshTimer = null;
-      if (state.tab === "screener" && !state.screenerLoading) {
+      if (state.activeTab === "screener" && !state.screenerLoading) {
         loadScreener(state.quarters, false);
       }
     }, 8000);
+  }
+
+  async function handleScreenerAddTicker(e) {
+    if (e && typeof e.preventDefault === "function") {
+      e.preventDefault();
+    }
+    const input = $("screener-add-input");
+    const btn = $("screener-add-btn");
+    if (!input || !btn || btn.disabled) return;
+
+    const sym = input.value.trim().toUpperCase();
+    if (!sym || !isValidStrictTicker(sym)) {
+      showToast("Enter a valid US ticker symbol (e.g. RKLB, NVO)", "error");
+      input.focus();
+      return;
+    }
+
+    const originalLabel = btn.textContent.trim() || "+ Add Ticker";
+    btn.disabled = true;
+    btn.textContent = "Adding...";
+
+    try {
+      const url = `/api/v1/earnings/${encodeURIComponent(sym)}?quarters=${encodeURIComponent(state.quarters)}`;
+      const resp = await fetch(url);
+      if (resp.ok) markApiOnline();
+      if (!resp.ok) {
+        let msg = `Unable to add ${sym} right now. Please try again.`;
+        if (resp.status === 404) {
+          msg = `Ticker ${sym} not found.`;
+        } else if (resp.status === 400 || resp.status === 422) {
+          msg = `Invalid ticker symbol: ${sym}`;
+        }
+        throw new Error(msg);
+      }
+
+      input.value = "";
+      await loadScreener(state.quarters, false);
+      const visibleNow = getFilteredSortedScreenerItems().some(
+        (it) => String(it.ticker || "").toUpperCase() === sym
+      );
+      showToast(
+        visibleNow
+          ? `Added ${sym} to Screener`
+          : `Added ${sym} to Screener (reset filters to view)`,
+        "success"
+      );
+    } catch (err) {
+      showToast(err && err.message ? err.message : `Unable to add ${sym} to Screener`, "error");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = originalLabel;
+    }
   }
 
   async function loadScreener(quarters = state.quarters, notify = false) {
@@ -3224,6 +3546,10 @@
     tbody.innerHTML = rows
       .map((item) => {
         const sym = String(item.ticker || "");
+        const sectorLabel = String(item.sector || "").trim();
+        const sectorTag = sectorLabel
+          ? `<span class="screener-sector-tag">${escapeHtml(sectorLabel)}</span>`
+          : "";
         const staleTag = item.stale
           ? '<span class="stale-tag mono" title="Cached report has passed TTL">STALE</span>'
           : "";
@@ -3305,6 +3631,7 @@
               <div class="screener-ticker-wrap">
                 <span class="screener-ticker-cell">
                   <span class="screener-ticker-sym mono">${escapeHtml(sym)}</span>
+                  ${sectorTag}
                   ${staleTag}
                 </span>
                 ${
@@ -3355,10 +3682,14 @@
       btn.addEventListener("click", () => setTab(btn.dataset.tab, { historyMode: "push" }));
     });
 
-    // Copy Link Button
-    const copyLinkBtn = $("copy-link-btn");
-    if (copyLinkBtn) {
-      copyLinkBtn.addEventListener("click", copyCurrentLink);
+    // Reliable Export PNG (fetch + Blob download)
+    const downloadCardBtn = $("download-card-btn");
+    if (downloadCardBtn) {
+      downloadCardBtn.addEventListener("click", (e) => handleCardPngDownload(e, downloadCardBtn));
+    }
+    const modalDownloadLink = $("modal-download-link");
+    if (modalDownloadLink) {
+      modalDownloadLink.addEventListener("click", (e) => handleCardPngDownload(e, modalDownloadLink));
     }
 
     // Universal Ticker Search + Instant Autocomplete
@@ -3562,6 +3893,11 @@
       watchToggleBtn.addEventListener("click", () => {
         toggleWatchTicker(state.ticker);
       });
+    }
+
+    const shareWatchlistBtn = $("share-watchlist-btn");
+    if (shareWatchlistBtn) {
+      shareWatchlistBtn.addEventListener("click", shareWatchlistLink);
     }
 
     // Interactive Post-Earnings IV Crush & Straddle Simulator Controls
@@ -3797,9 +4133,38 @@
     if (screenerSearchInput) {
       screenerSearchInput.addEventListener("input", () => {
         state.screenerSearch = screenerSearchInput.value.trim().toUpperCase();
+        syncScreenerControls();
         if (state.screenerItems.length) renderScreenerTable();
         syncUrlState("replace");
       });
+    }
+
+    const screenerFacetControls = [
+      { id: "screener-sector-filter", prop: "screenerSector", validSet: VALID_SCREENER_SECTORS },
+      { id: "screener-window-filter", prop: "screenerWindow", validSet: VALID_SCREENER_WINDOWS },
+      { id: "screener-implied-filter", prop: "screenerMinImplied", validSet: VALID_SCREENER_IMPLIED },
+      { id: "screener-beat-filter", prop: "screenerMinBeat", validSet: VALID_SCREENER_BEAT },
+    ];
+    screenerFacetControls.forEach(({ id, prop, validSet }) => {
+      const el = $(id);
+      if (!el) return;
+      el.addEventListener("change", () => {
+        const val = el.value.trim();
+        state[prop] = validSet.has(val) ? val : "";
+        syncScreenerControls();
+        if (state.screenerItems.length) renderScreenerTable();
+        syncUrlState("replace");
+      });
+    });
+
+    const screenerResetBtn = $("screener-reset-filters-btn");
+    if (screenerResetBtn) {
+      screenerResetBtn.addEventListener("click", resetScreenerFilters);
+    }
+
+    const screenerAddForm = $("screener-add-form");
+    if (screenerAddForm) {
+      screenerAddForm.addEventListener("submit", handleScreenerAddTicker);
     }
 
     document.querySelectorAll("#screener-table thead th.sortable").forEach((th) => {
