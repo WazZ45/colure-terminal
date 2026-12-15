@@ -6,8 +6,10 @@ import { showToast } from "./utils.js";
 
 export function buildMacroCardUrl(download = false) {
   const params = new URLSearchParams({ asset: state.macroAsset });
-  const vMin = $("macro-vix-min").value.trim();
-  const vMax = $("macro-vix-max").value.trim();
+  const vMinEl = $("macro-vix-min");
+  const vMaxEl = $("macro-vix-max");
+  const vMin = vMinEl ? vMinEl.value.trim() : "";
+  const vMax = vMaxEl ? vMaxEl.value.trim() : "";
   state.macroVixMin = vMin;
   state.macroVixMax = vMax;
   state.lastMacroQueryKey = `${state.macroEvent}|${state.macroAsset}|${vMin}|${vMax}`;

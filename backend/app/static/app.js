@@ -515,17 +515,22 @@ function init() {
       loadMacroReport();
     });
   }
-  $("macro-run-btn").addEventListener("click", () => {
-    syncUrlState("push");
-    loadMacroReport();
-  });
-  $("macro-retry-btn").addEventListener("click", () => {
-    loadMacroUpcoming();
-    loadMacroReport();
-  });
+  const macroRunBtn = $("macro-run-btn");
+  if (macroRunBtn) {
+    macroRunBtn.addEventListener("click", () => {
+      syncUrlState("push");
+      loadMacroReport();
+    });
+  }
+  const macroRetryBtn = $("macro-retry-btn");
+  if (macroRetryBtn) {
+    macroRetryBtn.addEventListener("click", () => {
+      loadMacroUpcoming();
+      loadMacroReport();
+    });
+  }
 
-  // Allow Enter key in VIX inputs to run Macro study, and keep card export URL synced
-  [$("macro-vix-min"), $("macro-vix-max")].forEach((inp) => {
+  [$("macro-vix-min"), $("macro-vix-max")].filter(Boolean).forEach((inp) => {
     inp.addEventListener("input", () => {
       syncTopbarCardActions();
       if (state.activeTab === "macro") syncUrlState("replace");

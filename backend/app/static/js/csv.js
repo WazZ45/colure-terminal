@@ -104,7 +104,6 @@ export function exportMacroCsv() {
     "Reaction Date",
     isBps ? "Day-1 Yield Delta (bps)" : "Day-1 Move %",
     isBps ? "5D Yield Delta (bps)" : "5D Drift %",
-    "T-1 VIX",
     "Macro Value",
   ];
   const rows = events.map((ev) => [
@@ -112,7 +111,6 @@ export function exportMacroCsv() {
     ev.reaction_date ?? "",
     isFiniteNum(ev.day1_move_pct) ? Number(ev.day1_move_pct) : "",
     isFiniteNum(ev.drift_5d_pct) ? Number(ev.drift_5d_pct) : "",
-    isFiniteNum(ev.vix_prior_close) ? Number(ev.vix_prior_close) : "",
     isFiniteNum(ev.fred_value) ? Number(ev.fred_value) : "",
   ]);
   downloadCsv(`${evName}_${assetName}_macro_reactions.csv`, headers, rows);

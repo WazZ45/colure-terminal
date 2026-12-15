@@ -205,8 +205,10 @@ export async function loadMacroReport() {
   $("macro-loading").classList.remove("hidden");
 
   const params = new URLSearchParams({ asset: state.macroAsset });
-  const vMin = $("macro-vix-min").value.trim();
-  const vMax = $("macro-vix-max").value.trim();
+  const vMinEl = $("macro-vix-min");
+  const vMaxEl = $("macro-vix-max");
+  const vMin = vMinEl ? vMinEl.value.trim() : "";
+  const vMax = vMaxEl ? vMaxEl.value.trim() : "";
   state.macroVixMin = vMin;
   state.macroVixMax = vMax;
   state.lastMacroQueryKey = `${state.macroEvent}|${state.macroAsset}|${vMin}|${vMax}`;
@@ -300,9 +302,7 @@ export function renderMacroReport(data) {
 
   $("macro-kpi-count").textContent = String(s.events_analyzed ?? events.length);
   $("macro-kpi-asof").textContent = data.as_of ? t("common.as_of", { date: fmtDateShort(data.as_of) }) : "--";
-  const vMin = $("macro-vix-min").value.trim();
-  const vMax = $("macro-vix-max").value.trim();
-  $("macro-kpi-filter").textContent = vMin || vMax ? `T-1 VIX: ${vMin || "0"}–${vMax || "∞"}` : t("macro.kpi.all_vix");
+  $("macro-kpi-filter").textContent = t("macro.kpi.all_vix");
 
   if ($("macro-kpi-abs-lbl")) $("macro-kpi-abs-lbl").textContent = isBps ? t("macro.kpi.abs_yield") : t("macro.kpi.abs_move");
   if ($("macro-kpi-abs-tag")) $("macro-kpi-abs-tag").textContent = isBps ? t("macro.kpi.abs_tag_bps") : t("macro.kpi.abs_tag_move");
@@ -447,13 +447,12 @@ export function renderMacroTable(events, isBps = false) {
           <td class="mono text-secondary">${escapeHtml(fmtDateShort(ev.reaction_date))}</td>
           <td class="num mono cell-strong ${macroSignClass(ev.day1_move_pct, isBps)}">${fmtMacroVal(ev.day1_move_pct, isBps, { signed: true, arrow: true })}</td>
           <td class="num mono ${macroSignClass(ev.drift_5d_pct, isBps)}">${fmtMacroVal(ev.drift_5d_pct, isBps, { signed: true })}</td>
-          <td class="num mono">${fmtNum(ev.vix_prior_close, 2)}</td>
           <td class="num mono">${isFiniteNum(ev.fred_value) ? Number(ev.fred_value).toFixed(2) : "—"}</td>
         </tr>
       `
         )
         .join("")
-    : `<tr><td colspan="6" class="table-empty-cell">${escapeHtml(t("macro.table.empty"))}</td></tr>`;
+    : `<tr><td colspan="5" class="table-empty-cell">${escapeHtml(t("macro.table.empty"))}</td></tr>`;
 }
 
 export function bindMacroTableSort() {
@@ -610,13 +609,6 @@ export function renderMacroChart(eventsDesc, isBps = false) {
       macroRowHtml = `<div class="tt-row"><span>${escapeHtml(cmpLabel)}</span><span class="mono">${escapeHtml(cmpRight)}</span></div>`;
     }
 
-    const regime = classifyVixRegime(ev.vix_prior_close);
-    const vixRowHtml = isFiniteNum(ev.vix_prior_close)
-      ? `<div class="tt-row"><span>T-1 VIX</span><span class="mono">${fmtNum(ev.vix_prior_close, 2)}${
-          regime ? `<span class="tt-badge ${regime.cls}">${escapeHtml(regime.label)}</span>` : ""
-        }</span></div>`
-      : "";
-
     return `
       <div class="tt-head mono">
         <span>${escapeHtml(fmtDateShort(ev.event_date))}</span>
@@ -632,7 +624,6 @@ export function renderMacroChart(eventsDesc, isBps = false) {
       </div>
       <div class="tt-row"><span>${escapeHtml(isBps ? t("macro.chart.tt_drift_yield") : t("macro.chart.tt_drift"))}</span><span class="mono ${macroSignClass(ev.drift_5d_pct, isBps)}">${fmtMacroVal(ev.drift_5d_pct, isBps, { signed: true })}</span></div>
       ${macroRowHtml}
-      ${vixRowHtml}
     `;
   });
 }

@@ -909,14 +909,6 @@
               <button type="submit" id="macro-custom-asset-apply" class="btn btn-ghost btn-xs" data-i18n="common.apply">Apply</button>
             </form>
           </div>
-
-          <div class="toolbar-group toolbar-vix">
-            <span class="toolbar-label">T-1 VIX</span>
-            <input id="macro-vix-min" type="number" step="1" min="0" max="150" placeholder="Min" data-i18n-placeholder="macro.toolbar.vix_min" class="vix-input mono" aria-label="Prior VIX minimum" data-i18n-aria="aria.vix_min" />
-            <span class="vix-sep">–</span>
-            <input id="macro-vix-max" type="number" step="1" min="0" max="150" placeholder="Max" data-i18n-placeholder="macro.toolbar.vix_max" class="vix-input mono" aria-label="Prior VIX maximum" data-i18n-aria="aria.vix_max" />
-            <button type="button" id="macro-run-btn" class="btn btn-primary btn-xs" data-i18n="macro.toolbar.run">Run Study</button>
-          </div>
         </div>
 
         <div id="macro-loading" class="skeleton-stack hidden" role="status" aria-busy="true" aria-live="polite">
@@ -985,7 +977,7 @@
               <div class="kpi-board-body kpi-board-body-stack">
                 <div class="kpi-board-copy">
                   <div id="macro-kpi-count" class="metric-val mono">--</div>
-                  <div id="macro-kpi-filter" class="metric-sub mono">All VIX regimes</div>
+                  <div id="macro-kpi-filter" class="metric-sub mono">Historical release study</div>
                 </div>
                 <div id="spark-macro-split" class="kpi-progress-slot" aria-hidden="true"></div>
               </div>
@@ -1049,7 +1041,7 @@
             <div class="panel-head">
               <div class="panel-head-text">
                 <h2 class="panel-title" data-i18n="macro.table.title">Historical Release Reactions</h2>
-                <span class="panel-meta" data-i18n="macro.table.meta">T-1 prior-close VIX prevents look-ahead bias · Most recent first</span>
+                <span class="panel-meta" data-i18n="macro.table.meta">Release-day close-to-close &amp; 5D drift · Most recent first</span>
               </div>
               <div class="panel-head-actions">
                 <button
@@ -1072,7 +1064,6 @@
                     <th class="sortable" data-sort="reaction_date" data-i18n-lead="macro.th.reaction_date" tabindex="0" aria-sort="none">Reaction Date<span class="sort-ind mono" aria-hidden="true"></span></th>
                     <th id="macro-th-day1" class="sortable num" data-sort="day1_move_pct" tabindex="0" aria-sort="none"><span id="macro-th-day1-lbl">Day-1 Move</span><span class="sort-ind mono" aria-hidden="true"></span></th>
                     <th id="macro-th-drift5" class="sortable num" data-sort="drift_5d_pct" tabindex="0" aria-sort="none"><span id="macro-th-drift5-lbl">5D Drift</span><span class="sort-ind mono" aria-hidden="true"></span></th>
-                    <th class="sortable num" data-sort="vix_prior_close" data-i18n-lead="macro.th.vix" tabindex="0" aria-sort="none">T-1 VIX<span class="sort-ind mono" aria-hidden="true"></span></th>
                     <th class="sortable num" data-sort="fred_value" data-i18n-lead="macro.th.value" tabindex="0" aria-sort="none">Macro Value<span class="sort-ind mono" aria-hidden="true"></span></th>
                   </tr>
                 </thead>
