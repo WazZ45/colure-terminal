@@ -24,9 +24,7 @@ from typing import Any, Literal, cast
 from urllib.error import URLError
 from zoneinfo import ZoneInfo
 
-import pandas as pd
 import requests
-import yfinance as yf
 
 from app.config import settings
 from app.db.cache import SQLiteCache
@@ -272,6 +270,9 @@ class MacroService:
             logger.warning("Direct Yahoo v8 chart failed for macro symbol %s (%s); falling back to yfinance", symbol, exc)
 
         try:
+            import pandas as pd
+            import yfinance as yf
+
             hist = yf.Ticker(symbol).history(start=start_date, auto_adjust=True)
         except Exception as exc:
             raise MacroDataUnavailableError(f"Failed to fetch daily bars for '{symbol}': {exc}") from exc

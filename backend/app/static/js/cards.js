@@ -22,6 +22,9 @@ export function syncTopbarCardActions() {
   const prevBtn = $("preview-card-btn");
 
   if (state.activeTab === "screener") {
+    dlBtn.setAttribute("href", "#");
+    dlBtn.removeAttribute("download");
+    dlBtn.setAttribute("tabindex", "-1");
     dlBtn.classList.add("disabled");
     dlBtn.setAttribute("aria-disabled", "true");
     dlBtn.title = t("topbar.screener_png_disabled");
@@ -41,6 +44,8 @@ export function syncTopbarCardActions() {
     dlBtn.setAttribute("aria-label", dlTitle);
     dlBtn.classList.toggle("disabled", !enabled);
     dlBtn.setAttribute("aria-disabled", enabled ? "false" : "true");
+    if (enabled) dlBtn.removeAttribute("tabindex");
+    else dlBtn.setAttribute("tabindex", "-1");
     prevBtn.disabled = !enabled;
     prevBtn.title = t("topbar.macro_preview_title", { event: state.macroEvent, asset: state.macroAsset });
     return;
@@ -56,6 +61,8 @@ export function syncTopbarCardActions() {
   dlBtn.setAttribute("aria-label", t("topbar.download_png_title"));
   dlBtn.classList.toggle("disabled", !enabled);
   dlBtn.setAttribute("aria-disabled", enabled ? "false" : "true");
+  if (enabled) dlBtn.removeAttribute("tabindex");
+  else dlBtn.setAttribute("tabindex", "-1");
   prevBtn.disabled = !enabled;
   prevBtn.title = t("topbar.preview_earnings_title");
 }

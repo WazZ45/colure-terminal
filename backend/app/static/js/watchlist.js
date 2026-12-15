@@ -41,6 +41,7 @@ export function savePinnedTickers() {
 export function syncWatchToggleButton() {
   const btn = $("watch-toggle-btn");
   const icon = $("watch-toggle-icon");
+  const label = $("watch-toggle-label");
   if (!btn) return;
   const sym = state.ticker;
   const isPinned = state.pinnedTickers.includes(sym);
@@ -49,6 +50,9 @@ export function syncWatchToggleButton() {
   btn.title = isPinned ? t("common.watch_unpin", { sym }) : t("common.watch_pin", { sym });
   if (icon) {
     icon.textContent = isPinned ? "★" : "☆";
+  }
+  if (label) {
+    label.textContent = isPinned ? t("common.watching") : t("common.watch");
   }
 }
 
@@ -74,6 +78,12 @@ export function renderQuickWatch() {
     } else {
       badge.classList.add("hidden");
     }
+  }
+
+  const wlCountEl = $("screener-univ-wl-count");
+  if (wlCountEl) {
+    const wlCount = state.pinnedTickers.length > 0 ? state.pinnedTickers.length : DEFAULT_WATCH_TICKERS.length;
+    wlCountEl.textContent = String(wlCount);
   }
 
   const presetHtml = DEFAULT_WATCH_TICKERS.map((sym) => {

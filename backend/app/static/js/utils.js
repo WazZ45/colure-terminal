@@ -1,6 +1,6 @@
 /* Catalyst Terminal — Formatting, Escaping, Clipboard & Toast Utilities */
 
-import { t, tMonths, tVixRegimeLabel } from "./i18n.js";
+import { getLang, t, tMonths, tVixRegimeLabel } from "./i18n.js";
 import { $ } from "./state.js";
 
 // --- Utilities ---
@@ -15,6 +15,12 @@ export function escapeHtml(value) {
 
 export function isFiniteNum(val) {
   return val !== null && val !== undefined && val !== "" && Number.isFinite(Number(val));
+}
+
+export function fmtInt(val) {
+  if (!isFiniteNum(val)) return "0";
+  const locale = getLang() === "tr" ? "tr-TR" : "en-US";
+  return Math.trunc(Number(val)).toLocaleString(locale);
 }
 
 export function fmtSigned(val, decimals = 2, suffix = "%") {

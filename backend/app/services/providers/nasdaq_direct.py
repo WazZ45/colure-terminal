@@ -250,12 +250,16 @@ def _fetch_all_nasdaq_chains(ticker: str) -> dict[str, OptionChainData]:
         raise ProviderError(f"Nasdaq option-chain invalid JSON for {key}: {exc}") from exc
 
     chains = parse_nasdaq_option_chain_payload(payload if isinstance(payload, dict) else {})
+    resp.close()
+    del payload
     with _CHAINS_CACHE_LOCK:
-        if len(_NASDAQ_CHAINS_CACHE) > 128:
-            cutoff = now - _CHAINS_CACHE_TTL_SECONDS
-            stale_keys = [k for k, (ts, _) in _NASDAQ_CHAINS_CACHE.items() if ts < cutoff]
-            for k in stale_keys:
-                _NASDAQ_CHAINS_CACHE.pop(k, None)
+        cutoff = now - _CHAINS_CACHE_TTL_SECONDS
+        stale_keys = [k for k, (ts, _) in _NASDAQ_CHAINS_CACHE.items() if ts < cutoff]
+        for k in stale_keys:
+            _NASDAQ_CHAINS_CACHE.pop(k, None)
+        while len(_NASDAQ_CHAINS_CACHE) >= 16:
+            oldest_key = min(_NASDAQ_CHAINS_CACHE.items(), key=lambda item: item[1][0])[0]
+            _NASDAQ_CHAINS_CACHE.pop(oldest_key, None)
         _NASDAQ_CHAINS_CACHE[key] = (time.monotonic(), chains)
     return chains
 
@@ -483,13 +487,16 @@ def fetch_nasdaq_market_directory(timeout: float = 20.0) -> dict[str, dict[str, 
     except Exception as exc:
         raise ProviderError(f"Nasdaq market directory GET failed: {exc}") from exc
 
-    if resp.status_code != 200:
-        raise ProviderError(f"Nasdaq market directory HTTP {resp.status_code}")
-
     try:
-        payload = resp.json()
-    except ValueError as exc:
-        raise ProviderError(f"Nasdaq market directory invalid JSON: {exc}") from exc
+        if resp.status_code != 200:
+            raise ProviderError(f"Nasdaq market directory HTTP {resp.status_code}")
 
-    return parse_nasdaq_market_directory_payload(payload if isinstance(payload, dict) else {})
+        try:
+            payload = resp.json()
+        except ValueError as exc:
+            raise ProviderError(f"Nasdaq market directory invalid JSON: {exc}") from exc
+
+        return parse_nasdaq_market_directory_payload(payload if isinstance(payload, dict) else {})
+    finally:
+        resp.close()
 

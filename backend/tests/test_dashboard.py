@@ -1139,6 +1139,50 @@ def test_full_us_market_5000_screener_bulk_frames_and_pagination(tmp_path: Path)
     assert ca_only.items[0].ticker == "TINY"
 
 
+def test_static_dashboard_v2_9_a11y_sorting_i18n_and_ux_fixes() -> None:
+    """Verify v2.9 single <main>, sortable historical tables, locale-safe ints, country/error i18n, and popover."""
+    import re
+
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    app_js = _read_static_js(static_dir)
+
+    # 1. Single <main> landmark wrapping the 3 workspaces (no duplicate <main> elements)
+    assert len(re.findall(r"<main\b", index_html)) == 1
+    assert 'id="workspace-earnings"' in index_html
+    assert 'id="workspace-macro"' in index_html
+    assert 'id="workspace-screener"' in index_html
+
+    # 2. Sortable historical tables (Earnings, Fundamentals, Macro)
+    for tbl_id in ("earnings-events-table", "fundamentals-table", "macro-table"):
+        assert f'id="{tbl_id}"' in index_html
+    assert "function bindEarningsTableSort(" in app_js
+    assert "function bindFundamentalsTableSort(" in app_js
+    assert "function bindMacroTableSort(" in app_js
+
+    # 3. Locale-safe integer formatting, country translation, and TR API error translator
+    assert "function fmtInt(" in app_js
+    assert "function tCountry(" in app_js
+    assert "function tApiError(" in app_js
+    assert 'data-i18n="screener.country.china"' in index_html
+    assert 'data-i18n="screener.country.uk"' in index_html
+
+    # 4. Watchlist UX: interactive info popover button, Watching label, and Watchlist count badge
+    assert '<button' in index_html and 'id="watch-storage-hint"' in index_html
+    assert 'id="watch-storage-popover"' in index_html
+    assert 'id="watch-toggle-label"' in index_html
+    assert 'id="screener-univ-wl-count"' in index_html
+    assert ".rail-info-popover" in styles_css
+
+    # 5. Clean Screener CSV filenames & stale PNG href reset
+    assert "catalyst_screener_us_equities.csv" in app_js
+    assert "catalyst_screener_watchlist.csv" in app_js
+    assert 'dlBtn.setAttribute("href", "#")' in app_js
+    assert "radial-gradient" not in styles_css
+
+
+
 
 
 

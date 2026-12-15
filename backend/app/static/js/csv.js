@@ -76,7 +76,12 @@ export function exportEarningsCsv() {
     ev.gap_behavior ?? "",
   ]);
   downloadCsv(`${ticker}_earnings_${events.length}Q.csv`, headers, rows);
-  showToast(t("toast.csv_earnings_ok", { ticker, count: rows.length }), "success");
+  showToast(
+    rows.length === 1
+      ? t("toast.csv_earnings_ok_one", { ticker })
+      : t("toast.csv_earnings_ok", { ticker, count: rows.length }),
+    "success"
+  );
 }
 
 export function exportMacroCsv() {
@@ -111,7 +116,12 @@ export function exportMacroCsv() {
     isFiniteNum(ev.fred_value) ? Number(ev.fred_value) : "",
   ]);
   downloadCsv(`${evName}_${assetName}_macro_reactions.csv`, headers, rows);
-  showToast(t("toast.csv_macro_ok", { event: evName, asset: assetName, count: rows.length }), "success");
+  showToast(
+    rows.length === 1
+      ? t("toast.csv_macro_ok_one", { event: evName, asset: assetName })
+      : t("toast.csv_macro_ok", { event: evName, asset: assetName, count: rows.length }),
+    "success"
+  );
 }
 
 export function exportScreenerCsv() {
@@ -194,6 +204,16 @@ export function exportScreenerCsv() {
     isFiniteNum(item.avg_drift_20d_pct) ? Number(item.avg_drift_20d_pct) : "",
     isFiniteNum(item.straddle_theta_daily) ? Number(item.straddle_theta_daily) : "",
   ]);
-  downloadCsv(`catalyst_screener_${state.screenerMeta.quarters || state.quarters}Q.csv`, headers, rows);
-  showToast(t("toast.csv_screener_ok", { count: rows.length }), "success");
+  const univ = state.screenerUniverse || "all";
+  const filename =
+    univ === "catalyst"
+      ? `catalyst_screener_catalyst_${state.screenerMeta.quarters || state.quarters}Q.csv`
+      : univ === "watchlist"
+      ? "catalyst_screener_watchlist.csv"
+      : "catalyst_screener_us_equities.csv";
+  downloadCsv(filename, headers, rows);
+  showToast(
+    rows.length === 1 ? t("toast.csv_screener_ok_one") : t("toast.csv_screener_ok", { count: rows.length }),
+    "success"
+  );
 }

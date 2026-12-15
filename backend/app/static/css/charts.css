@@ -200,7 +200,7 @@
 .bar-anim-down {
   transform-box: fill-box;
   will-change: transform, opacity;
-  animation: barGrowY 420ms cubic-bezier(0.22, 1, 0.36, 1) var(--bar-delay, 0ms) both;
+  animation: barGrowY 240ms cubic-bezier(0.22, 1, 0.36, 1) var(--bar-delay, 0ms) both;
 }
 
 .bar-anim-up {
@@ -212,7 +212,7 @@
 }
 
 .bar-val-anim {
-  animation: barLabelIn 260ms ease-out calc(var(--bar-delay, 0ms) + 180ms) both;
+  animation: barLabelIn 160ms ease-out calc(var(--bar-delay, 0ms) + 80ms) both;
 }
 
 @keyframes barGrowY {

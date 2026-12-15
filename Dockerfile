@@ -14,26 +14,26 @@ COPY engine/src ./src
 RUN cargo build --release
 
 # ---------------------------------------------------------------------------
-# Stage 2: Python 3.12 runtime + headless Chromium for retina PNG cards
+# Stage 2: Lightweight Python 3.12 runtime + Pillow retina PNG cards (512MB safe)
 # ---------------------------------------------------------------------------
 FROM python:3.12-slim-bookworm AS runtime
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
+    MALLOC_ARENA_MAX=2 \
     PYTHONPATH=/app/backend \
     PORT=8000 \
     CACHE_DB_PATH=/app/data/cache.sqlite3 \
-    CATALYST_BROWSER_PATH=/usr/bin/chromium \
-    CATALYST_CARD_BACKEND=auto
+    CATALYST_CARD_BACKEND=pillow \
+    CATALYST_PREWARM_LIMIT=25
 
 WORKDIR /app
 
-# Install runtime OS packages: IANA tzdata, headless Chromium, and core fonts
+# Install minimal runtime OS packages: IANA tzdata and core fonts for Pillow cards
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         tzdata \
-        chromium \
         fonts-dejavu-core \
         fonts-liberation \
         fontconfig \

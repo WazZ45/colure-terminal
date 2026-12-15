@@ -4,7 +4,7 @@ import { syncTopbarCardActions } from "./cards.js";
 import { bindChartBarInteractions, renderGaugeBar, renderSparklineSvg, renderSplitGaugeBar } from "./charts.js";
 import { VALID_MACRO_ASSETS } from "./constants.js";
 import { markApiOnline } from "./health.js";
-import { t } from "./i18n.js";
+import { t, tApiError } from "./i18n.js";
 import { $, state } from "./state.js";
 import { syncUrlState } from "./url.js";
 import { classifyVixRegime, escapeHtml, fmtCountdown, fmtDateShort, fmtNum, fmtPctInt, isFiniteNum, shortQuarter, showToast } from "./utils.js";
@@ -70,7 +70,10 @@ export function renderMacroUpcomingFromCache() {
 
   const modeLbl = isNextOnly ? t("rail.window.next") : t(`rail.window.${queryDays}`) || `${queryDays}D`;
   const totalCount = isNextOnly ? groups.length : rawItems.length;
-  $("macro-upcoming-meta").textContent = t("macro.upcoming_meta", { mode: modeLbl, count: totalCount });
+  $("macro-upcoming-meta").textContent =
+    !isNextOnly && groups.length > 0 && totalCount > groups.length
+      ? t("macro.upcoming_meta_grouped", { mode: modeLbl, types: groups.length, count: totalCount })
+      : t("macro.upcoming_meta", { mode: modeLbl, count: totalCount });
   if (!groups.length) {
     listEl.innerHTML = `<div class="empty-mini">${escapeHtml(t("macro.upcoming_empty", { mode: modeLbl }))}</div>`;
     return;
@@ -164,7 +167,7 @@ export function syncMacroControls() {
     if (!isPresetAsset && state.macroAsset) {
       customPill.textContent = state.macroAsset;
       customPill.dataset.asset = state.macroAsset;
-      customPill.title = `Custom asset: ${state.macroAsset}`;
+      customPill.title = t("macro.custom_pill_title", { asset: state.macroAsset });
       customPill.classList.remove("hidden");
       customPill.classList.add("active");
     } else {
@@ -257,13 +260,13 @@ export async function loadMacroReport() {
         descEl.textContent = t("macro.empty.invalid_desc", {
           event: state.macroEvent,
           asset: state.macroAsset,
-          detail: err && err.message ? err.message : t("macro.empty.vix_hint"),
+          detail: err && err.message ? tApiError(err.message) : t("macro.empty.vix_hint"),
         });
       } else {
         descEl.textContent = t("macro.empty.generic_desc", {
           event: state.macroEvent,
           asset: state.macroAsset,
-          detail: err && err.message ? err.message : "",
+          detail: err && err.message ? tApiError(err.message) : "",
         });
       }
     }
@@ -307,8 +310,8 @@ export function renderMacroReport(data) {
     $("macro-kpi-up-sub").textContent = isBps ? t("macro.kpi.sub_yield") : t("macro.kpi.sub_move");
   }
   if ($("macro-kpi-drift-lbl")) $("macro-kpi-drift-lbl").textContent = isBps ? t("macro.kpi.drift_yield") : t("macro.kpi.drift");
-  if ($("macro-th-day1")) $("macro-th-day1").textContent = isBps ? t("macro.th.day1_bps") : t("macro.th.day1_move");
-  if ($("macro-th-drift5")) $("macro-th-drift5").textContent = isBps ? t("macro.th.drift5_bps") : t("macro.th.drift5_move");
+  if ($("macro-th-day1-lbl")) $("macro-th-day1-lbl").textContent = isBps ? t("macro.th.day1_bps") : t("macro.th.day1_move");
+  if ($("macro-th-drift5-lbl")) $("macro-th-drift5-lbl").textContent = isBps ? t("macro.th.drift5_bps") : t("macro.th.drift5_move");
 
   $("macro-kpi-abs").textContent = fmtMacroVal(s.avg_abs_move_pct, isBps, { absPm: true });
   $("macro-kpi-median").textContent = t("macro.kpi.median", {
@@ -327,11 +330,32 @@ export function renderMacroReport(data) {
   driftEl.className = `metric-val mono ${macroSignClass(s.avg_drift_5d_pct, isBps)}`;
   $("macro-kpi-asset").textContent = `${state.macroAsset} · ${state.macroEvent}`;
 
+  const FRED_SHORT_NAMES = {
+    CPIAUCSL: "CPI",
+    CPILFESL: "Core CPI",
+    PCEPI: "PCE",
+    PCEPILFE: "Core PCE",
+    PAYEMS: "NFP",
+    UNRATE: "Unemp",
+    DFF: "FFR",
+    FEDFUNDS: "FFR",
+    DGS10: "10Y",
+    DGS2: "2Y",
+  };
   const fredMap = data.latest_fred_values || {};
-  const fredBits = Object.entries(fredMap)
-    .filter(([, v]) => isFiniteNum(v))
-    .map(([k, v]) => `${k} ${Number(v).toFixed(2)}`);
-  $("macro-kpi-fred").textContent = fredBits.length ? fredBits.join(" · ") : t("macro.kpi.drift_sub");
+  const fredEntries = Object.entries(fredMap).filter(([, v]) => isFiniteNum(v));
+  const fredCompact = fredEntries.map(([k, v]) => {
+    const num = Number(v);
+    const shortK = FRED_SHORT_NAMES[k] || k;
+    const dec = Math.abs(num) >= 100 ? 1 : 2;
+    return `${shortK} ${num.toFixed(dec)}`;
+  });
+  const fredFull = fredEntries.map(([k, v]) => `${k} ${Number(v).toFixed(2)}`);
+  const fredEl = $("macro-kpi-fred");
+  if (fredEl) {
+    fredEl.textContent = fredCompact.length ? fredCompact.join(" · ") : t("macro.kpi.drift_sub");
+    fredEl.title = fredFull.length ? fredFull.join(" · ") : "";
+  }
 
   $("macro-chart-title").textContent = isBps
     ? t("macro.chart.title_yield", { event: state.macroEvent, asset: state.macroAsset })
@@ -372,10 +396,48 @@ export function renderMacroReport(data) {
   }
 
   renderMacroChart(events, isBps);
+  renderMacroTable(events, isBps);
+}
 
+const MACRO_STR_SORT_KEYS = new Set(["event_date", "reaction_date"]);
+
+function sortMacroEvents(events) {
+  const key = state.macroTableSortKey || "event_date";
+  const dir = state.macroTableSortDir === "asc" ? 1 : -1;
+  return [...events].sort((a, b) => {
+    const va = a[key];
+    const vb = b[key];
+    const aEmpty = va === null || va === undefined || va === "";
+    const bEmpty = vb === null || vb === undefined || vb === "";
+    if (aEmpty && bEmpty) return 0;
+    if (aEmpty) return 1;
+    if (bEmpty) return -1;
+    if (MACRO_STR_SORT_KEYS.has(key)) {
+      return String(va).localeCompare(String(vb)) * dir;
+    }
+    return (Number(va) - Number(vb)) * dir;
+  });
+}
+
+function updateMacroTableSortHeaders() {
+  document.querySelectorAll("#macro-table thead th.sortable").forEach((th) => {
+    const active = th.dataset.sort === state.macroTableSortKey;
+    th.classList.toggle("sort-active", active);
+    th.setAttribute("aria-sort", active ? (state.macroTableSortDir === "asc" ? "ascending" : "descending") : "none");
+    const ind = th.querySelector(".sort-ind");
+    if (ind) {
+      ind.textContent = active ? (state.macroTableSortDir === "asc" ? "▲" : "▼") : "";
+    }
+  });
+}
+
+export function renderMacroTable(events, isBps = false) {
+  updateMacroTableSortHeaders();
   const tbody = $("macro-tbody");
-  tbody.innerHTML = events.length
-    ? events
+  if (!tbody) return;
+  const sorted = sortMacroEvents(events);
+  tbody.innerHTML = sorted.length
+    ? sorted
         .map(
           (ev) => `
         <tr>
@@ -390,6 +452,33 @@ export function renderMacroReport(data) {
         )
         .join("")
     : `<tr><td colspan="6" class="table-empty-cell">${escapeHtml(t("macro.table.empty"))}</td></tr>`;
+}
+
+export function bindMacroTableSort() {
+  document.querySelectorAll("#macro-table thead th.sortable").forEach((th) => {
+    const toggle = () => {
+      const sortKey = th.dataset.sort;
+      if (!sortKey) return;
+      if (state.macroTableSortKey === sortKey) {
+        state.macroTableSortDir = state.macroTableSortDir === "asc" ? "desc" : "asc";
+      } else {
+        state.macroTableSortKey = sortKey;
+        state.macroTableSortDir = "desc";
+      }
+      const data = state.currentMacroReport;
+      if (!data) return;
+      const events = Array.isArray(data.events) ? data.events : Array.isArray(data.reactions) ? data.reactions : [];
+      const isBps = String(data.unit || "").toLowerCase() === "bps" || state.macroAsset === "US10Y";
+      renderMacroTable(events, isBps);
+    };
+    th.addEventListener("click", toggle);
+    th.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggle();
+      }
+    });
+  });
 }
 
 export function renderMacroChart(eventsDesc, isBps = false) {
@@ -468,7 +557,7 @@ export function renderMacroChart(eventsDesc, isBps = false) {
     const isPos = v >= 0;
     const fill = isPos ? "#1EC87B" : "#F05252";
     const animCls = isPos ? "bar-anim-up" : "bar-anim-down";
-    const delayMs = i * 28;
+    const delayMs = Math.min(i * 16, 200);
     const slotLeft = padL + i * slotW;
     const barAria = `${state.macroEvent} ${fmtDateShort(ev.event_date)} ${state.macroAsset}: ${fmtMacroVal(v, isBps, { signed: true })}`;
 

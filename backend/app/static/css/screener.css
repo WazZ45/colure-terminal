@@ -72,10 +72,20 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   background-color: var(--bg-base);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   padding: 2px;
+}
+
+.screener-universe-tabs::-webkit-scrollbar,
+.screener-cat-tabs::-webkit-scrollbar,
+.screener-view-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .screener-univ-tab {
@@ -240,6 +250,10 @@
   display: inline-flex;
   align-items: center;
   gap: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   background-color: var(--bg-base);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -393,12 +407,18 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .screener-view-tabs {
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
   background-color: var(--bg-base);
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);

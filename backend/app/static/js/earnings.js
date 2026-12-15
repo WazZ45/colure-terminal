@@ -5,7 +5,7 @@ import { bindChartBarInteractions, renderGaugeBar, renderSparklineSvg } from "./
 import { PRO_METRICS_STORAGE_KEY, isValidTickerSymbol } from "./constants.js";
 import { loadFundamentals } from "./fundamentals.js";
 import { markApiOnline } from "./health.js";
-import { t, tGapBehavior, tOptionsNote, tStyle, tValuation } from "./i18n.js";
+import { t, tApiError, tGapBehavior, tOptionsNote, tStyle, tValuation } from "./i18n.js";
 import { initScenarioSimulator } from "./simulator.js";
 import { $, state } from "./state.js";
 import { setQuartersControl, syncUrlState } from "./url.js";
@@ -200,7 +200,7 @@ export async function loadEarningsReport(rawTicker, quarters = 12, refresh = fal
     const errText = $("earnings-error-text");
     const msg = t("earnings.err_for_ticker", {
       ticker,
-      detail: err && err.message ? err.message : t("earnings.err_desc"),
+      detail: err && err.message ? tApiError(err.message) : t("earnings.err_desc"),
     });
     if (errText) {
       errText.textContent = msg;
@@ -528,7 +528,7 @@ export function renderAtmGreeks(opt, fallbackSpot = null) {
 }
 
 // --- Interactive Inline SVG Bar Chart (Earnings) ---
-export function renderEarningsChart(report) {
+export function renderEarningsChart(report, { animate = true } = {}) {
   const container = $("earnings-chart-container");
   const events = Array.isArray(report.events) ? [...report.events].reverse() : [];
   const opt = report.options_implied || {};
@@ -684,8 +684,9 @@ export function renderEarningsChart(report) {
     const exceeds = impliedMove !== null && Math.abs(v) > impliedMove;
     const fill = isPos ? "#1EC87B" : "#F05252";
     const opacity = exceeds ? "0.95" : "0.80";
-    const animCls = isPos ? "bar-anim-up" : "bar-anim-down";
-    const delayMs = idx * 42;
+    const animCls = animate ? (isPos ? "bar-anim-up" : "bar-anim-down") : "";
+    const valAnimCls = animate ? "bar-val-anim" : "";
+    const delayMs = animate ? Math.min(idx * 16, 200) : 0;
     const slotLeft = padL + idx * slotW;
     const barAria = `${fmtDateShort(ev.earnings_date)} ${ev.session || ""} ${info.title}: ${fmtSigned(v, 1)}`;
 
@@ -693,7 +694,7 @@ export function renderEarningsChart(report) {
       `<rect class="bar-slot-hit" data-idx="${idx}" x="${slotLeft.toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH.toFixed(1)}" />`
     );
     svgParts.push(
-      `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" data-cx="${cx.toFixed(1)}" tabindex="0" role="button" aria-label="${escapeHtml(
+      `<rect class="bar-hit${animCls ? ` ${animCls}` : ""}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" data-cx="${cx.toFixed(1)}" tabindex="0" role="button" aria-label="${escapeHtml(
         barAria
       )}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" fill-opacity="${opacity}" />`
     );
@@ -702,7 +703,7 @@ export function renderEarningsChart(report) {
       let lblY = isPos ? by - 5 : by + bh + 11;
       lblY = Math.max(12, Math.min(height - padB + 4, lblY));
       svgParts.push(
-        `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</text>`
+        `<text${valAnimCls ? ` class="${valAnimCls}"` : ""} x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</text>`
       );
     }
   });
@@ -751,10 +752,68 @@ export function renderEarningsChart(report) {
   });
 }
 
-// --- Dense 12-Quarter Historical Table ---
+// --- Dense 12-Quarter Historical Table (Client-Side Sortable) ---
+const EARNINGS_STR_SORT_KEYS = new Set(["earnings_date", "session", "reaction_date", "gap_behavior"]);
+
+function sortEarningsEvents(events) {
+  const key = state.earningsTableSortKey || "earnings_date";
+  const dir = state.earningsTableSortDir === "asc" ? 1 : -1;
+  return [...events].sort((a, b) => {
+    const va = a[key];
+    const vb = b[key];
+    const aEmpty = va === null || va === undefined || va === "";
+    const bEmpty = vb === null || vb === undefined || vb === "";
+    if (aEmpty && bEmpty) return 0;
+    if (aEmpty) return 1;
+    if (bEmpty) return -1;
+    if (EARNINGS_STR_SORT_KEYS.has(key)) {
+      return String(va).localeCompare(String(vb)) * dir;
+    }
+    return (Number(va) - Number(vb)) * dir;
+  });
+}
+
+function updateEarningsTableSortHeaders() {
+  document.querySelectorAll("#earnings-events-table thead th.sortable").forEach((th) => {
+    const active = th.dataset.sort === state.earningsTableSortKey;
+    th.classList.toggle("sort-active", active);
+    th.setAttribute("aria-sort", active ? (state.earningsTableSortDir === "asc" ? "ascending" : "descending") : "none");
+    const ind = th.querySelector(".sort-ind");
+    if (ind) {
+      ind.textContent = active ? (state.earningsTableSortDir === "asc" ? "▲" : "▼") : "";
+    }
+  });
+}
+
+export function bindEarningsTableSort() {
+  document.querySelectorAll("#earnings-events-table thead th.sortable").forEach((th) => {
+    const toggle = () => {
+      const sortKey = th.dataset.sort;
+      if (!sortKey) return;
+      if (state.earningsTableSortKey === sortKey) {
+        state.earningsTableSortDir = state.earningsTableSortDir === "asc" ? "desc" : "asc";
+      } else {
+        state.earningsTableSortKey = sortKey;
+        state.earningsTableSortDir = sortKey === "session" || sortKey === "gap_behavior" ? "asc" : "desc";
+      }
+      if (state.currentReport && Array.isArray(state.currentReport.events)) {
+        renderEventsTable(state.currentReport.events);
+      }
+    };
+    th.addEventListener("click", toggle);
+    th.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggle();
+      }
+    });
+  });
+}
+
 export function renderEventsTable(events) {
   const tbody = $("events-tbody");
   $("table-meta").textContent = t("earnings.table.meta", { count: events.length });
+  updateEarningsTableSortHeaders();
 
   if (!events.length) {
     tbody.innerHTML =
@@ -762,7 +821,8 @@ export function renderEventsTable(events) {
     return;
   }
 
-  tbody.innerHTML = events
+  const sorted = sortEarningsEvents(events);
+  tbody.innerHTML = sorted
     .map((ev) => {
       const beh = String(ev.gap_behavior || "Flat Open");
       const behCls = beh.endsWith("& Go") ? "beh-go" : beh === "Flat Open" ? "beh-flat" : "beh-fade";

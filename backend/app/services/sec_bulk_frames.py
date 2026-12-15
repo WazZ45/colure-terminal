@@ -17,6 +17,7 @@ import time
 from typing import Any, Callable
 
 from app.db.cache import SQLiteCache
+from app.services.memory import trim_process_memory
 from app.services.sec_edgar import (
     SEC_HEADERS,
     TICKER_CIK_CACHE_KEY,
@@ -75,13 +76,16 @@ def _fetch_single_frame(tag: str, period: str, timeout: float = 12.0) -> dict[st
     except Exception as exc:
         logger.debug("SEC frame fetch error for %s/%s: %s", tag, period, exc)
         return {}
-    if resp.status_code != 200:
-        return {}
     try:
-        payload = resp.json()
-    except ValueError:
-        return {}
-    return parse_sec_frame_payload(payload if isinstance(payload, dict) else {})
+        if resp.status_code != 200:
+            return {}
+        try:
+            payload = resp.json()
+        except ValueError:
+            return {}
+        return parse_sec_frame_payload(payload if isinstance(payload, dict) else {})
+    finally:
+        resp.close()
 
 
 def parse_sec_frame_payload(payload: dict[str, Any]) -> dict[str, float]:
@@ -301,52 +305,62 @@ def warm_sec_bulk_fundamentals(
     for cp in cash_periods:
         jobs.append(("cash", cp, "CashAndCashEquivalentsAtCarryingValue"))
 
-    rev_by_period: dict[str, dict[str, float]] = {}
+    rev_prio_by_period: dict[str, dict[str, tuple[int, float]]] = {}
+    ann_rev_prio_by_cik: dict[str, tuple[int, float]] = {}
     ni_by_period: dict[str, dict[str, float]] = {}
     gp_by_period: dict[str, dict[str, float]] = {}
     op_by_period: dict[str, dict[str, float]] = {}
-    annual_rev_by_cik: dict[str, float] = {}
     annual_ni_by_cik: dict[str, float] = {}
-    cash_by_cik: dict[str, float] = {}
+    cash_prio_by_cik: dict[str, tuple[int, float]] = {}
 
-    raw_results: dict[tuple[str, str, str], dict[str, float]] = {}
-    # Polite 4-worker pool (well under SEC's 10 req/sec policy)
-    with ThreadPoolExecutor(max_workers=4, thread_name_prefix="sec-frames") as pool:
+    tag_priority = {tag: idx for idx, tag in enumerate(_REVENUE_FRAME_TAGS)}
+    cash_priority = {cp: idx for idx, cp in enumerate(cash_periods)}
+
+    # Low-memory 2-worker pool: merges each frame incrementally and releases raw dicts immediately
+    with ThreadPoolExecutor(max_workers=2, thread_name_prefix="sec-frames") as pool:
         futs = {pool.submit(frame_fetcher, tag, period): (kind, period, tag) for kind, period, tag in jobs}
         for fut in as_completed(futs):
-            key = futs[fut]
+            kind, period, tag = futs[fut]
             try:
-                raw_results[key] = fut.result()
+                frame_data = fut.result()
             except Exception as exc:
-                logger.debug("SEC bulk frame job %s failed: %s", key, exc)
-                raw_results[key] = {}
+                logger.debug("SEC bulk frame job %s failed: %s", (kind, period, tag), exc)
+                continue
+            if not frame_data:
+                continue
 
-    # Merge revenue tags in priority order (first tag wins per CIK)
-    for p in rev_periods:
-        merged: dict[str, float] = {}
-        for tag in _REVENUE_FRAME_TAGS:
-            for cik, val in raw_results.get(("rev", p, tag), {}).items():
-                if cik not in merged:
-                    merged[cik] = val
-        rev_by_period[p] = merged
+            if kind == "rev":
+                prio = tag_priority.get(tag, 99)
+                bucket = rev_prio_by_period.setdefault(period, {})
+                for cik, val in frame_data.items():
+                    prev = bucket.get(cik)
+                    if prev is None or prio < prev[0]:
+                        bucket[cik] = (prio, val)
+            elif kind == "ann_rev":
+                prio = tag_priority.get(tag, 99)
+                for cik, val in frame_data.items():
+                    prev = ann_rev_prio_by_cik.get(cik)
+                    if prev is None or prio < prev[0]:
+                        ann_rev_prio_by_cik[cik] = (prio, val)
+            elif kind == "ni":
+                ni_by_period[period] = frame_data
+            elif kind == "ann_ni":
+                annual_ni_by_cik = frame_data
+            elif kind == "gp":
+                gp_by_period[period] = frame_data
+            elif kind == "op":
+                op_by_period[period] = frame_data
+            elif kind == "cash":
+                prio = cash_priority.get(period, 99)
+                for cik, val in frame_data.items():
+                    prev = cash_prio_by_cik.get(cik)
+                    if prev is None or prio < prev[0]:
+                        cash_prio_by_cik[cik] = (prio, val)
 
-    for tag in _REVENUE_FRAME_TAGS:
-        for cik, val in raw_results.get(("ann_rev", annual_period, tag), {}).items():
-            if cik not in annual_rev_by_cik:
-                annual_rev_by_cik[cik] = val
-
-    for p in q_periods[:4]:
-        ni_by_period[p] = raw_results.get(("ni", p, "NetIncomeLoss"), {})
-    annual_ni_by_cik = raw_results.get(("ann_ni", annual_period, "NetIncomeLoss"), {})
-
-    for p in q_periods[:2]:
-        gp_by_period[p] = raw_results.get(("gp", p, "GrossProfit"), {})
-        op_by_period[p] = raw_results.get(("op", p, "OperatingIncomeLoss"), {})
-
-    for cp in cash_periods:
-        for cik, val in raw_results.get(("cash", cp, "CashAndCashEquivalentsAtCarryingValue"), {}).items():
-            if cik not in cash_by_cik:
-                cash_by_cik[cik] = val
+    rev_by_period = {p: {cik: val for cik, (_, val) in m.items()} for p, m in rev_prio_by_period.items()}
+    annual_rev_by_cik = {cik: val for cik, (_, val) in ann_rev_prio_by_cik.items()}
+    cash_by_cik = {cik: val for cik, (_, val) in cash_prio_by_cik.items()}
+    del rev_prio_by_period, ann_rev_prio_by_cik, cash_prio_by_cik
 
     t0 = time.monotonic()
     bulk_map = build_bulk_fundamentals_from_frames(
@@ -360,7 +374,10 @@ def warm_sec_bulk_fundamentals(
         annual_ni_by_cik=annual_ni_by_cik,
         quarter_periods=q_periods,
     )
+    count = len(bulk_map)
     if bulk_map:
         cache.set(SEC_BULK_FUNDAMENTALS_CACHE_KEY, bulk_map, ttl_seconds=SEC_BULK_FUNDAMENTALS_TTL_SECONDS)
-    logger.info("Aggregated SEC EDGAR bulk fundamentals for %d tickers in %.2fs", len(bulk_map), time.monotonic() - t0)
-    return len(bulk_map)
+    logger.info("Aggregated SEC EDGAR bulk fundamentals for %d tickers in %.2fs", count, time.monotonic() - t0)
+    del bulk_map, rev_by_period, ni_by_period, gp_by_period, op_by_period, cash_by_cik, annual_rev_by_cik, annual_ni_by_cik, cik_to_tickers, ticker_cik_map
+    trim_process_memory()
+    return count

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
+import os
 import re
 import threading
 import time
@@ -21,6 +22,7 @@ from zoneinfo import ZoneInfo
 
 from app.config import settings
 from app.db.cache import SQLiteCache
+from app.services.memory import trim_process_memory
 from app.models.earnings import (
     AtmOptionsGreeks,
     EarningsReportResponse,
@@ -758,7 +760,8 @@ class EarningsService:
         upcoming_days: int = 60,
         inter_ticker_delay: float = 0.15,
         sleep_fn: Callable[[float], None] = time.sleep,
-        max_workers: int = 3,
+        max_workers: int = 2,
+        limit: int | None = None,
     ) -> dict[str, int]:
         """
         Politely warm missing cold-start cache entries (60D upcoming calendar +
@@ -793,6 +796,12 @@ class EarningsService:
                 if clean and clean not in seen_order:
                     seen_order.add(clean)
                     ordered.append(clean)
+            if limit is None:
+                raw_env_limit = os.getenv("CATALYST_PREWARM_LIMIT", "").strip()
+                if raw_env_limit.isdigit() and int(raw_env_limit) > 0:
+                    limit = int(raw_env_limit)
+            if limit is not None and limit > 0:
+                ordered = ordered[:limit]
             target_tickers: tuple[str, ...] = tuple(ordered)
         else:
             target_tickers = tickers
@@ -846,6 +855,9 @@ class EarningsService:
                     self.get_earnings_report(sym, quarters=quarters, force_refresh=False)
                     with summary_lock:
                         summary["warmed"] += 1
+                        warmed_so_far = summary["warmed"]
+                    if warmed_so_far % 10 == 0:
+                        trim_process_memory()
                 except Exception as exc:
                     with summary_lock:
                         summary["failed"] += 1
@@ -864,15 +876,19 @@ class EarningsService:
 
     def warm_market_directory(self, force_refresh: bool = False) -> int:
         """Fetch and cache Nasdaq US equity Market Cap / Volume / Industry directory (1 call, 24h TTL)."""
-        if not force_refresh and self.cache.get(MARKET_DIRECTORY_CACHE_KEY) is not None:
+        if not force_refresh:
             cached = self.cache.get(MARKET_DIRECTORY_CACHE_KEY)
-            return len(cached) if isinstance(cached, dict) else 0
+            if isinstance(cached, dict) and cached:
+                return len(cached)
         from app.services.providers.nasdaq_direct import fetch_nasdaq_market_directory
 
         directory = fetch_nasdaq_market_directory()
+        count = len(directory)
         if directory:
             self.cache.set(MARKET_DIRECTORY_CACHE_KEY, directory, ttl_seconds=MARKET_DIRECTORY_TTL_SECONDS)
-        return len(directory)
+        del directory
+        trim_process_memory()
+        return count
 
     def get_screener(
         self,
@@ -917,12 +933,6 @@ class EarningsService:
         today = us_market_today()
         today_iso = today.isoformat()
 
-        market_dir_raw, _ = self.cache.get_with_meta(MARKET_DIRECTORY_CACHE_KEY)
-        market_dir: dict[str, dict[str, Any]] = market_dir_raw if isinstance(market_dir_raw, dict) else {}
-
-        bulk_fund_raw, _ = self.cache.get_with_meta(SEC_BULK_FUNDAMENTALS_CACHE_KEY)
-        bulk_fund: dict[str, dict[str, Any]] = bulk_fund_raw if isinstance(bulk_fund_raw, dict) else {}
-
         # Discover all cached deep-study earnings keys for this quarter bucket
         candidate_symbols: list[str] = list(watchlist)
         suffix = f":q{quarters}"
@@ -935,13 +945,17 @@ class EarningsService:
         except Exception as exc:
             logger.debug("Optional extra cached screener key discovery skipped: %s", exc)
 
+        # Zero-JSON-parse metadata check so snapshot hits allocate 0 MB of SQLite JSON blobs
+        market_dir_ts = self.cache.get_updated_at(MARKET_DIRECTORY_CACHE_KEY)
+        bulk_fund_ts = self.cache.get_updated_at(SEC_BULK_FUNDAMENTALS_CACHE_KEY)
+
         # Short-lived in-memory snapshot cache to serve 5,700-stock filter/sort/page queries in <10ms
         snap_cache_key = (
             quarters,
             universe,
             len(candidate_symbols),
-            len(market_dir),
-            len(bulk_fund),
+            market_dir_ts,
+            bulk_fund_ts,
             today_iso,
         )
         now_mono = time.monotonic()
@@ -950,11 +964,16 @@ class EarningsService:
             isinstance(snap_attr, tuple)
             and len(snap_attr) == 4
             and snap_attr[0] == snap_cache_key
-            and (now_mono - snap_attr[1]) < 30.0
+            and (now_mono - snap_attr[1]) < 60.0
         ):
             assembled_rows: list[ScreenerRow] = snap_attr[2]
             catalyst_count: int = snap_attr[3]
         else:
+            market_dir_raw, _ = self.cache.get_with_meta(MARKET_DIRECTORY_CACHE_KEY)
+            market_dir: dict[str, dict[str, Any]] = market_dir_raw if isinstance(market_dir_raw, dict) else {}
+
+            bulk_fund_raw, _ = self.cache.get_with_meta(SEC_BULK_FUNDAMENTALS_CACHE_KEY)
+            bulk_fund: dict[str, dict[str, Any]] = bulk_fund_raw if isinstance(bulk_fund_raw, dict) else {}
             def _extract_fund_metrics(
                 sym_key: str,
                 mc_musd: float | None,
@@ -1268,6 +1287,8 @@ class EarningsService:
                 )
 
             self._screener_snapshot_cache = (snap_cache_key, now_mono, assembled_rows, catalyst_count)
+            del market_dir, market_dir_raw, bulk_fund, bulk_fund_raw, catalyst_rows_by_sym
+            trim_process_memory()
 
         # Apply server-side filtering, sorting, and pagination
         eff_page = page
@@ -1386,7 +1407,7 @@ class EarningsService:
         items: list[UpcomingEarningsItem] = []
         failed_count = 0
 
-        with ThreadPoolExecutor(max_workers=10) as pool:
+        with ThreadPoolExecutor(max_workers=4) as pool:
             futures = {
                 pool.submit(self._fetch_single_upcoming, sym, now_et, days): sym
                 for sym in watchlist

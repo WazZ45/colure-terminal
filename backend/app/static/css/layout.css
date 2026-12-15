@@ -1,10 +1,17 @@
 /* ============================================================
-   2. WORKSPACE SPLIT + COMPACT LEFT RAIL (236px)
+   2. WORKSPACE SPLIT + COMPACT LEFT RAIL (252px)
    ============================================================ */
+.app-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
 .workspace {
   display: none;
   flex: 1;
-  grid-template-columns: 236px minmax(0, 1fr);
+  grid-template-columns: 252px minmax(0, 1fr);
   min-height: calc(100vh - 44px - 30px);
 }
 
@@ -86,6 +93,7 @@
 }
 
 .rail-title-group {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -93,8 +101,10 @@
 }
 
 .rail-info-hint {
-  width: 14px;
-  height: 14px;
+  appearance: none;
+  padding: 0;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
   border: 1px solid var(--border-strong);
   background-color: var(--bg-input);
@@ -105,16 +115,38 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  cursor: help;
+  cursor: pointer;
   flex-shrink: 0;
-  transition: color 0.12s ease, border-color 0.12s ease;
+  transition: color 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
 }
 
 .rail-info-hint:hover,
-.rail-info-hint:focus-visible {
+.rail-info-hint:focus-visible,
+.rail-info-hint[aria-expanded="true"] {
   color: var(--amber);
   border-color: var(--amber-border);
+  background-color: var(--amber-bg);
   outline: none;
+}
+
+.rail-info-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 224px;
+  padding: 7px 9px;
+  background-color: #13161B;
+  border: 1px solid var(--border-strong);
+  border-left: 2px solid var(--amber);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  line-height: 1.4;
+  text-transform: none;
+  letter-spacing: normal;
+  font-weight: 400;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.72);
+  z-index: 40;
 }
 
 .rail-watch-actions {
@@ -261,7 +293,19 @@
 }
 
 .watch-btn.is-starred {
+  position: relative;
   color: var(--text-primary);
+}
+
+.watch-btn.is-starred::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background-color: var(--amber);
 }
 
 .rail-controls {
@@ -296,7 +340,7 @@
 /* Dense Upcoming Catalysts Table */
 .rail-table-head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 76px 46px;
+  grid-template-columns: minmax(0, 1fr) 72px 42px;
   gap: 4px;
   padding: 5px 10px;
   background-color: var(--bg-base);
@@ -322,7 +366,7 @@
   color: var(--text-primary);
   font-family: inherit;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 76px 46px;
+  grid-template-columns: minmax(0, 1fr) 72px 42px;
   align-items: center;
   gap: 4px;
   height: 29px;
@@ -361,18 +405,19 @@
 }
 
 .macro-group .rail-sym {
-  font-size: 13.5px;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
 
 .macro-group .rail-sess {
-  font-size: 10.5px;
+  font-size: 9.5px;
+  white-space: nowrap;
 }
 
 .macro-group .rail-date,
 .macro-group .rail-dday {
-  font-size: 11.5px;
+  font-size: 11px;
 }
 
 .macro-group .rail-row:hover {
@@ -425,7 +470,7 @@
   color: var(--text-muted);
   font-family: inherit;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 76px 46px;
+  grid-template-columns: minmax(0, 1fr) 72px 42px;
   align-items: center;
   gap: 4px;
   height: 28px;

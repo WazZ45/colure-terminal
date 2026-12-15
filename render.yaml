@@ -20,5 +20,9 @@ services:
         value: "*"
       - key: PYTHONUNBUFFERED
         value: "1"
+      - key: MALLOC_ARENA_MAX
+        value: "2"
       - key: CATALYST_CARD_BACKEND
         value: pillow
+      - key: CATALYST_PREWARM_LIMIT
+        value: "25"

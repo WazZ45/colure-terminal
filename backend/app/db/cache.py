@@ -75,6 +75,17 @@ class SQLiteCache:
             return None
         return payload
 
+    def get_updated_at(self, key: str) -> float | None:
+        """Return the ``updated_at`` timestamp for ``key`` without reading or parsing its JSON payload."""
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT updated_at FROM api_cache WHERE cache_key = ?",
+                (key,),
+            ).fetchone()
+            if row is None or row[0] is None:
+                return None
+            return float(row[0])
+
     def set(self, key: str, value: dict[str, Any], ttl_seconds: int) -> None:
         now = time.time()
         expires_at = now + max(1, ttl_seconds)

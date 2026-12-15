@@ -68,6 +68,12 @@ export const state = {
   screenerLoadedQuarters: null,
   pinnedTickers: [],
   simParams: null,
+  earningsTableSortKey: "earnings_date",
+  earningsTableSortDir: "desc",
+  fundTableSortKey: "period_end",
+  fundTableSortDir: "desc",
+  macroTableSortKey: "event_date",
+  macroTableSortDir: "desc",
 };
 
 export const $ = (id) => document.getElementById(id);

@@ -18,10 +18,8 @@ import time
 from typing import Any, Callable, Literal, TypeVar
 from zoneinfo import ZoneInfo
 
-import pandas as pd
 import requests
 import urllib3.util.connection as urllib3_cn
-import yfinance as yf
 
 try:
     from curl_cffi import CurlOpt
@@ -96,7 +94,7 @@ def _is_transient_error(exc: Exception) -> bool:
     return any(marker in message for marker in _TRANSIENT_MESSAGE_MARKERS)
 
 
-def _df_to_contracts(df: pd.DataFrame) -> tuple[OptionContract, ...]:
+def _df_to_contracts(df: Any) -> tuple[OptionContract, ...]:
     contracts: list[OptionContract] = []
     for _, row in df.iterrows():
         strike = _safe_float(row.get("strike"))
@@ -291,6 +289,8 @@ class YFinanceProvider:
             self._ticker_factory: Callable[[str], Any] = ticker_factory
         else:
             def _default_ticker(sym: str) -> Any:
+                import yfinance as yf
+
                 sess = get_yfinance_ipv4_session()
                 return yf.Ticker(sym, session=sess) if sess is not None else yf.Ticker(sym)
 
@@ -351,13 +351,15 @@ class YFinanceProvider:
             except ProviderError as exc:
                 logger.warning("Direct Yahoo v8 chart failed for %s (%s); falling back to yfinance", ticker, exc)
 
-        def _fetch() -> pd.DataFrame | None:
+        def _fetch() -> Any:
             yf_ticker = self._ticker_factory(ticker)
             return yf_ticker.history(start=start_date, auto_adjust=True)
 
         hist = self._call_with_retry("get_daily_bars", ticker, _fetch)
         if hist is None or hist.empty:
             return []
+
+        import pandas as pd
 
         hist = hist.copy()
         hist.index = pd.to_datetime(hist.index).tz_localize(None).normalize()
@@ -386,7 +388,7 @@ class YFinanceProvider:
     ) -> list[RawEarningsRelease]:
         """Fetch historical earnings releases via yfinance's full HTML calendar table scrape."""
 
-        def _fetch_df() -> pd.DataFrame | None:
+        def _fetch_df() -> Any:
             yf_ticker = self._ticker_factory(ticker)
             return yf_ticker.get_earnings_dates(limit=limit)
 
@@ -398,6 +400,8 @@ class YFinanceProvider:
 
         if ed_df is None or ed_df.empty:
             return []
+
+        import pandas as pd
 
         releases: list[RawEarningsRelease] = []
         for ts, row in ed_df.iterrows():

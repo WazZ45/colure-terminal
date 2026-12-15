@@ -279,7 +279,7 @@ export function renderFundamentalsChart(quartersAsc) {
     const bh = Math.max(2, Math.abs(yv - zeroY));
     const fill = v >= 0 ? "#E5A93B" : "#EF4444";
     const animCls = v >= 0 ? "bar-anim-up" : "bar-anim-down";
-    const delayMs = idx * 50;
+    const delayMs = Math.min(idx * 20, 160);
     const slotLeft = padL + idx * slotW;
     const barAria = `${xLbl} revenue ${fmtUsdMillions(v)}`;
 
@@ -330,9 +330,70 @@ export function renderFundamentalsChart(quartersAsc) {
   `);
 }
 
+const FUND_STR_SORT_KEYS = new Set(["period_end", "form"]);
+
+function sortFundQuarters(rows) {
+  const key = state.fundTableSortKey || "period_end";
+  const dir = state.fundTableSortDir === "asc" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const va = a[key];
+    const vb = b[key];
+    const aEmpty = va === null || va === undefined || va === "";
+    const bEmpty = vb === null || vb === undefined || vb === "";
+    if (aEmpty && bEmpty) return 0;
+    if (aEmpty) return 1;
+    if (bEmpty) return -1;
+    if (FUND_STR_SORT_KEYS.has(key)) {
+      return String(va).localeCompare(String(vb)) * dir;
+    }
+    return (Number(va) - Number(vb)) * dir;
+  });
+}
+
+function updateFundamentalsTableSortHeaders() {
+  document.querySelectorAll("#fundamentals-table thead th.sortable").forEach((th) => {
+    const active = th.dataset.sort === state.fundTableSortKey;
+    th.classList.toggle("sort-active", active);
+    th.setAttribute("aria-sort", active ? (state.fundTableSortDir === "asc" ? "ascending" : "descending") : "none");
+    const ind = th.querySelector(".sort-ind");
+    if (ind) {
+      ind.textContent = active ? (state.fundTableSortDir === "asc" ? "▲" : "▼") : "";
+    }
+  });
+}
+
+export function bindFundamentalsTableSort() {
+  document.querySelectorAll("#fundamentals-table thead th.sortable").forEach((th) => {
+    const toggle = () => {
+      const sortKey = th.dataset.sort;
+      if (!sortKey) return;
+      if (state.fundTableSortKey === sortKey) {
+        state.fundTableSortDir = state.fundTableSortDir === "asc" ? "desc" : "asc";
+      } else {
+        state.fundTableSortKey = sortKey;
+        state.fundTableSortDir = sortKey === "form" ? "asc" : "desc";
+      }
+      if (state.currentFundamentals && Array.isArray(state.currentFundamentals.quarters)) {
+        const desc = [...state.currentFundamentals.quarters].sort((a, b) =>
+          String(b.period_end || "").localeCompare(String(a.period_end || ""))
+        );
+        renderFundamentalsTable(desc);
+      }
+    };
+    th.addEventListener("click", toggle);
+    th.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggle();
+      }
+    });
+  });
+}
+
 export function renderFundamentalsTable(quartersDesc) {
   const tbody = $("fundamentals-tbody");
-  const rows = quartersDesc.slice(0, 8);
+  updateFundamentalsTableSortHeaders();
+  const rows = sortFundQuarters(quartersDesc.slice(0, 8));
   if (!rows.length) {
     tbody.innerHTML =
       `<tr><td colspan="7" class="table-empty-cell">${escapeHtml(t("fund.table.empty"))}</td></tr>`;
@@ -343,7 +404,7 @@ export function renderFundamentalsTable(quartersDesc) {
     .map(
       (q) => `
         <tr>
-          <td class="mono" title="Period ended ${escapeHtml(fmtDateShort(q.period_end, ""))}">${escapeHtml(
+          <td class="mono" title="${escapeHtml(t("fund.period_ended", { date: fmtDateShort(q.period_end, "") }))}">${escapeHtml(
             q.fiscal_label || fmtDateShort(q.period_end, "—")
           )}</td>
           <td><span class="sess-code mono">${escapeHtml(q.form || "—")}</span></td>

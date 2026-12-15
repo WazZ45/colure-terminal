@@ -8,7 +8,7 @@ import { renderMarketStatusClock } from "./health.js";
 import { setLang } from "./i18n.js";
 import { loadMacroReport, loadMacroUpcoming, renderMacroReport, renderMacroUpcomingFromCache, syncMacroControls } from "./macro.js";
 import { registerNavHandlers } from "./nav.js";
-import { loadScreener, renderScreenerTable, syncScreenerControls } from "./screener.js";
+import { loadScreener, renderScreenerTable, syncScreenerControls, updateScreenerUniverseCounts } from "./screener.js";
 import { $, state } from "./state.js";
 import { setQuartersControl, syncUrlState } from "./url.js";
 import { renderQuickWatch, syncActiveWatch, syncWatchlistFromUrl } from "./watchlist.js";
@@ -38,8 +38,12 @@ export function switchLanguage(nextLang, { persist = true, syncUrl = true } = {}
     renderMacroReport(state.currentMacroReport);
   }
   if (state.screenerItems.length) {
+    updateScreenerUniverseCounts();
     syncScreenerControls();
     renderScreenerTable();
+  } else if (state.screenerLoading) {
+    const badge = $("screener-meta-badge");
+    if (badge) badge.textContent = t("screener.meta_loading");
   }
   if (syncUrl) {
     syncUrlState("replace");
@@ -139,11 +143,23 @@ export function setTab(tab, options = {}) {
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
-  $("workspace-earnings").classList.toggle("active", nextTab === "earnings");
-  $("workspace-macro").classList.toggle("active", nextTab === "macro");
+  const earningsWs = $("workspace-earnings");
+  const macroWs = $("workspace-macro");
   const screenerWs = $("workspace-screener");
+  if (earningsWs) {
+    const active = nextTab === "earnings";
+    earningsWs.classList.toggle("active", active);
+    earningsWs.hidden = !active;
+  }
+  if (macroWs) {
+    const active = nextTab === "macro";
+    macroWs.classList.toggle("active", active);
+    macroWs.hidden = !active;
+  }
   if (screenerWs) {
-    screenerWs.classList.toggle("active", nextTab === "screener");
+    const active = nextTab === "screener";
+    screenerWs.classList.toggle("active", active);
+    screenerWs.hidden = !active;
   }
 
   if (autoLoad) {

@@ -27,7 +27,7 @@ import {
   VALID_SCREENER_YOY,
 } from "./constants.js";
 import { markApiOnline } from "./health.js";
-import { t, tSector, tStyle, tTrend, tValuation } from "./i18n.js";
+import { t, tApiError, tCountry, tSector, tStyle, tTrend, tValuation } from "./i18n.js";
 import { navigateToTab, openEarningsTicker } from "./nav.js";
 import { $, state } from "./state.js";
 import { syncUrlState } from "./url.js";
@@ -38,6 +38,7 @@ import {
   fmtCountdown,
   fmtDateShort,
   fmtDollarSigned,
+  fmtInt,
   fmtPctFixed,
   fmtSigned,
   fmtUsdMillions,
@@ -50,6 +51,24 @@ import {
 let screenerAbortController = null;
 
 let screenerRequestSeq = 0;
+
+let screenerAllUniverseCount = 0;
+
+export function updateScreenerUniverseCounts() {
+  const allCountEl = $("screener-univ-all-count");
+  const catCountEl = $("screener-univ-cat-count");
+  const wlCountEl = $("screener-univ-wl-count");
+  if (allCountEl && screenerAllUniverseCount > 0) {
+    allCountEl.textContent = fmtInt(screenerAllUniverseCount);
+  }
+  if (catCountEl && state.screenerMeta.catalyst_count > 0) {
+    catCountEl.textContent = fmtInt(state.screenerMeta.catalyst_count);
+  }
+  if (wlCountEl) {
+    const wlCount = state.pinnedTickers.length > 0 ? state.pinnedTickers.length : DEFAULT_WATCH_TICKERS.length;
+    wlCountEl.textContent = fmtInt(wlCount);
+  }
+}
 
 export const SCREENER_FACET_BINDINGS = [
   { id: "screener-mcap-filter", prop: "screenerMcap", param: "mcap", validSet: VALID_SCREENER_MCAPS, labelKey: "screener.facet.mcap" },
@@ -367,6 +386,8 @@ export async function loadScreener(quarters = state.quarters, notify = false) {
     $("screener-empty").classList.add("hidden");
     $("screener-panel").classList.add("hidden");
     $("screener-loading").classList.remove("hidden");
+    const badgeEl = $("screener-meta-badge");
+    if (badgeEl) badgeEl.textContent = t("screener.meta_loading");
   }
 
   const url = buildScreenerApiUrl(q);
@@ -407,14 +428,10 @@ export async function loadScreener(quarters = state.quarters, notify = false) {
     state.screenerPage = state.screenerMeta.page;
 
     // Update universe tab counters
-    const allCountEl = $("screener-univ-all-count");
-    const catCountEl = $("screener-univ-cat-count");
-    if (allCountEl && data.universe === "all" && state.screenerUniverse === "all") {
-      allCountEl.textContent = state.screenerMeta.total_universe.toLocaleString();
+    if (data.universe === "all" && state.screenerUniverse === "all" && state.screenerMeta.total_universe > 0) {
+      screenerAllUniverseCount = state.screenerMeta.total_universe;
     }
-    if (catCountEl && state.screenerMeta.catalyst_count > 0) {
-      catCountEl.textContent = state.screenerMeta.catalyst_count.toLocaleString();
-    }
+    updateScreenerUniverseCounts();
 
     $("screener-loading").classList.add("hidden");
 
@@ -443,7 +460,7 @@ export async function loadScreener(quarters = state.quarters, notify = false) {
     const errBox = $("screener-error");
     const errText = $("screener-error-text");
     const msg = t("screener.err_detail", {
-      detail: err && err.message ? err.message : t("screener.err_desc"),
+      detail: err && err.message ? tApiError(err.message) : t("screener.err_desc"),
     });
     if (errText) {
       errText.textContent = msg;
@@ -625,7 +642,7 @@ const COLUMN_DEFS = {
     sort: "ticker",
     key: "screener.col.country",
     num: false,
-    render: (it) => `<td class="text-secondary">${escapeHtml(it.country || "—")}</td>`,
+    render: (it) => `<td class="text-secondary">${escapeHtml(tCountry(it.country) || "—")}</td>`,
   },
   next_earn: { sort: "days_until_earnings", key: "screener.col.next_earn", num: false, render: renderNextEarnCell },
   implied: { sort: "implied_move_pct", key: "screener.col.implied", num: true, render: renderImpliedCell },
@@ -808,10 +825,10 @@ function renderPaginationFooter() {
   const nextBtn = $("screener-next-btn");
 
   if (rangeEl) {
-    rangeEl.textContent = `${startIdx.toLocaleString()}–${endIdx.toLocaleString()} / ${totalFiltered.toLocaleString()}`;
+    rangeEl.textContent = `${fmtInt(startIdx)}–${fmtInt(endIdx)} / ${fmtInt(totalFiltered)}`;
   }
   if (indEl) {
-    indEl.textContent = `${page} / ${totalPages}`;
+    indEl.textContent = `${fmtInt(page)} / ${fmtInt(totalPages)}`;
   }
   if (prevBtn) prevBtn.disabled = page <= 1;
   if (nextBtn) nextBtn.disabled = page >= totalPages;
@@ -838,19 +855,43 @@ export function renderScreenerTable() {
   }
 
   const rows = getFilteredSortedScreenerItems();
-  const totalUniverse = state.screenerMeta.total_universe || state.screenerMeta.cached_count || 0;
+  const wlCount = state.pinnedTickers.length > 0 ? state.pinnedTickers.length : DEFAULT_WATCH_TICKERS.length;
+  const totalUniverse =
+    state.screenerUniverse === "watchlist"
+      ? wlCount
+      : state.screenerMeta.total_universe || state.screenerMeta.cached_count || 0;
   const filteredCount = state.screenerMeta.filtered_count ?? rows.length;
+  const asofStr = state.screenerMeta.as_of
+    ? ` · ${t("common.as_of", { date: fmtDateShort(state.screenerMeta.as_of) })}`
+    : "";
 
   $("screener-meta-badge").textContent = t("screener.meta_showing", {
-    shown: filteredCount.toLocaleString(),
-    total: totalUniverse.toLocaleString(),
+    shown: fmtInt(filteredCount),
+    total: fmtInt(totalUniverse),
     warming: "",
   });
-  $("screener-table-meta").textContent = t("screener.table_meta_v2", {
-    filtered: filteredCount.toLocaleString(),
-    total: totalUniverse.toLocaleString(),
-    asof: state.screenerMeta.as_of ? ` · ${t("common.as_of", { date: fmtDateShort(state.screenerMeta.as_of) })}` : "",
-  });
+
+  if (state.screenerUniverse === "catalyst") {
+    $("screener-table-meta").textContent = t("screener.table_meta_catalyst", {
+      filtered: fmtInt(filteredCount),
+      total: fmtInt(totalUniverse),
+      q: state.screenerMeta.quarters || state.quarters,
+      asof: asofStr,
+    });
+  } else if (state.screenerUniverse === "watchlist") {
+    $("screener-table-meta").textContent = t("screener.table_meta_watchlist", {
+      filtered: fmtInt(filteredCount),
+      total: fmtInt(totalUniverse),
+      hint: hasActiveScreenerFilters() ? t("screener.watchlist_filtered_hint") : "",
+      asof: asofStr,
+    });
+  } else {
+    $("screener-table-meta").textContent = t("screener.table_meta_v2", {
+      filtered: fmtInt(filteredCount),
+      total: fmtInt(totalUniverse),
+      asof: asofStr,
+    });
+  }
 
   updateScreenerSortHeaders();
   renderPaginationFooter();

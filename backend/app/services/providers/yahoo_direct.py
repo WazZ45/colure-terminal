@@ -291,11 +291,13 @@ def _cache_option_block(ticker: str, opt_block: dict[str, Any]) -> None:
     chain = OptionChainData(expiry=exp_iso, calls=calls, puts=puts)
     now = time.monotonic()
     with _CHAIN_CACHE_LOCK:
-        if len(_RECENT_CHAIN_CACHE) > 128:
-            cutoff = now - _CHAIN_CACHE_TTL_SECONDS
-            stale_keys = [k for k, (ts, _) in _RECENT_CHAIN_CACHE.items() if ts < cutoff]
-            for k in stale_keys:
-                _RECENT_CHAIN_CACHE.pop(k, None)
+        cutoff = now - _CHAIN_CACHE_TTL_SECONDS
+        stale_keys = [k for k, (ts, _) in _RECENT_CHAIN_CACHE.items() if ts < cutoff]
+        for k in stale_keys:
+            _RECENT_CHAIN_CACHE.pop(k, None)
+        while len(_RECENT_CHAIN_CACHE) >= 24:
+            oldest_key = min(_RECENT_CHAIN_CACHE.items(), key=lambda item: item[1][0])[0]
+            _RECENT_CHAIN_CACHE.pop(oldest_key, None)
         _RECENT_CHAIN_CACHE[(ticker.upper(), exp_iso)] = (now, chain)
 
 

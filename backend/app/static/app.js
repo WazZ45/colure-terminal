@@ -3,11 +3,11 @@
 import { closeCardModal, handleCardPngDownload, openCardModal, syncTopbarCardActions } from "./js/cards.js";
 import { VALID_SCREENER_CATS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, isValidCustomMacroAsset, isValidTickerSymbol } from "./js/constants.js";
 import { exportEarningsCsv, exportMacroCsv, exportScreenerCsv } from "./js/csv.js";
-import { initProMetricsToggle, loadEarningsReport, loadUpcomingEarnings, renderEarningsChart } from "./js/earnings.js";
-import { loadFundamentals } from "./js/fundamentals.js";
+import { bindEarningsTableSort, initProMetricsToggle, loadEarningsReport, loadUpcomingEarnings, renderEarningsChart } from "./js/earnings.js";
+import { bindFundamentalsTableSort, loadFundamentals } from "./js/fundamentals.js";
 import { checkHealth, renderMarketStatusClock } from "./js/health.js";
 import { loadSavedLang, setLang, t } from "./js/i18n.js";
-import { loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./js/macro.js";
+import { bindMacroTableSort, loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./js/macro.js";
 import { applyUrlState, setTab, switchLanguage } from "./js/router.js";
 import { SCREENER_FACET_BINDINGS, loadScreener, renderScreenerTable, resetScreenerFilters, syncScreenerControls } from "./js/screener.js";
 import { updateScenarioSimulator } from "./js/simulator.js";
@@ -254,6 +254,32 @@ function init() {
     shareWatchlistBtn.addEventListener("click", shareWatchlistLink);
   }
 
+  // Interactive Quick Watch (i) Info Popover (click/tap & keyboard accessible)
+  const watchHintBtn = $("watch-storage-hint");
+  const watchHintPopover = $("watch-storage-popover");
+  if (watchHintBtn && watchHintPopover) {
+    const closeWatchPopover = () => {
+      watchHintPopover.classList.add("hidden");
+      watchHintBtn.setAttribute("aria-expanded", "false");
+    };
+    watchHintBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const willOpen = watchHintPopover.classList.contains("hidden");
+      watchHintPopover.classList.toggle("hidden", !willOpen);
+      watchHintBtn.setAttribute("aria-expanded", willOpen ? "true" : "false");
+    });
+    document.addEventListener("click", (e) => {
+      if (!watchHintPopover.classList.contains("hidden") && !watchHintPopover.contains(e.target) && e.target !== watchHintBtn) {
+        closeWatchPopover();
+      }
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && !watchHintPopover.classList.contains("hidden")) {
+        closeWatchPopover();
+      }
+    });
+  }
+
   // Interactive Post-Earnings IV Crush & Straddle Simulator Controls
   const simSpotSlider = $("sim-spot-slider");
   const simIvSlider = $("sim-iv-slider");
@@ -298,7 +324,7 @@ function init() {
       document.querySelectorAll("#workspace-earnings .seg-btn").forEach((b) => {
         b.classList.toggle("active", b === btn);
       });
-      if (state.currentReport) renderEarningsChart(state.currentReport);
+      if (state.currentReport) renderEarningsChart(state.currentReport, { animate: false });
     });
   });
 
@@ -619,6 +645,9 @@ function init() {
   });
 
   // Initial load from URL deep-link state
+  bindEarningsTableSort();
+  bindFundamentalsTableSort();
+  bindMacroTableSort();
   initProMetricsToggle();
   checkHealth();
   setInterval(renderMarketStatusClock, 15000);

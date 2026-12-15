@@ -46,6 +46,15 @@ export const MESSAGES = {
     "market.closed": "CLOSED",
     "market.offline": "OFFLINE",
     "market.fallback": "US MKT",
+    "market.desc.open": "Regular Session (09:30–16:00 ET)",
+    "market.desc.pre": "Pre-Market (04:00–09:30 ET)",
+    "market.desc.after": "After-Hours (16:00–20:00 ET)",
+    "market.desc.pause": "Daily 23/5 Maintenance Pause (20:00–21:00 ET)",
+    "market.desc.overnight": "23/5 Overnight Session (21:00–04:00 ET)",
+    "market.desc.closed": "Weekend Closed (Reopens Sun 21:00 ET)",
+    "market.desc.fallback": "US Eastern Time",
+    "market.api_online": "Data feed connected",
+    "market.api_offline": "Data feed offline — retrying",
 
     // Left Rail — Quick Watch & Upcoming
     "rail.quick_watch": "Quick Watch",
@@ -104,10 +113,32 @@ export const MESSAGES = {
     "common.details": "Details",
     "common.hide": "Hide",
     "common.watch": "Watch",
+    "common.watching": "Watching",
     "common.watch_pin": "Pin {sym} to Quick Watch",
     "common.watch_unpin": "Unpin {sym} from Quick Watch",
     "common.watch_title": "Pin or unpin ticker in Quick Watch",
     "common.dismiss": "Dismiss notification",
+
+    // Accessibility Labels
+    "aria.upcoming_refresh": "Refresh upcoming calendar",
+    "aria.upcoming_window": "Upcoming window days",
+    "aria.upcoming_toggle": "Toggle upcoming catalysts",
+    "aria.macro_window": "Macro upcoming window",
+    "aria.macro_toggle": "Toggle upcoming macro calendar",
+    "aria.quarters_select": "Quarters to analyze",
+    "aria.quarters_title": "Number of historical quarters",
+    "aria.chart_metric": "Chart metric selector",
+    "aria.sim_spot": "Simulated post-earnings spot move percentage",
+    "aria.sim_iv": "Simulated post-earnings implied volatility crush percentage",
+    "aria.macro_custom": "Custom macro asset ticker",
+    "aria.vix_min": "Prior VIX minimum",
+    "aria.vix_max": "Prior VIX maximum",
+    "aria.screener_universe": "Screener stock universe",
+    "aria.screener_search": "Filter screener by ticker symbol",
+    "aria.screener_views": "Screener table views",
+    "aria.rows_per_page": "Rows per page",
+    "aria.close_preview": "Close preview",
+    "aria.notifications": "Notifications",
 
     // Earnings Workspace
     "earnings.err_title": "Unable to Load Earnings Study",
@@ -247,6 +278,7 @@ export const MESSAGES = {
     "fund.chart.tt_net_inc": "Net Income",
     "fund.chart.tt_margins": "Net / Gross Marg",
     "fund.chart.tt_op_margin": "Op Margin",
+    "fund.period_ended": "Period ended {date}",
     "fund.table.empty": "No quarterly financials found.",
     "fund.th.period": "PERIOD",
     "fund.th.form": "FORM",
@@ -259,8 +291,10 @@ export const MESSAGES = {
     // Macro Workspace
     "macro.upcoming_title": "Upcoming Macro",
     "macro.upcoming_meta": "{mode} · {count} releases · ET",
+    "macro.upcoming_meta_grouped": "{mode} · {types} types · {count} releases · ET",
     "macro.upcoming_empty": "No upcoming macro releases in {mode} window.",
     "macro.more_in_window": " (+{count} more in window)",
+    "macro.custom_pill_title": "Custom asset: {asset}",
     "macro.toolbar.event": "Event",
     "macro.toolbar.asset": "Asset",
     "macro.toolbar.custom_placeholder": "Custom ticker...",
@@ -352,6 +386,10 @@ export const MESSAGES = {
     "screener.facet.country": "Country",
     "screener.country.us": "United States",
     "screener.country.non_us": "Foreign (Non-US)",
+    "screener.country.china": "China",
+    "screener.country.canada": "Canada",
+    "screener.country.israel": "Israel",
+    "screener.country.uk": "United Kingdom",
     "screener.facet.price": "Price ($)",
     "screener.price.u20": "Under $20",
     "screener.price.u50": "Under $50",
@@ -422,11 +460,15 @@ export const MESSAGES = {
     "screener.empty_goto": "Open Earnings Memory",
     "screener.panel.title": "CATALYST SCREENER",
     "screener.meta_showing": "Showing {shown} / {total} tickers{warming}",
+    "screener.meta_loading": "Loading screener...",
     "screener.meta_warming": " · Loading {target} watchlist...",
     "screener.meta_empty_warming": "Showing 0 / {target} · Warming watchlist...",
     "screener.meta_empty_zero": "Showing 0 / 0 cached tickers",
     "screener.table_meta": "{q}Q Study · Watchlist {wl}{asof} · Click row to open Earnings Memory",
     "screener.table_meta_v2": "{filtered} / {total} US equities{asof} · Click any row to open full Earnings Memory",
+    "screener.table_meta_catalyst": "{filtered} / {total} Catalyst Deep tickers ({q}Q){asof} · Click row to open Earnings Memory",
+    "screener.table_meta_watchlist": "{filtered} / {total} watchlist tickers{hint}{asof} · Click row to open Earnings Memory",
+    "screener.watchlist_filtered_hint": " (filtered)",
     "screener.csv_title": "Download filtered screener table as CSV",
     "screener.table_empty": "No cached tickers match the active filter.",
     "screener.row_title": "Open {sym} in Earnings Memory",
@@ -495,10 +537,13 @@ export const MESSAGES = {
     "toast.png_invalid": "Invalid parameters for card export.",
     "toast.png_err": "Unable to export card PNG right now. Please try again.",
     "toast.csv_earnings_empty": "No historical earnings rows to export",
+    "toast.csv_earnings_ok_one": "Exported {ticker} earnings CSV (1 row)",
     "toast.csv_earnings_ok": "Exported {ticker} earnings CSV ({count} rows)",
     "toast.csv_macro_empty": "No macro reaction rows to export",
+    "toast.csv_macro_ok_one": "Exported {event} {asset} macro CSV (1 row)",
     "toast.csv_macro_ok": "Exported {event} {asset} macro CSV ({count} rows)",
     "toast.csv_screener_empty": "No screener rows to export",
+    "toast.csv_screener_ok_one": "Exported screener CSV (1 ticker)",
     "toast.csv_screener_ok": "Exported screener CSV ({count} tickers)",
   },
 
@@ -539,6 +584,15 @@ export const MESSAGES = {
     "market.closed": "KAPALI",
     "market.offline": "BAĞLANTI YOK",
     "market.fallback": "ABD PİYASA",
+    "market.desc.open": "Normal Seans (09:30–16:00 ET)",
+    "market.desc.pre": "Ön Seans (04:00–09:30 ET)",
+    "market.desc.after": "Seans Sonrası (16:00–20:00 ET)",
+    "market.desc.pause": "Günlük 23/5 Bakım Arası (20:00–21:00 ET)",
+    "market.desc.overnight": "23/5 Gece Seansı (21:00–04:00 ET)",
+    "market.desc.closed": "Hafta Sonu Kapalı (Paz 21:00 ET açılır)",
+    "market.desc.fallback": "ABD Doğu Saati (ET)",
+    "market.api_online": "Veri akışı bağlı",
+    "market.api_offline": "Veri akışı kesildi — yeniden deneniyor",
 
     // Left Rail — Quick Watch & Upcoming
     "rail.quick_watch": "Hızlı İzleme",
@@ -597,10 +651,32 @@ export const MESSAGES = {
     "common.details": "Detaylar",
     "common.hide": "Gizle",
     "common.watch": "İzle",
+    "common.watching": "İzleniyor",
     "common.watch_pin": "{sym} hissesini Hızlı İzlemeye ekle",
     "common.watch_unpin": "{sym} hissesini Hızlı İzlemeden çıkar",
     "common.watch_title": "Hisseyi Hızlı İzlemeye ekle veya çıkar",
     "common.dismiss": "Bildirimi kapat",
+
+    // Accessibility Labels
+    "aria.upcoming_refresh": "Yaklaşan bilanço takvimini yenile",
+    "aria.upcoming_window": "Yaklaşan bilanço gün aralığı",
+    "aria.upcoming_toggle": "Yaklaşan bilançoları aç veya kapat",
+    "aria.macro_window": "Yaklaşan makro gün aralığı",
+    "aria.macro_toggle": "Yaklaşan makro takvimini aç veya kapat",
+    "aria.quarters_select": "Analiz edilecek çeyrek sayısı",
+    "aria.quarters_title": "Geçmiş çeyrek sayısı",
+    "aria.chart_metric": "Grafik metriği seçici",
+    "aria.sim_spot": "Simüle edilen bilanço sonrası hisse hareketi yüzdesi",
+    "aria.sim_iv": "Simüle edilen bilanço sonrası volatilite düşüş yüzdesi",
+    "aria.macro_custom": "Özel makro varlık sembolü",
+    "aria.vix_min": "Minimum önceki gün VIX değeri",
+    "aria.vix_max": "Maksimum önceki gün VIX değeri",
+    "aria.screener_universe": "Tarayıcı hisse evreni",
+    "aria.screener_search": "Tarayıcıyı hisse sembolüne göre filtrele",
+    "aria.screener_views": "Tarayıcı tablo görünümleri",
+    "aria.rows_per_page": "Sayfa başına satır sayısı",
+    "aria.close_preview": "Önizlemeyi kapat",
+    "aria.notifications": "Bildirimler",
 
     // Earnings Workspace
     "earnings.err_title": "Bilanço Analizi Yüklenemedi",
@@ -630,7 +706,7 @@ export const MESSAGES = {
     "earnings.pro.post_t0": "BİLANÇO SONRASI",
     "earnings.pro.loading": "Tarihsel sinyaller hesaplanıyor...",
     "earnings.pro.beat_vs_up": "EPS Başarısı & Yükseliş",
-    "earnings.pro.up_tag": "%{pct} Artı",
+    "earnings.pro.up_tag": "{pct}% Artı",
     "earnings.pro.pos_closes": "{up}/{total} pozitif 1. gün kapanışı",
     "earnings.pro.follow_thru": "Trend Devamlılığı",
     "earnings.pro.ft_sub_default": "Devamlılık vs geri çekilme",
@@ -640,7 +716,7 @@ export const MESSAGES = {
     "earnings.pro.gap_fade_sub": "Artı Geri Çek. · Eksi Tepki",
     "earnings.pro.drift": "5G / 20G Seyir",
     "earnings.pro.drift_20d": "20G Ort.: {val}",
-    "earnings.pro.preview_beat": "EPS Üstü {beat} (%{up} Artı)",
+    "earnings.pro.preview_beat": "EPS Üstü {beat} ({up}% Artı)",
     "earnings.pro.preview_ft": "Devamlılık {ft}",
     "earnings.pro.preview_gap": "Geri Çek./Tepki {fade} / {bounce}",
     "earnings.pro.preview_drift": "5G Seyir {drift}",
@@ -689,10 +765,10 @@ export const MESSAGES = {
     "greeks.bs_price": "Teorik Fiyat",
     "greeks.delta": "Delta (Δ)",
     "greeks.gamma": "Gamma (Γ)",
-    "greeks.vega": "Vega / %1 IV",
+    "greeks.vega": "Vega / 1% IV",
     "greeks.theta": "Günlük Theta",
     "greeks.theta_burn": "Straddle Günlük Zaman Erimesi",
-    "greeks.straddle_vega": "Straddle Vega: {val} / %1 IV",
+    "greeks.straddle_vega": "Straddle Vega: {val} / 1% IV",
     "greeks.per_day": "/gün",
     "greeks.per_d": "/g",
     "sim.title": "Senaryo Simülatörü",
@@ -707,7 +783,7 @@ export const MESSAGES = {
     "sim.pos.put": "Satım (ATM Put)",
     "sim.pos.straddle": "Uzun Straddle",
     "sim.breakevens": "Başabaş Fiyatları",
-    "sim.params_meta": "Senaryo: ${spot} · Yeni IV: %{iv} · {dte} Gün",
+    "sim.params_meta": "Senaryo: ${spot} · Yeni IV: {iv}% · {dte} Gün",
 
     // Fundamentals Panel
     "fund.title": "ÇEYREKLİK FİNANSALLAR",
@@ -725,10 +801,10 @@ export const MESSAGES = {
     "fund.kpi.trend_sub": "Gelir eğilimi: {trend}",
     "fund.kpi.net_margin": "Net Kâr Marjı",
     "fund.kpi.latest_tag": "SON ÇEYREK",
-    "fund.kpi.avg_q": "{q} Çeyrek Ort.: %{val}",
+    "fund.kpi.avg_q": "{q} Çeyrek Ort.: {val}%",
     "fund.kpi.net_margin_fallback": "Net Kâr / Gelir",
     "fund.kpi.gross_margin": "Brüt Kâr Marjı",
-    "fund.kpi.op_margin": "Faaliyet Marjı: %{val}",
+    "fund.kpi.op_margin": "Faaliyet Marjı: {val}%",
     "fund.kpi.gross_margin_fallback": "Brüt Kâr / Gelir",
     "fund.chart.title": "Çeyreklik Gelir ($B / $M)",
     "fund.chart.meta": "Son {q} Çeyrek",
@@ -740,6 +816,7 @@ export const MESSAGES = {
     "fund.chart.tt_net_inc": "Net Kâr",
     "fund.chart.tt_margins": "Net / Brüt Marj",
     "fund.chart.tt_op_margin": "Faaliyet Marjı",
+    "fund.period_ended": "Dönem sonu: {date}",
     "fund.table.empty": "Çeyreklik finansal kayıt bulunamadı.",
     "fund.th.period": "DÖNEM",
     "fund.th.form": "FORM",
@@ -752,8 +829,10 @@ export const MESSAGES = {
     // Macro Workspace
     "macro.upcoming_title": "Yaklaşan Makro",
     "macro.upcoming_meta": "{mode} · {count} veri · ET",
+    "macro.upcoming_meta_grouped": "{mode} · {types} tür · {count} veri · ET",
     "macro.upcoming_empty": "{mode} aralığında yaklaşan makro veri yok.",
     "macro.more_in_window": " (+{count} tarih daha)",
+    "macro.custom_pill_title": "Özel varlık: {asset}",
     "macro.toolbar.event": "Veri",
     "macro.toolbar.asset": "Varlık",
     "macro.toolbar.custom_placeholder": "Özel sembol...",
@@ -845,6 +924,10 @@ export const MESSAGES = {
     "screener.facet.country": "Ülke",
     "screener.country.us": "ABD",
     "screener.country.non_us": "ABD Dışı",
+    "screener.country.china": "Çin",
+    "screener.country.canada": "Kanada",
+    "screener.country.israel": "İsrail",
+    "screener.country.uk": "Birleşik Krallık",
     "screener.facet.price": "Fiyat ($)",
     "screener.price.u20": "$20 Altı",
     "screener.price.u50": "$50 Altı",
@@ -854,11 +937,11 @@ export const MESSAGES = {
     "screener.price.o500": "$500 Üstü",
     "screener.facet.chg": "1G Değişim",
     "screener.chg.up": "Artı (>0%)",
-    "screener.chg.up3": "Artı ≥ %3",
-    "screener.chg.up5": "Artı ≥ %5",
+    "screener.chg.up3": "Artı ≥ 3%",
+    "screener.chg.up5": "Artı ≥ 5%",
     "screener.chg.dn": "Eksi (<0%)",
-    "screener.chg.dn3": "Eksi ≤ -%3",
-    "screener.chg.dn5": "Eksi ≤ -%5",
+    "screener.chg.dn3": "Eksi ≤ -3%",
+    "screener.chg.dn5": "Eksi ≤ -5%",
     "screener.facet.vol": "Hacim",
     "screener.facet.pe": "F/K (P/E)",
     "screener.pe.u15": "Düşük (<15)",
@@ -895,7 +978,7 @@ export const MESSAGES = {
     "screener.facet.any_beat": "Tümü",
     "screener.facet.drift5": "5G Seyir",
     "screener.drift.pos": "Pozitif (>0%)",
-    "screener.drift.strong": "Güçlü (≥+%2)",
+    "screener.drift.strong": "Güçlü (≥+2%)",
     "screener.drift.neg": "Negatif (<0%)",
     "screener.view.overview": "Genel Bakış",
     "screener.view.valuation": "Değerleme",
@@ -915,11 +998,15 @@ export const MESSAGES = {
     "screener.empty_goto": "Bilanço Hafızasını Aç",
     "screener.panel.title": "KATALİZÖR TARAYICI",
     "screener.meta_showing": "{shown} / {total} hisse{warming}",
+    "screener.meta_loading": "Tarayıcı yükleniyor...",
     "screener.meta_warming": " · {target} hisse hazırlanıyor...",
     "screener.meta_empty_warming": "0 / {target} · İzleme listesi hazırlanıyor...",
     "screener.meta_empty_zero": "0 / 0 hazır hisse",
     "screener.table_meta": "{q} Çeyrek · {wl} takip hissesi{asof} · Detay için satıra tıklayın",
     "screener.table_meta_v2": "{filtered} / {total} ABD hissesi{asof} · Bilanço Hafızasını açmak için satıra tıklayın",
+    "screener.table_meta_catalyst": "{filtered} / {total} Katalizör Analizi hissesi ({q}Ç){asof} · Detay için satıra tıklayın",
+    "screener.table_meta_watchlist": "{filtered} / {total} izleme listesi hissesi{hint}{asof} · Detay için satıra tıklayın",
+    "screener.watchlist_filtered_hint": " (filtrelenmiş)",
     "screener.csv_title": "Filtrelenmiş tarayıcı tablosunu CSV olarak indir",
     "screener.table_empty": "Seçilen filtrelere uyan hisse bulunamadı.",
     "screener.row_title": "{sym} hissesini Bilanço Hafızasında aç",
@@ -988,10 +1075,13 @@ export const MESSAGES = {
     "toast.png_invalid": "Kart dışa aktarımı için geçersiz parametreler.",
     "toast.png_err": "PNG kart şu anda indirilemedi. Lütfen tekrar deneyin.",
     "toast.csv_earnings_empty": "İndirilecek geçmiş bilanço satırı yok",
+    "toast.csv_earnings_ok_one": "{ticker} bilanço CSV indirildi (1 satır)",
     "toast.csv_earnings_ok": "{ticker} bilanço CSV indirildi ({count} satır)",
     "toast.csv_macro_empty": "İndirilecek makro tepki satırı yok",
+    "toast.csv_macro_ok_one": "{event} {asset} makro CSV indirildi (1 satır)",
     "toast.csv_macro_ok": "{event} {asset} makro CSV indirildi ({count} satır)",
     "toast.csv_screener_empty": "İndirilecek tarayıcı satırı yok",
+    "toast.csv_screener_ok_one": "Tarayıcı CSV indirildi (1 hisse)",
     "toast.csv_screener_ok": "Tarayıcı CSV indirildi ({count} hisse)",
   },
 };
@@ -1044,6 +1134,35 @@ const TR_VIX_REGIME = {
   Normal: "Normal",
   Elevated: "Yüksek",
   High: "Çok Yüksek",
+};
+
+const TR_COUNTRY = {
+  "United States": "ABD",
+  China: "Çin",
+  Canada: "Kanada",
+  Israel: "İsrail",
+  "United Kingdom": "Birleşik Krallık",
+  Ireland: "İrlanda",
+  Netherlands: "Hollanda",
+  Switzerland: "İsviçre",
+  Germany: "Almanya",
+  France: "Fransa",
+  Japan: "Japonya",
+  Taiwan: "Tayvan",
+  "South Korea": "Güney Kore",
+  India: "Hindistan",
+  Brazil: "Brezilya",
+  Mexico: "Meksika",
+  Australia: "Avustralya",
+  Singapore: "Singapur",
+  "Hong Kong": "Hong Kong",
+  Sweden: "İsveç",
+  Denmark: "Danimarka",
+  Spain: "İspanya",
+  Italy: "İtalya",
+  Belgium: "Belçika",
+  Bermuda: "Bermuda",
+  "Cayman Islands": "Cayman Adaları",
 };
 
 export function getLang() {
@@ -1099,6 +1218,39 @@ export function tTrend(raw) {
 export function tVixRegimeLabel(raw) {
   const val = String(raw || "");
   return getLang() === "tr" ? TR_VIX_REGIME[val] || val : val;
+}
+
+export function tCountry(raw) {
+  const val = String(raw || "").trim();
+  if (!val) return "";
+  return getLang() === "tr" ? TR_COUNTRY[val] || val : val;
+}
+
+export function tApiError(rawDetail) {
+  const msg = String(rawDetail || "").trim();
+  if (!msg || getLang() !== "tr") return msg;
+  if (/vix_min\s+cannot\s+be\s+greater\s+than\s+vix_max/i.test(msg)) {
+    return "Minimum VIX değeri maksimum VIX değerinden büyük olamaz.";
+  }
+  if (/must\s+be\s+a\s+finite\s+number\s+between\s+0\s+and\s+150/i.test(msg)) {
+    return "VIX filtresi 0 ile 150 arasında geçerli bir sayı olmalıdır.";
+  }
+  if (/invalid\s+numeric\s+value/i.test(msg)) {
+    return "Geçersiz sayısal filtre değeri girdiniz.";
+  }
+  if (/unsupported\s+macro\s+event/i.test(msg)) {
+    return "Desteklenmeyen makro veri türü.";
+  }
+  if (/invalid\s+ticker|invalid\s+asset/i.test(msg)) {
+    return "Geçersiz sembol biçimi.";
+  }
+  if (/no\s+(?:earnings|price|market|historical).*found|not\s+found|no\s+data\s+for/i.test(msg)) {
+    return "Bu sembol için piyasa veya bilanço verisi bulunamadı.";
+  }
+  if (/temporarily\s+unavailable|rate\s+limit|too\s+many\s+requests/i.test(msg)) {
+    return "Piyasa verisi sağlayıcısına şu an erişilemiyor. Kısa süre sonra tekrar deneyin.";
+  }
+  return msg;
 }
 
 export function tOptionsNote(rawNote) {
