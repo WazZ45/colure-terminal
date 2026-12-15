@@ -40,7 +40,7 @@ python scripts/batch_etl.py --tickers NVDA,AVGO,AAPL,MSFT,META,AMZN,TSLA,ORCL,AM
 $env:PYTHONPATH = "backend"
 uvicorn app.main:app --reload --port 8000
 
-# 5. Run automated tests (93 Python + 7 Rust = 100 tests)
+# 5. Run automated tests (157 Python + 7 Rust = 164 tests)
 pytest -v
 ```
 

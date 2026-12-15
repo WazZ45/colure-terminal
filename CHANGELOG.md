@@ -1,0 +1,35 @@
+# Changelog
+
+All notable releases of **Catalyst & Earnings Backtest Terminal**.
+
+## [v2.9.0] — 2026-12-15
+
+### Added
+- **Client-side sortable historical tables**: Added click and keyboard (`Enter`/`Space`) column sorting with `aria-sort` and `▲`/`▼` indicators to *Historical Earnings Breakdown*, *Quarterly Financials*, and *Macro Historical Release Reactions*.
+- **Interactive Quick Watch info popover**: Converted the `(i)` storage hint into an accessible button + dismissible popover (supports click, tap, keyboard, outside click, and `Escape`).
+- **Watchlist clarity & Screener badges**: Dynamic `★ Watching` / `★ İzleniyor` header toggle state, amber starred indicator dots on preset Quick Watch chips, Watchlist count badge on Screener's Watchlist tab, and `(filtered)` status hint when filters narrow the Watchlist view.
+- **Localized market session tooltip**: Hovering the topbar market status cluster now displays localized US session hours and live data-feed status.
+- **Automated regression coverage**: Added `test_static_dashboard_v2_9_a11y_sorting_i18n_and_ux_fixes` (total suite: `157` Python + `7` Rust = `164` tests).
+
+### Fixed
+- **Locale-safe thousands formatting**: Added `fmtInt()` (`en-US` / `tr-TR`) so Screener counters and pagination render `5,775` in EN and `5.775` in TR regardless of OS locale.
+- **EN/TR localization gaps**: Translated Screener country filter options and Valuation country cells (`tCountry()`), added Turkish API validation error translation (`tApiError()`), unified TR percentage notation, and localized remaining `aria-label`/`title` attributes.
+- **Screener CSV & Export PNG state**: Scoped Screener CSV filenames by active universe (`catalyst_screener_us_equities.csv`, `catalyst_screener_watchlist.csv`, `catalyst_screener_catalyst_{N}Q.csv`), fixed singular/plural toast copy, and cleared stale `href`/`download` attributes on the disabled `Export PNG` link while on Screener.
+- **Accessibility landmarks**: Consolidated into a single `<main>` landmark and applied `hidden` to inactive workspace sections so hidden tabs do not leak into the accessibility tree.
+- **Screener loading badge**: Replaced the initial `Showing 0 / 0 cached tickers` flash with a localized loading label.
+
+### UI / Responsive Polish
+- **Macro sidebar spacing**: Widened the left rail (`252px`) and balanced Macro column widths so `FOMC 14:00` no longer clips against release dates; clarified grouped header counts (`4 types · 10 releases`).
+- **Macro inputs & KPIs**: Expanded the custom macro ticker input (`124px`) to prevent placeholder truncation and compacted FRED indicator badges (`CPI`, `FFR`, `10Y`) with full tooltips.
+- **Snappier chart transitions**: Eliminated metric-switch animation lag on Earnings bar charts (`animate: false` on metric switches, `240ms` on initial render).
+- **Tablet & mobile layouts**: Compacted the `1024px` topbar to 2 clean rows, enabled smooth horizontal scrolling on Screener view tabs (`390px`), allowed mobile KPI labels/subtext to wrap cleanly, and set readable minimum SVG widths (`520px`) for mobile bar charts.
+
+---
+
+## [v2.8.0] — 2026-12-15
+- Modularized frontend into zero-build ES modules (`static/js/*`) and layered CSS (`static/css/*`).
+- Added bilingual **EN / TR** internationalization engine with 100% dictionary parity.
+- Upgraded Screener to 5,700+ US equities with SEC bulk XBRL frames and server-side pagination.
+
+## [v2.7.0] — 2026-12-14
+- Added Pillow 2400×1350 retina PNG card engine, multi-filter Screener, clean topbar, and portable `?watch=` watchlist sharing.
