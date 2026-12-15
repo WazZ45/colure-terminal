@@ -134,18 +134,23 @@ export function updateScenarioSimulator() {
   }
 
   const setRow = (prefix, price, pnl, ret) => {
+    const tileEl = $(`sim-tile-${prefix}`);
     const priceEl = $(`sim-${prefix}-price`);
     const pnlEl = $(`sim-${prefix}-pnl`);
     const retEl = $(`sim-${prefix}-ret`);
     const cls = signClass(pnl);
+    if (tileEl) {
+      tileEl.classList.toggle("is-pos", cls === "pos");
+      tileEl.classList.toggle("is-neg", cls === "neg");
+    }
     if (priceEl) priceEl.textContent = `$${price.toFixed(2)}`;
     if (pnlEl) {
       pnlEl.textContent = fmtDollarSigned(pnl, 2);
-      pnlEl.className = `num mono ${cls}`;
+      pnlEl.className = `sim-tile-pnl mono ${cls}`;
     }
     if (retEl) {
       retEl.textContent = fmtSigned(ret, 1);
-      retEl.className = `num mono ${cls}`;
+      retEl.className = `sim-tile-ret mono ${cls}`;
     }
   };
 
@@ -153,11 +158,30 @@ export function updateScenarioSimulator() {
   setRow("put", post.put, putPnl, putRet);
   setRow("straddle", straddlePost, straddlePnl, straddleRet);
 
+  // Tactile slider track fill percentage
+  const spotFillPct = ((spotMovePct - Number(spotSlider.min || -15)) / (Number(spotSlider.max || 15) - Number(spotSlider.min || -15))) * 100;
+  const ivFillPct = ((ivCrushPct - Number(ivSlider.min || -60)) / (Number(ivSlider.max || 0) - Number(ivSlider.min || -60))) * 100;
+  spotSlider.style.setProperty("--fill-pct", `${Math.max(0, Math.min(100, spotFillPct)).toFixed(1)}%`);
+  ivSlider.style.setProperty("--fill-pct", `${Math.max(0, Math.min(100, ivFillPct)).toFixed(1)}%`);
+
   const beEl = $("sim-breakeven-val");
+  const beMarker = $("sim-be-marker");
+  const beLowLbl = $("sim-be-low-lbl");
+  const beHighLbl = $("sim-be-high-lbl");
+  const beDown = Math.max(0, p.strike - p.straddleEntry);
+  const beUp = p.strike + p.straddleEntry;
+  const bePct = (p.straddleEntry / p.spot) * 100;
   if (beEl) {
-    const beDown = Math.max(0, p.strike - p.straddleEntry);
-    const beUp = p.strike + p.straddleEntry;
-    const bePct = (p.straddleEntry / p.spot) * 100;
-    beEl.textContent = `$${beDown.toFixed(2)} / $${beUp.toFixed(2)} (±${bePct.toFixed(1)}%)`;
+    beEl.textContent = `$${beDown.toFixed(2)} — $${beUp.toFixed(2)} (±${bePct.toFixed(1)}%)`;
+  }
+  if (beLowLbl) beLowLbl.textContent = `$${beDown.toFixed(2)}`;
+  if (beHighLbl) beHighLbl.textContent = `$${beUp.toFixed(2)}`;
+  if (beMarker) {
+    const span = Math.max(0.01, (beUp - beDown) * 1.6);
+    const minPx = p.strike - span / 2;
+    const posPct = Math.max(4, Math.min(96, ((postSpot - minPx) / span) * 100));
+    beMarker.style.left = `${posPct.toFixed(1)}%`;
+    const isProfitable = postSpot <= beDown || postSpot >= beUp;
+    beMarker.classList.toggle("is-profit", isProfitable);
   }
 }

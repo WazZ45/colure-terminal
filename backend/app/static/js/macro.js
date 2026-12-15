@@ -6,6 +6,7 @@ import { VALID_MACRO_ASSETS } from "./constants.js";
 import { markApiOnline } from "./health.js";
 import { t, tApiError } from "./i18n.js";
 import { $, state } from "./state.js";
+import { getChartPalette } from "./theme.js";
 import { syncUrlState } from "./url.js";
 import { classifyVixRegime, escapeHtml, fmtCountdown, fmtDateShort, fmtNum, fmtPctInt, isFiniteNum, shortQuarter, showToast } from "./utils.js";
 
@@ -344,7 +345,7 @@ export function renderMacroReport(data) {
   };
   const fredMap = data.latest_fred_values || {};
   const fredEntries = Object.entries(fredMap).filter(([, v]) => isFiniteNum(v));
-  const fredCompact = fredEntries.map(([k, v]) => {
+  const fredCompact = fredEntries.slice(0, 3).map(([k, v]) => {
     const num = Number(v);
     const shortK = FRED_SHORT_NAMES[k] || k;
     const dec = Math.abs(num) >= 100 ? 1 : 2;
@@ -370,6 +371,7 @@ export function renderMacroReport(data) {
   }${data.fred_series ? ` · FRED ${data.fred_series}` : ""}`;
 
   // BoardUI Micro-Charts inside the 4 Macro KPI Cards
+  const pal = getChartPalette();
   const macroAsc = [...events].reverse().slice(-16);
   const sparkMacroSplit = $("spark-macro-split");
   if (sparkMacroSplit) {
@@ -378,7 +380,7 @@ export function renderMacroReport(data) {
   const sparkMacroAbs = $("spark-macro-abs");
   if (sparkMacroAbs) {
     const macroAbsSeries = macroAsc.map((e) => Math.abs(Number(e.day1_move_pct))).filter(isFiniteNum);
-    sparkMacroAbs.innerHTML = renderSparklineSvg(macroAbsSeries, { stroke: "#E5A93B" });
+    sparkMacroAbs.innerHTML = renderSparklineSvg(macroAbsSeries, { stroke: pal.amber });
   }
   const sparkMacroUp = $("spark-macro-up");
   if (sparkMacroUp) {
@@ -391,7 +393,7 @@ export function renderMacroReport(data) {
   const sparkMacroDrift = $("spark-macro-drift");
   if (sparkMacroDrift) {
     const driftSeries = macroAsc.map((e) => e.drift_5d_pct).filter(isFiniteNum);
-    const driftStroke = isFiniteNum(s.avg_drift_5d_pct) && Number(s.avg_drift_5d_pct) < 0 ? "#F05252" : "#1EC87B";
+    const driftStroke = isFiniteNum(s.avg_drift_5d_pct) && Number(s.avg_drift_5d_pct) < 0 ? pal.neg : pal.pos;
     sparkMacroDrift.innerHTML = renderSparklineSvg(driftSeries, { stroke: driftStroke, zeroLine: true });
   }
 
@@ -521,6 +523,7 @@ export function renderMacroChart(eventsDesc, isBps = false) {
   const yOf = (v) => padT + ((yLim - v) / (2 * yLim)) * plotH;
   const zeroY = yOf(0);
 
+  const pal = getChartPalette();
   const parts = [`<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Macro release Day-1 reaction chart">`];
   for (let t = -yLim; t <= yLim + 0.001; t += step) {
     const yy = yOf(t);
@@ -534,11 +537,11 @@ export function renderMacroChart(eventsDesc, isBps = false) {
       : `${t > 0 ? "+" : ""}${t}%`;
     parts.push(
       `<line x1="${padL}" y1="${yy.toFixed(1)}" x2="${width - padR}" y2="${yy.toFixed(1)}" stroke="${
-        isZero ? "#323946" : "rgba(255,255,255,0.05)"
+        isZero ? pal.zeroLine : pal.grid
       }" stroke-width="${isZero ? 1.2 : 1}" />`
     );
     parts.push(
-      `<text x="${padL - 7}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end" fill="#5C6470" font-size="10" font-family="IBM Plex Mono, Consolas, monospace">${tickLabel}</text>`
+      `<text x="${padL - 7}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end" fill="${pal.axisText}" font-size="10" font-family="IBM Plex Mono, Consolas, monospace">${tickLabel}</text>`
     );
   }
 
@@ -555,7 +558,7 @@ export function renderMacroChart(eventsDesc, isBps = false) {
     const by = Math.min(yv, zeroY);
     const bh = Math.max(2, Math.abs(yv - zeroY));
     const isPos = v >= 0;
-    const fill = isPos ? "#1EC87B" : "#F05252";
+    const fill = isPos ? pal.pos : pal.neg;
     const animCls = isPos ? "bar-anim-up" : "bar-anim-down";
     const delayMs = Math.min(i * 16, 200);
     const slotLeft = padL + i * slotW;
@@ -567,7 +570,7 @@ export function renderMacroChart(eventsDesc, isBps = false) {
     parts.push(
       `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${i}" data-cx="${cx.toFixed(1)}" tabindex="0" role="button" aria-label="${escapeHtml(
         barAria
-      )}" x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" fill-opacity="0.88" />`
+      )}" x="${(cx - barW / 2).toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="5" fill="${fill}" fill-opacity="0.9" />`
     );
 
     let lblY = isPos ? by - 6 : by + bh + 12;
@@ -576,12 +579,12 @@ export function renderMacroChart(eventsDesc, isBps = false) {
       ? `${v >= 0 ? "+" : ""}${Math.abs(v) >= 10 ? v.toFixed(0) : v.toFixed(1)} bps`
       : `${v >= 0 ? "+" : ""}${v.toFixed(1)}%`;
     parts.push(
-      `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${barLbl}</text>`
+      `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:${pal.valStroke};stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${barLbl}</text>`
     );
 
     if (events.length <= 16 || i % 2 === 0) {
       parts.push(
-        `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" fill="#848D9C" font-size="9.5" font-family="IBM Plex Sans, Helvetica Neue, Arial, sans-serif">${escapeHtml(shortQuarter(ev.event_date))}</text>`
+        `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" fill="${pal.xText}" font-size="9.5" font-family="Plus Jakarta Sans, IBM Plex Sans, Helvetica Neue, Arial, sans-serif">${escapeHtml(shortQuarter(ev.event_date))}</text>`
       );
     }
   });

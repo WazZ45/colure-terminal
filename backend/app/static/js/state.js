@@ -2,8 +2,10 @@
 
 export const state = {
   lang: "en",
+  theme: "light",
   activeTab: "earnings",
   ticker: "NVDA",
+  tickerQuotes: {},
   quarters: 12,
   chartMetric: "day1_move_pct",
   currentReport: null,

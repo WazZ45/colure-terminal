@@ -3,6 +3,7 @@
 import { bindChartBarInteractions, renderGaugeBar, renderSparklineSvg } from "./charts.js";
 import { t, tTrend } from "./i18n.js";
 import { $, state } from "./state.js";
+import { getChartPalette } from "./theme.js";
 import { escapeHtml, fmtArrowSigned, fmtDateShort, fmtPctFixed, fmtSigned, fmtUsdMillions, fmtUsdMillionsCompact, isFiniteNum, niceCeiling, shortQuarter, signClass } from "./utils.js";
 
 // --- SEC EDGAR Quarterly Financials (Non-Blocking + AbortController) ---
@@ -164,15 +165,16 @@ export function renderFundamentals(data) {
   $("fund-chart-meta").textContent = t("fund.chart.meta", { q: quartersAsc.length });
 
   // BoardUI Micro-Charts inside the 4 Fundamentals Cards
+  const pal = getChartPalette();
   const revSeries = quartersAsc.map((q) => q.revenue_musd).filter(isFiniteNum);
   const sparkFundRev = $("spark-fund-rev");
   if (sparkFundRev) {
-    sparkFundRev.innerHTML = renderSparklineSvg(revSeries, { stroke: "#E5A93B" });
+    sparkFundRev.innerHTML = renderSparklineSvg(revSeries, { stroke: pal.amber });
   }
   const yoySeries = quartersAsc.map((q) => q.revenue_yoy_pct).filter(isFiniteNum);
   const sparkFundYoy = $("spark-fund-yoy");
   if (sparkFundYoy) {
-    const yoyStroke = isFiniteNum(yoyVal) && Number(yoyVal) < 0 ? "#F05252" : "#1EC87B";
+    const yoyStroke = isFiniteNum(yoyVal) && Number(yoyVal) < 0 ? pal.neg : pal.pos;
     sparkFundYoy.innerHTML = renderSparklineSvg(yoySeries, { stroke: yoyStroke, zeroLine: true });
   }
   const sparkFundNm = $("spark-fund-nm");
@@ -231,6 +233,7 @@ export function renderFundamentalsChart(quartersAsc) {
   const yOf = (v) => padT + ((yMax - v) / ySpan) * plotH;
   const zeroY = yOf(0);
 
+  const pal = getChartPalette();
   const svgParts = [
     `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Quarterly revenue bar chart">`,
   ];
@@ -243,11 +246,11 @@ export function renderFundamentalsChart(quartersAsc) {
     const isZero = Math.abs(val) < 1e-6;
     svgParts.push(
       `<line x1="${padL}" y1="${yy.toFixed(1)}" x2="${width - padR}" y2="${yy.toFixed(1)}" stroke="${
-        isZero ? "#323946" : "rgba(255,255,255,0.05)"
+        isZero ? pal.zeroLine : pal.grid
       }" stroke-width="${isZero ? "1.2" : "1"}" />`
     );
     svgParts.push(
-      `<text x="${padL - 6}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end" fill="#5C6470" font-size="9.5" font-family="IBM Plex Mono, Consolas, monospace">${escapeHtml(
+      `<text x="${padL - 6}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end" fill="${pal.axisText}" font-size="9.5" font-family="IBM Plex Mono, Consolas, monospace">${escapeHtml(
         fmtUsdMillionsCompact(val)
       )}</text>`
     );
@@ -260,14 +263,14 @@ export function renderFundamentalsChart(quartersAsc) {
     const cx = padL + (idx + 0.5) * slotW;
     const xLbl = q.fiscal_label || shortQuarter(q.period_end);
     svgParts.push(
-      `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" fill="#848D9C" font-size="9" font-family="IBM Plex Mono, Consolas, monospace">${escapeHtml(
+      `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" fill="${pal.xText}" font-size="9" font-family="IBM Plex Mono, Consolas, monospace">${escapeHtml(
         xLbl
       )}</text>`
     );
 
     if (!isFiniteNum(q.revenue_musd)) {
       svgParts.push(
-        `<text x="${cx.toFixed(1)}" y="${(zeroY - 5).toFixed(1)}" text-anchor="middle" fill="#5C6470" font-size="9">N/A</text>`
+        `<text x="${cx.toFixed(1)}" y="${(zeroY - 5).toFixed(1)}" text-anchor="middle" fill="${pal.axisText}" font-size="9">N/A</text>`
       );
       return;
     }
@@ -277,7 +280,7 @@ export function renderFundamentalsChart(quartersAsc) {
     const bx = cx - barW / 2;
     const by = Math.min(yv, zeroY);
     const bh = Math.max(2, Math.abs(yv - zeroY));
-    const fill = v >= 0 ? "#E5A93B" : "#EF4444";
+    const fill = v >= 0 ? pal.fundBar : pal.neg;
     const animCls = v >= 0 ? "bar-anim-up" : "bar-anim-down";
     const delayMs = Math.min(idx * 20, 160);
     const slotLeft = padL + idx * slotW;
@@ -291,14 +294,14 @@ export function renderFundamentalsChart(quartersAsc) {
         barAria
       )}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(
         1
-      )}" height="${bh.toFixed(1)}" rx="1.5" fill="${fill}" fill-opacity="0.84" />`
+      )}" height="${bh.toFixed(1)}" rx="4" fill="${fill}" fill-opacity="0.88" />`
     );
 
     const lblY = v >= 0 ? Math.max(12, by - 5) : Math.min(height - padB + 4, by + bh + 11);
     svgParts.push(
       `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(
         1
-      )}" text-anchor="middle" fill="#E6E8EC" font-size="8.5" font-weight="600" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${escapeHtml(
+      )}" text-anchor="middle" fill="${pal.fundValText}" font-size="8.5" font-weight="600" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:${pal.valStroke};stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${escapeHtml(
         fmtUsdMillionsCompact(v)
       )}</text>`
     );

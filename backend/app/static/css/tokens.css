@@ -1,7 +1,7 @@
-/* Catalyst Terminal v2 — Koyfin + Finviz Institutional Dark Terminal */
+/* Catalyst Terminal v3.0 — Neo-Broker Daylight × Obsidian Craft Dual-Theme Tokens */
 
 :root {
-  /* Neutral Charcoal Surface Stepping (zero pure #000, zero neon gradients) */
+  /* Obsidian Craft Dark Surface Stepping (zero pure #000, zero neon glows) */
   --bg-base: #0D0F12;
   --bg-surface-1: #13161B;
   --bg-surface-2: #1A1E25;
@@ -11,31 +11,68 @@
   --border-subtle: #1D222B;
   --border-strong: #323946;
 
-  /* 60-30-10 Color Discipline (BoardUI Calm Elevation × Kobra High-Contrast Data) */
+  /* High-Contrast Fintech Palette */
   --text-primary: #F1F3F7;
   --text-secondary: #8A94A6;
   --text-muted: #5F6878;
 
-  --pos: #1EC87B;
-  --pos-bg: rgba(30, 200, 123, 0.11);
-  --pos-border: rgba(30, 200, 123, 0.32);
+  --pos: #00DC82;
+  --pos-bg: rgba(0, 220, 130, 0.12);
+  --pos-border: rgba(0, 220, 130, 0.34);
 
-  --neg: #F05252;
-  --neg-bg: rgba(240, 82, 82, 0.11);
-  --neg-border: rgba(240, 82, 82, 0.32);
+  --neg: #FF5470;
+  --neg-bg: rgba(255, 84, 112, 0.12);
+  --neg-border: rgba(255, 84, 112, 0.34);
 
-  --amber: #E5A93B;
-  --amber-bg: rgba(229, 169, 59, 0.10);
-  --amber-border: rgba(229, 169, 59, 0.36);
+  --amber: #F5B841;
+  --amber-bg: rgba(245, 184, 65, 0.11);
+  --amber-border: rgba(245, 184, 65, 0.38);
 
-  /* BoardUI Soft Cards × Kobra Top Specular Hairline */
-  --radius-sm: 5px;
-  --radius-md: 8px;
-  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+  --accent-pill-bg: #00DC82;
+  --accent-pill-text: #06130D;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), 0 8px 24px rgba(0, 0, 0, 0.18);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  --radius-sm: 7px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
 
-  /* Financial Typography (Institutional IBM Plex pair — zero Cascadia/AI-slop weights) */
-  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  /* Modern Fintech Typography (Plus Jakarta Sans + IBM Plex Mono) */
+  --font-sans: "Plus Jakarta Sans", "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
   --font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+/* Neo-Broker Daylight Theme (Robinhood Daylight × Stripe Clarity) */
+:root[data-theme="light"] {
+  --bg-base: #F6F8FB;
+  --bg-surface-1: #FFFFFF;
+  --bg-surface-2: #F1F4F9;
+  --bg-zebra: #FAFBFD;
+  --bg-input: #F3F5F9;
+  --border: #E4E8F0;
+  --border-subtle: #EDF0F6;
+  --border-strong: #CBD3E1;
+
+  --text-primary: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  --pos: #00A804;
+  --pos-bg: rgba(0, 200, 5, 0.10);
+  --pos-border: rgba(0, 200, 5, 0.30);
+
+  --neg: #E84900;
+  --neg-bg: rgba(255, 80, 0, 0.10);
+  --neg-border: rgba(255, 80, 0, 0.28);
+
+  --amber: #C97A04;
+  --amber-bg: rgba(245, 158, 11, 0.12);
+  --amber-border: rgba(217, 119, 6, 0.32);
+
+  --accent-pill-bg: #0F172A;
+  --accent-pill-text: #FFFFFF;
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.045);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 *, *::before, *::after {

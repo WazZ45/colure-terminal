@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="/static/styles.css" />
@@ -46,7 +46,7 @@
                 aria-controls="ticker-suggest-menu"
                 aria-label="Universal ticker search"
               />
-              <kbd class="kbd-hint mono" title="Press / to focus search" data-i18n-title="search.kbd_title">/</kbd>
+              <button type="button" id="cmd-palette-trigger" class="kbd-hint kbd-trigger mono" title="Press / to focus search or Ctrl+K for Command Palette" data-i18n-title="search.kbd_title">⌘K</button>
             </div>
             <div id="ticker-suggest-menu" class="suggest-menu hidden" role="listbox" aria-label="Ticker suggestions"></div>
           </div>
@@ -68,6 +68,26 @@
 
       <div class="topbar-right">
         <div class="export-actions">
+          <button
+            type="button"
+            id="theme-toggle-btn"
+            class="theme-toggle-btn"
+            aria-pressed="false"
+            aria-label="Toggle color theme"
+            data-i18n-aria="theme.aria"
+            title="Switch to Obsidian Dark theme"
+          >
+            <svg id="theme-icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+            <svg id="theme-icon-sun" class="hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="5"/>
+              <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+              <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            </svg>
+          </button>
           <div id="lang-toggle" class="lang-toggle" role="group" aria-label="Language switcher" data-i18n-aria="lang.toggle_aria">
             <button type="button" id="lang-btn-en" class="lang-btn active" data-lang="en" aria-pressed="true" title="Switch interface to English">EN</button>
             <button type="button" id="lang-btn-tr" class="lang-btn" data-lang="tr" aria-pressed="false" title="Arayüzü Türkçeye çevir">TR</button>
@@ -308,32 +328,48 @@
 
         <!-- Earnings Report Container -->
         <div id="earnings-report" class="report-stack hidden">
-          <!-- Compact Ticker Header -->
-          <div class="ticker-header">
-            <div class="th-left">
-              <h1 id="hero-ticker" class="th-symbol mono">--</h1>
-              <span id="hero-company-name" class="th-company hidden"></span>
-              <span id="hero-spot" class="th-price mono">$0.00</span>
-              <span id="hero-asof" class="th-meta mono">As of --</span>
-              <span class="th-divider" aria-hidden="true"></span>
-              <span id="hero-next-earnings" class="th-catalyst mono">NEXT EARNINGS: TBD</span>
-              <span id="hero-sub" class="th-meta">12Q Event Study</span>
+          <!-- Hero Bento Header + Verdict Pill + Expected Post-Earnings Range Cone -->
+          <div class="ticker-header hero-bento-card">
+            <div class="hero-top-row">
+              <div class="th-left">
+                <div class="th-identity">
+                  <h1 id="hero-ticker" class="th-symbol mono">--</h1>
+                  <span id="hero-company-name" class="th-company hidden"></span>
+                </div>
+                <div class="th-price-cluster">
+                  <span id="hero-spot" class="th-price mono">$0.00</span>
+                  <span id="hero-chg-badge" class="hero-chg-pill mono hidden"></span>
+                  <span id="hero-asof" class="th-meta mono">As of --</span>
+                </div>
+                <span class="th-divider" aria-hidden="true"></span>
+                <div class="hero-catalyst-cluster">
+                  <div id="hero-countdown-ring" class="hero-countdown-slot"></div>
+                  <div class="hero-catalyst-copy">
+                    <span id="hero-next-earnings" class="th-catalyst mono">NEXT EARNINGS: TBD</span>
+                    <span id="hero-sub" class="th-meta">12Q Event Study</span>
+                  </div>
+                </div>
+              </div>
+              <div class="th-right">
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-xs watch-toggle-btn"
+                  id="watch-toggle-btn"
+                  aria-pressed="false"
+                  title="Pin or unpin ticker in Quick Watch"
+                >
+                  <span id="watch-toggle-icon" aria-hidden="true">&#x2606;</span>
+                  <span id="watch-toggle-label" data-i18n="common.watch">Watch</span>
+                </button>
+                <span id="hero-cache-badge" class="status-tag status-live mono">LIVE</span>
+                <button type="button" class="btn btn-ghost btn-xs" id="refresh-btn" title="Bypass cache and fetch fresh data" data-i18n="common.refresh" data-i18n-title="common.refresh_title">
+                  Refresh
+                </button>
+              </div>
             </div>
-            <div class="th-right">
-              <button
-                type="button"
-                class="btn btn-ghost btn-xs watch-toggle-btn"
-                id="watch-toggle-btn"
-                aria-pressed="false"
-                title="Pin or unpin ticker in Quick Watch"
-              >
-                <span id="watch-toggle-icon" aria-hidden="true">&#x2606;</span>
-                <span id="watch-toggle-label" data-i18n="common.watch">Watch</span>
-              </button>
-              <span id="hero-cache-badge" class="status-tag status-live mono">LIVE</span>
-              <button type="button" class="btn btn-ghost btn-xs" id="refresh-btn" title="Bypass cache and fetch fresh data" data-i18n="common.refresh" data-i18n-title="common.refresh_title">
-                Refresh
-              </button>
+
+            <div class="hero-bottom-row">
+              <div id="hero-verdict-pill" class="hero-verdict-pill hidden"></div>
             </div>
           </div>
 
@@ -544,43 +580,62 @@
                   </div>
                 </div>
 
-                <table class="sim-table" aria-label="Simulated post-event option P&amp;L">
-                  <thead>
-                    <tr>
-                      <th data-i18n="sim.col.position">Position</th>
-                      <th class="num" data-i18n="sim.col.theo">Theo</th>
-                      <th class="num" data-i18n="sim.col.pnl">P&amp;L</th>
-                      <th class="num" data-i18n="sim.col.ret">Ret %</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td class="sim-pos-name" data-i18n="sim.pos.call">ATM Call</td>
-                      <td id="sim-call-price" class="num mono">--</td>
-                      <td id="sim-call-pnl" class="num mono">--</td>
-                      <td id="sim-call-ret" class="num mono">--</td>
-                    </tr>
-                    <tr>
-                      <td class="sim-pos-name" data-i18n="sim.pos.put">ATM Put</td>
-                      <td id="sim-put-price" class="num mono">--</td>
-                      <td id="sim-put-pnl" class="num mono">--</td>
-                      <td id="sim-put-ret" class="num mono">--</td>
-                    </tr>
-                    <tr class="sim-row-straddle">
-                      <td class="sim-pos-name" data-i18n="sim.pos.straddle">Long Straddle</td>
-                      <td id="sim-straddle-price" class="num mono">--</td>
-                      <td id="sim-straddle-pnl" class="num mono">--</td>
-                      <td id="sim-straddle-ret" class="num mono">--</td>
-                    </tr>
-                  </tbody>
-                </table>
+                <div class="sim-be-visual">
+                  <div class="sim-breakeven">
+                    <span class="sim-be-lbl" data-i18n="sim.breakevens">Straddle Breakevens</span>
+                    <span id="sim-breakeven-val" class="sim-be-val mono">--</span>
+                  </div>
+                  <div id="sim-be-track" class="sim-be-track" aria-hidden="true">
+                    <span class="sim-be-zone-left"></span>
+                    <span class="sim-be-zone-mid"></span>
+                    <span class="sim-be-zone-right"></span>
+                    <span id="sim-be-marker" class="sim-be-marker" style="left:50%"></span>
+                  </div>
+                  <div class="sim-be-ticks mono" aria-hidden="true">
+                    <span id="sim-be-low-lbl">--</span>
+                    <span data-i18n="sim.be_spot_label">Sim Spot</span>
+                    <span id="sim-be-high-lbl">--</span>
+                  </div>
+                </div>
 
-                <div class="sim-breakeven">
-                  <span class="sim-be-lbl" data-i18n="sim.breakevens">Straddle Breakevens</span>
-                  <span id="sim-breakeven-val" class="sim-be-val mono">--</span>
+                <div class="sim-tiles-grid" aria-label="Simulated post-event option P&amp;L">
+                  <div id="sim-tile-call" class="sim-tile">
+                    <div class="sim-tile-name" data-i18n="sim.pos.call">ATM Call</div>
+                    <div id="sim-call-ret" class="sim-tile-ret mono">--</div>
+                    <div class="sim-tile-sub mono">
+                      <span id="sim-call-pnl" class="sim-tile-pnl">--</span>
+                      <span id="sim-call-price" class="sim-tile-theo">--</span>
+                    </div>
+                  </div>
+                  <div id="sim-tile-put" class="sim-tile">
+                    <div class="sim-tile-name" data-i18n="sim.pos.put">ATM Put</div>
+                    <div id="sim-put-ret" class="sim-tile-ret mono">--</div>
+                    <div class="sim-tile-sub mono">
+                      <span id="sim-put-pnl" class="sim-tile-pnl">--</span>
+                      <span id="sim-put-price" class="sim-tile-theo">--</span>
+                    </div>
+                  </div>
+                  <div id="sim-tile-straddle" class="sim-tile sim-tile-straddle">
+                    <div class="sim-tile-name" data-i18n="sim.pos.straddle">Long Straddle</div>
+                    <div id="sim-straddle-ret" class="sim-tile-ret mono">--</div>
+                    <div class="sim-tile-sub mono">
+                      <span id="sim-straddle-pnl" class="sim-tile-pnl">--</span>
+                      <span id="sim-straddle-price" class="sim-tile-theo">--</span>
+                    </div>
+                  </div>
                 </div>
               </div>
             </aside>
+          </div>
+
+          <!-- Expected Post-Earnings Range / Probability Cone Card -->
+          <div id="implied-range-strip" class="panel implied-range-panel hidden">
+            <div class="panel-head">
+              <div class="panel-head-text">
+                <h2 class="panel-title" data-i18n="earnings.range.title">Expected Post-Earnings Range</h2>
+              </div>
+            </div>
+            <div id="implied-range-body" class="implied-range-body"></div>
           </div>
 
           <!-- Bottom Tier: Dense 12-Quarter Historical Table -->
@@ -1504,6 +1559,28 @@
         </div>
         <img id="modal-img" class="modal-card-img hidden" alt="Rendered Earnings Memory PNG Card" />
       </div>
+    </div>
+  </div>
+
+  <!-- Spotlight Command Palette (Cmd+K / Ctrl+K) -->
+  <div id="cmd-palette" class="cmd-modal hidden" role="dialog" aria-modal="true" aria-label="Command palette" data-i18n-aria="cmd.aria">
+    <div id="cmd-palette-backdrop" class="cmd-backdrop"></div>
+    <div class="cmd-dialog">
+      <div class="cmd-input-row">
+        <span class="cmd-search-icon" aria-hidden="true">⌕</span>
+        <input
+          id="cmd-palette-input"
+          type="text"
+          class="cmd-input"
+          placeholder="Jump to any stock, macro event, or action..."
+          data-i18n-placeholder="cmd.placeholder"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <kbd class="kbd-hint mono">ESC</kbd>
+      </div>
+      <div id="cmd-palette-list" class="cmd-list" role="listbox"></div>
+      <div class="cmd-footer mono" data-i18n="cmd.hint">↑↓ Navigate · Enter Open · Esc Close</div>
     </div>
   </div>
 

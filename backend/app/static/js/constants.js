@@ -6,6 +6,12 @@ export const VALID_LANGS = new Set(["en", "tr"]);
 
 export const LANG_STORAGE_KEY = "catalyst_lang";
 
+export const VALID_THEMES = new Set(["light", "dark"]);
+
+export const THEME_STORAGE_KEY = "catalyst_theme";
+
+export const RIBBON_TICKERS = ["NVDA", "AAPL", "MSFT", "META", "TSLA", "AVGO", "AMZN", "AMD"];
+
 export const VALID_MACRO_EVENTS = new Set(["FOMC", "CPI", "NFP", "PCE"]);
 
 export const VALID_MACRO_ASSETS = new Set(["SPY", "QQQ", "DIA", "TLT", "GLD", "IWM", "US10Y"]);

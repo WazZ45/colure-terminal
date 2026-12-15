@@ -10,11 +10,27 @@ import { loadMacroReport, loadMacroUpcoming, renderMacroReport, renderMacroUpcom
 import { registerNavHandlers } from "./nav.js";
 import { loadScreener, renderScreenerTable, syncScreenerControls, updateScreenerUniverseCounts } from "./screener.js";
 import { $, state } from "./state.js";
+import { applyTheme, syncThemeToggleButton } from "./theme.js";
 import { setQuartersControl, syncUrlState } from "./url.js";
 import { renderQuickWatch, syncActiveWatch, syncWatchlistFromUrl } from "./watchlist.js";
 
+export function switchTheme(nextTheme, { persist = true } = {}) {
+  applyTheme(nextTheme, { persist });
+  renderQuickWatch();
+  if (state.currentReport) {
+    renderEarningsReport(state.currentReport);
+  }
+  if (state.currentFundamentals) {
+    renderFundamentals(state.currentFundamentals);
+  }
+  if (state.currentMacroReport) {
+    renderMacroReport(state.currentMacroReport);
+  }
+}
+
 export function switchLanguage(nextLang, { persist = true, syncUrl = true } = {}) {
   setLang(nextLang, { persist });
+  syncThemeToggleButton();
   renderMarketStatusClock();
   syncTopbarCardActions();
   renderQuickWatch();

@@ -1,11 +1,12 @@
 /* Catalyst Terminal — Personal Watchlist, Quick Watch Strip & Portable ?watch= Sync */
 
+import { renderMiniTrendSparkSvg } from "./charts.js";
 import { DEFAULT_WATCH_SET, DEFAULT_WATCH_TICKERS, PINNED_STORAGE_KEY, isValidCustomMacroAsset, isValidStrictTicker } from "./constants.js";
 import { t } from "./i18n.js";
 import { openEarningsTicker } from "./nav.js";
 import { $, state } from "./state.js";
 import { syncUrlState } from "./url.js";
-import { copyTextToClipboard, escapeHtml, showToast } from "./utils.js";
+import { copyTextToClipboard, escapeHtml, fmtSigned, isFiniteNum, showToast, signClass } from "./utils.js";
 
 // --- Personal Watchlist (localStorage) ---
 export function loadPinnedTickers() {
@@ -86,13 +87,33 @@ export function renderQuickWatch() {
     wlCountEl.textContent = String(wlCount);
   }
 
+  const renderWatchCardInner = (sym) => {
+    const q = state.tickerQuotes[sym] || null;
+    const hasPrice = q && isFiniteNum(q.spot_price);
+    const hasChg = q && isFiniteNum(q.change_pct);
+    const chgCls = hasChg ? signClass(q.change_pct) : "";
+    const priceStr = hasPrice ? `$${Number(q.spot_price).toFixed(2)}` : "";
+    const chgStr = hasChg ? fmtSigned(q.change_pct, 2) : "";
+    const spark = renderMiniTrendSparkSvg(hasChg ? q.change_pct : 0, sym, 40, 16);
+    return `
+      <span class="watch-card-left">
+        <span class="watch-card-sym mono">${escapeHtml(sym)}</span>
+        ${priceStr ? `<span class="watch-card-price mono">${escapeHtml(priceStr)}</span>` : ""}
+      </span>
+      <span class="watch-card-mid" aria-hidden="true">${spark}</span>
+      <span class="watch-card-right">
+        ${chgStr ? `<span class="watch-card-chg mono ${chgCls}">${escapeHtml(chgStr)}</span>` : '<span class="watch-card-chg mono text-muted">—</span>'}
+      </span>
+    `;
+  };
+
   const presetHtml = DEFAULT_WATCH_TICKERS.map((sym) => {
     const activeCls = sym === state.ticker ? " active" : "";
     const starredCls = pinnedSet.has(sym) ? " is-starred" : "";
     const title = pinnedSet.has(sym) ? `${sym} ${t("rail.pinned_suffix")}` : sym;
-    return `<button type="button" class="watch-btn mono${activeCls}${starredCls}" data-ticker="${escapeHtml(
+    return `<button type="button" class="watch-btn watch-card${activeCls}${starredCls}" data-ticker="${escapeHtml(
       sym
-    )}" title="${escapeHtml(title)}">${escapeHtml(sym)}</button>`;
+    )}" title="${escapeHtml(title)}">${renderWatchCardInner(sym)}</button>`;
   });
 
   const customHtml = customPinned.map((sym) => {
@@ -100,9 +121,9 @@ export function renderQuickWatch() {
     const unpinTxt = t("rail.unpin_title", { sym });
     return `
       <div class="watch-cell watch-pinned">
-        <button type="button" class="watch-btn mono${activeCls}" data-ticker="${escapeHtml(
+        <button type="button" class="watch-btn watch-card${activeCls}" data-ticker="${escapeHtml(
           sym
-        )}" title="${escapeHtml(`${sym} ${t("rail.pinned_suffix")}`)}">${escapeHtml(sym)}</button>
+        )}" title="${escapeHtml(`${sym} ${t("rail.pinned_suffix")}`)}">${renderWatchCardInner(sym)}</button>
         <button type="button" class="watch-unpin" data-unpin="${escapeHtml(
           sym
         )}" title="${escapeHtml(unpinTxt)}" aria-label="${escapeHtml(unpinTxt)}">&times;</button>

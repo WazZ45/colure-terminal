@@ -1182,6 +1182,44 @@ def test_static_dashboard_v2_9_a11y_sorting_i18n_and_ux_fixes() -> None:
     assert "radial-gradient" not in styles_css
 
 
+def test_static_dashboard_v3_0_daylight_ribbon_probability_cone_and_palette() -> None:
+    """Verify v3.0 Neo-Broker Daylight/Obsidian dual theme, top leader ribbon, probability cone, 3-tile simulator, and Cmd+K palette."""
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    app_js = _read_static_js(static_dir)
+
+    # 1. Dual Theme Switcher (Neo-Broker Daylight + Obsidian Craft Dark)
+    assert 'id="theme-toggle-btn"' in index_html
+    assert 'data-theme="light"' in styles_css
+    assert "THEME_STORAGE_KEY" in app_js
+    assert "function applyTheme(" in app_js
+    assert "function getChartPalette(" in app_js
+    assert "function switchTheme(" in app_js
+
+    # 2. Sparkline Watchlist Cards (no duplicate top ribbon)
+    assert 'id="market-pulse-ribbon"' not in index_html
+    assert "function hydrateLeaderQuotes(" in app_js
+    assert "function renderMiniTrendSparkSvg(" in app_js
+    assert ".watch-card" in styles_css
+
+    # 3. Hero Countdown Ring, Verdict Pill, Expected Post-Earnings Range Cone, Bell Curve & Segmented Gauge
+    for elem_id in ("hero-countdown-ring", "hero-verdict-pill", "implied-range-strip", "implied-range-body"):
+        assert f'id="{elem_id}"' in index_html
+    assert "function renderExpectedRangeConeSvg(" in app_js
+    assert "function renderCountdownRingSvg(" in app_js
+    assert "function renderBellCurveMicroSvg(" in app_js
+    assert "function renderSegmentedGauge(" in app_js
+
+    # 4. Tactile 3-Tile IV Crush Simulator + Visual Breakeven Track & Spotlight Cmd+K Palette
+    for elem_id in ("sim-tile-call", "sim-tile-put", "sim-tile-straddle", "sim-be-track", "sim-be-marker", "cmd-palette", "cmd-palette-input"):
+        assert f'id="{elem_id}"' in index_html
+    assert "function initCommandPalette(" in app_js
+    assert "function openCommandPalette(" in app_js
+    assert "radial-gradient" not in styles_css
+
+
+
 
 
 

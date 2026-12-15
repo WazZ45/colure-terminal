@@ -1,13 +1,22 @@
 /* Catalyst Terminal — Earnings Memory Workspace (Rail, KPIs, Greeks, Chart & Table) */
 
 import { syncTopbarCardActions } from "./cards.js";
-import { bindChartBarInteractions, renderGaugeBar, renderSparklineSvg } from "./charts.js";
+import {
+  bindChartBarInteractions,
+  renderBellCurveMicroSvg,
+  renderCountdownRingSvg,
+  renderExpectedRangeConeSvg,
+  renderGaugeBar,
+  renderSegmentedGauge,
+  renderSparklineSvg,
+} from "./charts.js";
 import { PRO_METRICS_STORAGE_KEY, isValidTickerSymbol } from "./constants.js";
 import { loadFundamentals } from "./fundamentals.js";
 import { markApiOnline } from "./health.js";
 import { t, tApiError, tGapBehavior, tOptionsNote, tStyle, tValuation } from "./i18n.js";
 import { initScenarioSimulator } from "./simulator.js";
 import { $, state } from "./state.js";
+import { getChartPalette } from "./theme.js";
 import { setQuartersControl, syncUrlState } from "./url.js";
 import { escapeHtml, fmtAbsPm, fmtArrowSigned, fmtCountdown, fmtDateShort, fmtDollarSigned, fmtNum, fmtPctInt, fmtSigned, isFiniteNum, shortQuarter, showToast, signClass } from "./utils.js";
 import { syncActiveWatch } from "./watchlist.js";
@@ -284,9 +293,87 @@ export function renderEarningsReport(report) {
   $("hero-next-earnings").textContent = t("earnings.next_label", { date: nextEarn });
   $("hero-sub").textContent = t("earnings.study_sub", { q: events.length });
 
+  // v3.0 Hero Countdown Ring + Live Change Badge + Smart Verdict Pill + Expected Price Range Cone
+  const chgBadge = $("hero-chg-badge");
+  const qInfo = state.tickerQuotes[report.ticker] || null;
+  if (chgBadge) {
+    if (qInfo && isFiniteNum(qInfo.change_pct)) {
+      chgBadge.textContent = fmtSigned(qInfo.change_pct, 2);
+      chgBadge.className = `hero-chg-pill mono ${signClass(qInfo.change_pct)}`;
+      chgBadge.classList.remove("hidden");
+    } else {
+      chgBadge.classList.add("hidden");
+    }
+  }
+
+  const ringEl = $("hero-countdown-ring");
+  if (ringEl) {
+    let daysUntil = null;
+    const rawNext = opt && opt.next_earnings_date ? String(opt.next_earnings_date).slice(0, 10) : "";
+    if (rawNext && /^\d{4}-\d{2}-\d{2}$/.test(rawNext)) {
+      const targetMs = Date.parse(`${rawNext}T00:00:00Z`);
+      const nowDate = new Date();
+      const todayUtc = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate());
+      if (Number.isFinite(targetMs)) {
+        const diffDays = Math.round((targetMs - todayUtc) / 86400000);
+        if (diffDays >= 0) daysUntil = diffDays;
+      }
+    }
+    const ringLbl =
+      daysUntil === 0
+        ? t("earnings.ring.today")
+        : daysUntil !== null
+        ? t("earnings.ring.days", { d: daysUntil })
+        : t("earnings.ring.tbd");
+    ringEl.innerHTML = renderCountdownRingSvg(daysUntil, ringLbl);
+  }
+
+  const valTag = (opt && opt.valuation_vs_history) || "N/A";
+  const verdictEl = $("hero-verdict-pill");
+  if (verdictEl) {
+    const avgReal = isFiniteNum(s.avg_realized_move_pct) ? Math.abs(Number(s.avg_realized_move_pct)) : null;
+    let verdictText = "";
+    let verdictTone = "verdict-neutral";
+    if (displayImplied !== null && avgReal !== null) {
+      const vLow = String(valTag).toLowerCase();
+      const vars = { imp: displayImplied.toFixed(2), avg: avgReal.toFixed(2) };
+      if (vLow === "rich") {
+        verdictText = t("earnings.verdict.rich", vars);
+        verdictTone = "verdict-rich";
+      } else if (vLow === "cheap") {
+        verdictText = t("earnings.verdict.cheap", vars);
+        verdictTone = "verdict-cheap";
+      } else {
+        verdictText = t("earnings.verdict.fair", vars);
+        verdictTone = "verdict-fair";
+      }
+    } else if (avgReal !== null) {
+      verdictText = t("earnings.verdict.neutral", { q: events.length, avg: avgReal.toFixed(2) });
+    }
+    if (verdictText) {
+      verdictEl.textContent = verdictText;
+      verdictEl.className = `hero-verdict-pill ${verdictTone}`;
+      verdictEl.classList.remove("hidden");
+    } else {
+      verdictEl.classList.add("hidden");
+    }
+  }
+
+  const rangeStrip = $("implied-range-strip");
+  const rangeBody = $("implied-range-body");
+  if (rangeStrip && rangeBody) {
+    const coneHtml = renderExpectedRangeConeSvg(report.spot_price, displayImplied);
+    if (coneHtml) {
+      rangeBody.innerHTML = coneHtml;
+      rangeStrip.classList.remove("hidden");
+    } else {
+      rangeBody.innerHTML = `<span class="range-cone-empty">${escapeHtml(t("earnings.range.unavail"))}</span>`;
+      rangeStrip.classList.remove("hidden");
+    }
+  }
+
   // 1. Implied Move & Valuation
   $("kpi-implied-label").textContent = impliedLabel;
-  const valTag = (opt && opt.valuation_vs_history) || "N/A";
   const valEl = $("kpi-val-tag");
   valEl.textContent = tValuation(valTag);
   valEl.className = `val-tag mono ${
@@ -382,26 +469,26 @@ export function renderEarningsReport(report) {
     noteEl.classList.add("hidden");
   }
 
-  // BoardUI Micro-Charts inside the 4 Hero KPI Cards
+  // BoardUI + v3.0 Micro-Charts inside the 4 Hero KPI Cards
+  const pal = getChartPalette();
   const chronologicalEvents = [...events].reverse();
   const absMovesAsc = chronologicalEvents.map((e) => Math.abs(Number(e.day1_move_pct))).filter(isFiniteNum);
   const sparkImpliedEl = $("spark-implied");
   if (sparkImpliedEl) {
-    sparkImpliedEl.innerHTML = renderSparklineSvg(absMovesAsc, {
-      stroke: "#8A94A6",
-      refLine: displayImplied,
-    });
+    sparkImpliedEl.innerHTML =
+      displayImplied !== null
+        ? renderBellCurveMicroSvg(pal.amber)
+        : renderSparklineSvg(absMovesAsc, { stroke: pal.neutralSpark });
   }
   const sparkRealizedEl = $("spark-realized");
   if (sparkRealizedEl) {
     sparkRealizedEl.innerHTML = renderSparklineSvg(absMovesAsc, {
-      stroke: "#1EC87B",
+      stroke: pal.pos,
     });
   }
   const sparkExceedEl = $("spark-exceed");
   if (sparkExceedEl) {
-    const exceedTone = exceedPct === null ? "slate" : exceedPct >= 50 ? "pos" : exceedPct >= 25 ? "amber" : "slate";
-    sparkExceedEl.innerHTML = renderGaugeBar(exceedPct ?? 0, exceedTone);
+    sparkExceedEl.innerHTML = renderSegmentedGauge(exceedPct ?? 0, 10);
   }
   const sparkIvEl = $("spark-iv");
   if (sparkIvEl) {
@@ -594,22 +681,23 @@ export function renderEarningsChart(report, { animate = true } = {}) {
   const yOf = (v) => padT + ((yLim - v) / (2 * yLim)) * plotH;
   const zeroY = yOf(0);
 
+  const pal = getChartPalette();
   const svgParts = [
     `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Historical earnings move bar chart">`,
   ];
 
-  // Ultra-subtle rgba(255,255,255,0.05) gridlines
+  // Ultra-subtle theme-aware gridlines
   for (let tick = -yLim; tick <= yLim + 0.001; tick += step) {
     const yy = yOf(tick);
     const isZero = Math.abs(tick) < 0.01;
-    const stroke = isZero ? "#323946" : "rgba(255,255,255,0.05)";
+    const stroke = isZero ? pal.zeroLine : pal.grid;
     const sw = isZero ? "1.2" : "1";
     const label = isZero ? "0%" : `${tick > 0 ? "+" : ""}${Math.round(tick)}%`;
     svgParts.push(
       `<line x1="${padL}" y1="${yy.toFixed(1)}" x2="${width - padR}" y2="${yy.toFixed(1)}" stroke="${stroke}" stroke-width="${sw}" />`
     );
     svgParts.push(
-      `<text x="${padL - 7}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end" fill="#5C6470" font-size="10" font-family="IBM Plex Mono, Consolas, monospace">${label}</text>`
+      `<text x="${padL - 7}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end" fill="${pal.axisText}" font-size="10" font-family="IBM Plex Mono, Consolas, monospace">${label}</text>`
     );
   }
 
@@ -618,13 +706,13 @@ export function renderEarningsChart(report, { animate = true } = {}) {
     const yTop = yOf(impliedMove);
     const yBot = yOf(-impliedMove);
     svgParts.push(
-      `<rect x="${padL}" y="${yTop.toFixed(1)}" width="${plotW}" height="${Math.max(1, yBot - yTop).toFixed(1)}" fill="#E5A93B" fill-opacity="0.07" />`
+      `<rect x="${padL}" y="${yTop.toFixed(1)}" width="${plotW}" height="${Math.max(1, yBot - yTop).toFixed(1)}" fill="${pal.amberBandFill}" fill-opacity="${pal.amberBandOpacity}" />`
     );
     svgParts.push(
-      `<line x1="${padL}" y1="${yTop.toFixed(1)}" x2="${width - padR}" y2="${yTop.toFixed(1)}" stroke="#E5A93B" stroke-width="1.2" stroke-dasharray="5,3" />`
+      `<line x1="${padL}" y1="${yTop.toFixed(1)}" x2="${width - padR}" y2="${yTop.toFixed(1)}" stroke="${pal.amber}" stroke-width="1.2" stroke-dasharray="5,3" />`
     );
     svgParts.push(
-      `<line x1="${padL}" y1="${yBot.toFixed(1)}" x2="${width - padR}" y2="${yBot.toFixed(1)}" stroke="#E5A93B" stroke-width="1.2" stroke-dasharray="5,3" />`
+      `<line x1="${padL}" y1="${yBot.toFixed(1)}" x2="${width - padR}" y2="${yBot.toFixed(1)}" stroke="${pal.amber}" stroke-width="1.2" stroke-dasharray="5,3" />`
     );
 
     let topLblY = yTop + 3.5;
@@ -640,10 +728,10 @@ export function renderEarningsChart(report, { animate = true } = {}) {
 
     const lblX = width - padR + 6;
     svgParts.push(
-      `<text x="${lblX}" y="${topLblY.toFixed(1)}" text-anchor="start" fill="#E5A93B" font-size="9.5" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace">+${impliedMove.toFixed(1)}% IV</text>`
+      `<text x="${lblX}" y="${topLblY.toFixed(1)}" text-anchor="start" fill="${pal.amber}" font-size="9.5" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace">+${impliedMove.toFixed(1)}% IV</text>`
     );
     svgParts.push(
-      `<text x="${lblX}" y="${botLblY.toFixed(1)}" text-anchor="start" fill="#E5A93B" font-size="9.5" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace">-${impliedMove.toFixed(1)}% IV</text>`
+      `<text x="${lblX}" y="${botLblY.toFixed(1)}" text-anchor="start" fill="${pal.amber}" font-size="9.5" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace">-${impliedMove.toFixed(1)}% IV</text>`
     );
   }
 
@@ -664,13 +752,13 @@ export function renderEarningsChart(report, { animate = true } = {}) {
 
     if (events.length <= 14 || idx % 2 === 0) {
       svgParts.push(
-        `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" fill="#8A94A6" font-size="9.5" font-family="IBM Plex Sans, Helvetica Neue, Arial, sans-serif">${escapeHtml(qLabel)}</text>`
+        `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" fill="${pal.xText}" font-size="9.5" font-family="Plus Jakarta Sans, IBM Plex Sans, Helvetica Neue, Arial, sans-serif">${escapeHtml(qLabel)}</text>`
       );
     }
 
     if (!isFiniteNum(rawVal)) {
       svgParts.push(
-        `<text x="${cx.toFixed(1)}" y="${(zeroY - 5).toFixed(1)}" text-anchor="middle" fill="#5F6878" font-size="9">N/A</text>`
+        `<text x="${cx.toFixed(1)}" y="${(zeroY - 5).toFixed(1)}" text-anchor="middle" fill="${pal.axisText}" font-size="9">N/A</text>`
       );
       return;
     }
@@ -682,8 +770,8 @@ export function renderEarningsChart(report, { animate = true } = {}) {
     const bh = Math.max(2, Math.abs(yv - zeroY));
     const isPos = v >= 0;
     const exceeds = impliedMove !== null && Math.abs(v) > impliedMove;
-    const fill = isPos ? "#1EC87B" : "#F05252";
-    const opacity = exceeds ? "0.95" : "0.80";
+    const fill = isPos ? pal.pos : pal.neg;
+    const opacity = exceeds ? "0.96" : "0.84";
     const animCls = animate ? (isPos ? "bar-anim-up" : "bar-anim-down") : "";
     const valAnimCls = animate ? "bar-val-anim" : "";
     const delayMs = animate ? Math.min(idx * 16, 200) : 0;
@@ -696,14 +784,14 @@ export function renderEarningsChart(report, { animate = true } = {}) {
     svgParts.push(
       `<rect class="bar-hit${animCls ? ` ${animCls}` : ""}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" data-cx="${cx.toFixed(1)}" tabindex="0" role="button" aria-label="${escapeHtml(
         barAria
-      )}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" fill-opacity="${opacity}" />`
+      )}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="5" fill="${fill}" fill-opacity="${opacity}" />`
     );
 
     if (showAllBarLabels) {
       let lblY = isPos ? by - 5 : by + bh + 11;
       lblY = Math.max(12, Math.min(height - padB + 4, lblY));
       svgParts.push(
-        `<text${valAnimCls ? ` class="${valAnimCls}"` : ""} x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</text>`
+        `<text${valAnimCls ? ` class="${valAnimCls}"` : ""} x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:${pal.valStroke};stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</text>`
       );
     }
   });

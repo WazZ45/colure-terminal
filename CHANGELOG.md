@@ -2,6 +2,18 @@
 
 All notable releases of **Catalyst & Earnings Backtest Terminal**.
 
+## [v3.0.0] — 2026-12-15
+
+### Added
+- **Neo-Broker Daylight & Obsidian Craft Dual-Theme System**: Default airy Daylight light theme (`#F6F8FB` / `#FFFFFF`, Robinhood green `#00C805`, coral-orange `#FF5000`, `Plus Jakarta Sans` + `IBM Plex Mono`) with a 1-click topbar Sun/Moon switcher to toggle into Obsidian Dark mode, persisted across sessions and dynamically re-coloring all SVG charts & sparklines.
+- **Live Mini-Sparkline Watchlist Cards**: Upgraded the left-rail Quick Watch into modern cards displaying live spot price, 1D `%` change pills, and directional inline SVG sparklines hydrated from the local market directory.
+- **Hero Countdown Ring & Smart Verdict Pill**: Added a circular earnings countdown ring and an automatic 1-line options pricing verdict banner (*Rich / Fair / Cheap* vs historical average).
+- **Expected Post-Earnings Range Probability Distribution**: Dedicated Bento card above *Historical Earnings Breakdown* visualizing a smooth Gaussian distribution with `%` Y-axis, `±1σ` / `±2σ` price & percentage ticks, and shaded expected move zone.
+- **Upgraded KPI Micro-Visuals & 3-Tile IV Crush Simulator**: Added a Gaussian bell-curve micro-SVG inside *Pure Implied Move*, a 10-segment tactile pill gauge inside *Exceedance Rate*, modern colored sliders, a visual *Straddle Breakevens* range bar, and 3 color-tinted P&L tiles (*ATM Call*, *ATM Put*, *Long Straddle*).
+- **Spotlight Command Palette (`⌘K` / `Ctrl+K`)**: Instant keyboard launcher to jump across 5,700+ US stocks, Macro events (`FOMC`, `CPI`, `NFP`, `PCE`), Screener, theme toggle, and language toggle.
+
+---
+
 ## [v2.9.0] — 2026-12-15
 
 ### Added

@@ -8,18 +8,47 @@ import { bindFundamentalsTableSort, loadFundamentals } from "./js/fundamentals.j
 import { checkHealth, renderMarketStatusClock } from "./js/health.js";
 import { loadSavedLang, setLang, t } from "./js/i18n.js";
 import { bindMacroTableSort, loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./js/macro.js";
-import { applyUrlState, setTab, switchLanguage } from "./js/router.js";
+import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./js/palette.js";
+import { hydrateLeaderQuotes } from "./js/ribbon.js";
+import { applyUrlState, setTab, switchLanguage, switchTheme } from "./js/router.js";
 import { SCREENER_FACET_BINDINGS, loadScreener, renderScreenerTable, resetScreenerFilters, syncScreenerControls } from "./js/screener.js";
 import { updateScenarioSimulator } from "./js/simulator.js";
 import { $, state } from "./js/state.js";
+import { applyTheme, getTheme, loadSavedTheme } from "./js/theme.js";
 import { parseUrlState, syncUrlState } from "./js/url.js";
 import { escapeHtml, showToast } from "./js/utils.js";
 import { loadPinnedTickers, renderQuickWatch, shareWatchlistLink, toggleWatchTicker } from "./js/watchlist.js";
 
 // --- Event Binding & Keyboard Shortcuts ---
 function init() {
-  // Initialize persisted / URL language before rendering UI
+  // Initialize persisted language & Daylight/Obsidian theme before rendering UI
   setLang(loadSavedLang(), { persist: false });
+  applyTheme(loadSavedTheme(), { persist: false });
+
+  // Daylight / Obsidian Theme Switcher
+  const themeToggleBtn = $("theme-toggle-btn");
+  if (themeToggleBtn) {
+    themeToggleBtn.addEventListener("click", () => {
+      switchTheme(getTheme() === "dark" ? "light" : "dark", { persist: true });
+    });
+  }
+
+  // Spotlight Command Palette (Cmd+K / Ctrl+K)
+  initCommandPalette({
+    onToggleTheme: () => switchTheme(getTheme() === "dark" ? "light" : "dark", { persist: true }),
+    onToggleLang: () => switchLanguage(state.lang === "tr" ? "en" : "tr", { persist: true, syncUrl: true }),
+    onSelectMacro: (evType) => {
+      state.macroEvent = evType;
+      setTab("macro", { historyMode: null, autoLoad: false });
+      if (!state.macroLoadedOnce) {
+        state.macroLoadedOnce = true;
+        loadMacroUpcoming();
+      }
+      syncMacroControls();
+      syncUrlState("push");
+      loadMacroReport();
+    },
+  });
 
   // EN / TR Language Switcher
   document.querySelectorAll("#lang-toggle .lang-btn").forEach((btn) => {
@@ -377,10 +406,25 @@ function init() {
     });
   });
 
-  // Keyboard Shortcuts: 1/2/3 switch workspaces, '/' focuses search, Esc closes modal/dropdown/focus
+  // Keyboard Shortcuts: Cmd/Ctrl+K command palette, 1/2/3 switch workspaces, '/' focuses search, Esc closes overlays
   document.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && String(e.key || "").toLowerCase() === "k") {
+      e.preventDefault();
+      if (isCommandPaletteOpen()) {
+        closeCommandPalette();
+      } else {
+        openCommandPalette();
+      }
+      return;
+    }
+
     const modalOpen = !$("card-modal").classList.contains("hidden");
+    const cmdOpen = isCommandPaletteOpen();
     if (e.key === "Escape") {
+      if (cmdOpen) {
+        closeCommandPalette();
+        return;
+      }
       if (modalOpen) {
         closeCardModal();
         return;
@@ -398,7 +442,7 @@ function init() {
       return;
     }
 
-    if (e.ctrlKey || e.metaKey || e.altKey || modalOpen) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || modalOpen || cmdOpen) return;
 
     const active = document.activeElement;
     const isTyping =
@@ -649,6 +693,7 @@ function init() {
   bindFundamentalsTableSort();
   bindMacroTableSort();
   initProMetricsToggle();
+  hydrateLeaderQuotes();
   checkHealth();
   setInterval(renderMarketStatusClock, 15000);
   setInterval(() => checkHealth(0), 60000);
