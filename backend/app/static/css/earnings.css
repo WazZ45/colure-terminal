@@ -1,0 +1,445 @@
+/* ============================================================
+   3. MAIN CONTENT WORKSPACE
+   ============================================================ */
+.content {
+  padding: 12px 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.report-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+  transition: opacity 0.14s ease;
+}
+
+.report-stack.is-updating .chart-stage,
+.report-stack.is-updating .kpi-board-grid,
+.report-stack.is-updating .metrics-matrix,
+.report-stack.is-updating .table-scroll {
+  opacity: 0.52;
+  transition: opacity 0.14s ease;
+}
+
+/* Compact Ticker Header */
+.ticker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 14px;
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--surface-highlight);
+}
+
+.th-left,
+.th-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.th-symbol {
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+
+.th-company {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.screener-ticker-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.screener-ticker-name {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  max-width: 155px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.th-price {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1;
+}
+
+.th-meta {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.th-divider {
+  width: 1px;
+  height: 16px;
+  background-color: var(--border);
+}
+
+.th-catalyst {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--amber);
+  letter-spacing: 0.03em;
+}
+
+.status-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  text-transform: uppercase;
+}
+
+.status-live {
+  color: var(--pos);
+  border-color: var(--pos-border);
+  background-color: var(--pos-bg);
+}
+
+.status-cached {
+  color: var(--text-secondary);
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-2);
+}
+
+/* BoardUI Hero KPI Cards (4 Spacious Stat Cards with Embedded Micro-Charts) */
+.kpi-board-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.kpi-board-card {
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--surface-highlight);
+  padding: 11px 13px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.kpi-val-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kpi-board-card:hover {
+  border-color: var(--border-strong);
+}
+
+.kpi-board-card.metric-accent {
+  border-color: rgba(229, 169, 59, 0.34);
+  box-shadow: var(--surface-highlight), inset 0 2px 0 rgba(229, 169, 59, 0.55);
+}
+
+.kpi-board-body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.kpi-board-body-stack {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 7px;
+}
+
+.kpi-board-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.kpi-spark-slot {
+  width: 78px;
+  height: 30px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.kpi-spark-slot svg {
+  width: 78px;
+  height: 30px;
+  display: block;
+  overflow: visible;
+}
+
+.kpi-progress-slot {
+  width: 100%;
+  min-height: 7px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kpi-gauge-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  overflow: hidden;
+  display: flex;
+}
+
+.kpi-gauge-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.kpi-gauge-fill.gauge-amber { background-color: var(--amber); }
+.kpi-gauge-fill.gauge-pos { background-color: var(--pos); }
+.kpi-gauge-fill.gauge-neg { background-color: var(--neg); }
+.kpi-gauge-fill.gauge-slate { background-color: #6B778D; }
+
+/* Progressive Kobra Pro Quant Strip (Calm 1-Line Summary -> Expandable 4-Col Hairline Grid) */
+.pro-metrics-shell {
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--surface-highlight);
+  overflow: hidden;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pro-strip-bar {
+  appearance: none;
+  border: none;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  background-color: var(--bg-surface-1);
+  color: var(--text-secondary);
+  padding: 7px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.pro-strip-bar:hover {
+  background-color: var(--bg-surface-2);
+  color: var(--text-primary);
+}
+
+.pro-strip-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--amber);
+  background-color: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+  border-radius: 4px;
+  padding: 1px 6px;
+  flex-shrink: 0;
+}
+
+.pro-strip-preview {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pro-strip-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  flex-shrink: 0;
+}
+
+.pro-chevron {
+  transition: transform 0.16s ease;
+}
+
+.pro-strip-bar[aria-expanded="true"] .pro-chevron {
+  transform: rotate(180deg);
+}
+
+.pro-strip-bar[aria-expanded="true"] {
+  border-bottom: 1px solid var(--border);
+  background-color: rgba(26, 30, 37, 0.55);
+}
+
+.pro-kobra-grid {
+  border: none;
+  border-radius: 0;
+}
+
+.pro-kobra-grid.collapsed {
+  display: none;
+}
+
+.pro-strip-skeleton {
+  height: 32px;
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+}
+
+/* Kobra Hairline Dense Key Metrics Matrix (1px hairline dividers) */
+.metrics-matrix {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background-color: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.macro-matrix {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.metric-cell {
+  background-color: var(--bg-surface-1);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.metric-cell.metric-accent {
+  box-shadow: inset 2px 0 0 var(--amber);
+}
+
+.metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.metric-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.metric-micro {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.metric-val {
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--text-primary);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.pro-kobra-grid .metric-val {
+  font-size: 16px;
+}
+
+.metric-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.val-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 1px 5px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+
+.val-rich {
+  color: var(--neg);
+  background-color: var(--neg-bg);
+  border-color: var(--neg-border);
+}
+
+.val-cheap {
+  color: var(--pos);
+  background-color: var(--pos-bg);
+  border-color: var(--pos-border);
+}
+
+.val-fair {
+  color: var(--amber);
+  background-color: var(--amber-bg);
+  border-color: var(--amber-border);
+}
+
+.val-na {
+  color: var(--text-muted);
+  background-color: var(--bg-surface-2);
+  border-color: var(--border);
+}
+

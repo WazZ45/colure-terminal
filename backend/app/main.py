@@ -54,6 +54,18 @@ def _startup_background_warmup() -> None:
     except Exception as exc:
         logger.warning("Startup Yahoo crumb warm-up failed: %s", exc)
     try:
+        count = get_earnings_service().warm_market_directory()
+        logger.info("Startup Nasdaq market directory warm-up complete (%d equities)", count)
+    except Exception as exc:
+        logger.warning("Startup market directory warm-up failed: %s", exc)
+    try:
+        from app.services.sec_bulk_frames import warm_sec_bulk_fundamentals
+
+        bulk_cnt = warm_sec_bulk_fundamentals(get_earnings_service().cache)
+        logger.info("Startup SEC bulk fundamentals warm-up complete (%d tickers)", bulk_cnt)
+    except Exception as exc:
+        logger.warning("Startup SEC bulk fundamentals warm-up failed: %s", exc)
+    try:
         summary = get_earnings_service().prewarm_cold_cache()
         logger.info("Startup cold-cache pre-warm complete: %s", summary)
     except Exception as exc:

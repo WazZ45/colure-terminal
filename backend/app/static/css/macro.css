@@ -1,0 +1,81 @@
+/* ============================================================
+   7. MACRO CATALYSTS TOOLBAR
+   ============================================================ */
+.macro-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.toolbar-asset {
+  flex-wrap: wrap;
+}
+
+.seg-btn-custom {
+  color: var(--amber);
+}
+
+.macro-custom-asset-form {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.macro-asset-input-box {
+  display: inline-flex;
+  align-items: center;
+  height: 26px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 6px;
+  transition: border-color 0.12s ease;
+}
+
+.macro-asset-input-box:focus-within {
+  border-color: var(--amber);
+}
+
+.macro-asset-input-box input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  width: 96px;
+  padding: 0;
+}
+
+.macro-asset-input-box input::placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+  text-transform: none;
+}
+
+.toolbar-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-secondary);
+}
+
+.vix-sep {
+  color: var(--text-muted);
+}
+

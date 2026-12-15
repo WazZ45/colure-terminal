@@ -35,6 +35,8 @@
                 id="ticker-input"
                 type="text"
                 placeholder="Ticker or company..."
+                data-i18n-placeholder="search.placeholder"
+                data-i18n-aria="search.aria"
                 value="NVDA"
                 maxlength="24"
                 spellcheck="false"
@@ -44,29 +46,33 @@
                 aria-controls="ticker-suggest-menu"
                 aria-label="Universal ticker search"
               />
-              <kbd class="kbd-hint mono" title="Press / to focus search">/</kbd>
+              <kbd class="kbd-hint mono" title="Press / to focus search" data-i18n-title="search.kbd_title">/</kbd>
             </div>
             <div id="ticker-suggest-menu" class="suggest-menu hidden" role="listbox" aria-label="Ticker suggestions"></div>
           </div>
-          <button type="submit" class="btn btn-primary btn-xs" id="analyze-btn">Go</button>
+          <button type="submit" class="btn btn-primary btn-xs" id="analyze-btn" data-i18n="search.go">Go</button>
         </form>
       </div>
 
-      <nav class="mode-tabs" role="tablist" aria-label="Analytics Workspace">
-        <button id="tab-earnings" class="mode-tab active" role="tab" aria-selected="true" data-tab="earnings" title="Earnings Memory (1)">
+      <nav class="mode-tabs" role="tablist" aria-label="Analytics Workspace" data-i18n-aria="nav.aria">
+        <button id="tab-earnings" class="mode-tab active" role="tab" aria-selected="true" data-tab="earnings" title="Earnings Memory (1)" data-i18n="tab.earnings" data-i18n-title="tab.earnings_title">
           Earnings Memory
         </button>
-        <button id="tab-macro" class="mode-tab" role="tab" aria-selected="false" data-tab="macro" title="Macro Catalysts (2)">
+        <button id="tab-macro" class="mode-tab" role="tab" aria-selected="false" data-tab="macro" title="Macro Catalysts (2)" data-i18n="tab.macro" data-i18n-title="tab.macro_title">
           Macro Catalysts
         </button>
-        <button id="tab-screener" class="mode-tab" role="tab" aria-selected="false" data-tab="screener" title="Screener (3)">
+        <button id="tab-screener" class="mode-tab" role="tab" aria-selected="false" data-tab="screener" title="Screener (3)" data-i18n="tab.screener" data-i18n-title="tab.screener_title">
           Screener
         </button>
       </nav>
 
       <div class="topbar-right">
         <div class="export-actions">
-          <button type="button" class="btn btn-ghost btn-xs" id="preview-card-btn" disabled>
+          <div id="lang-toggle" class="lang-toggle" role="group" aria-label="Language switcher" data-i18n-aria="lang.toggle_aria">
+            <button type="button" id="lang-btn-en" class="lang-btn active" data-lang="en" aria-pressed="true" title="Switch interface to English">EN</button>
+            <button type="button" id="lang-btn-tr" class="lang-btn" data-lang="tr" aria-pressed="false" title="Arayüzü Türkçeye çevir">TR</button>
+          </div>
+          <button type="button" class="btn btn-ghost btn-xs" id="preview-card-btn" data-i18n="topbar.preview_card" disabled>
             Preview Card
           </button>
           <a
@@ -77,6 +83,7 @@
             title="Download PNG Card"
             aria-label="Download PNG Card"
             aria-disabled="true"
+            data-i18n="topbar.export_png"
           >
             Export PNG
           </a>
@@ -97,28 +104,31 @@
         <div class="rail-section rail-watch">
           <div class="rail-section-head">
             <div class="rail-title-group">
-              <span class="rail-title">Quick Watch</span>
+              <span class="rail-title" data-i18n="rail.quick_watch">Quick Watch</span>
               <span
                 id="watch-storage-hint"
                 class="rail-info-hint mono"
                 title="Saved locally in this browser — share link to sync across devices"
                 aria-label="Saved locally in this browser — share link to sync across devices"
+                data-i18n-title="rail.watch_hint"
+                data-i18n-aria="rail.watch_hint"
                 tabindex="0"
               >i</span>
             </div>
             <div class="rail-watch-actions">
-              <span id="pinned-watch-count" class="rail-badge mono hidden" title="Pinned custom tickers"></span>
+              <span id="pinned-watch-count" class="rail-badge mono hidden" title="Pinned custom tickers" data-i18n-title="rail.pinned_badge_title"></span>
               <button
                 type="button"
                 id="share-watchlist-btn"
                 class="rail-share-btn"
                 title="Copy shareable Quick Watch link to sync across devices"
                 aria-label="Share Quick Watch link"
+                data-i18n-title="rail.share_title"
               >
                 <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                   <path d="M6.5 9.5L9.5 6.5M7.2 4.6L8.6 3.2a2.5 2.5 0 0 1 3.54 3.54l-1.4 1.4M8.8 11.4l-1.4 1.4a2.5 2.5 0 0 1-3.54-3.54l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
-                <span>Share</span>
+                <span data-i18n="rail.share">Share</span>
               </button>
             </div>
           </div>
@@ -139,17 +149,17 @@
         <div id="earnings-upcoming-section" class="rail-section rail-upcoming">
           <div class="rail-section-head">
             <div>
-              <h2 class="rail-title">Upcoming Catalysts</h2>
+              <h2 class="rail-title" data-i18n="rail.upcoming_catalysts">Upcoming Catalysts</h2>
               <div id="upcoming-meta" class="rail-sub">60D window</div>
             </div>
             <div class="rail-controls">
-              <button type="button" id="upcoming-refresh-btn" class="rail-icon-btn" title="Refresh upcoming calendar (US Eastern Time)" aria-label="Refresh upcoming calendar">
+              <button type="button" id="upcoming-refresh-btn" class="rail-icon-btn" title="Refresh upcoming calendar (US Eastern Time)" data-i18n-title="rail.upcoming_refresh_title" aria-label="Refresh upcoming calendar">
                 &#x21BB;
               </button>
               <select id="upcoming-days" class="rail-select mono" aria-label="Upcoming window days">
-                <option value="30">30D</option>
-                <option value="60" selected>60D</option>
-                <option value="90">90D</option>
+                <option value="30" data-i18n="rail.window.30">30D</option>
+                <option value="60" selected data-i18n="rail.window.60">60D</option>
+                <option value="90" data-i18n="rail.window.90">90D</option>
               </select>
               <button type="button" id="earnings-upcoming-toggle" class="rail-icon-btn rail-collapse-btn" aria-expanded="false" aria-controls="upcoming-list-wrap" aria-label="Toggle upcoming catalysts">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -159,9 +169,9 @@
 
           <div id="upcoming-list-wrap" class="rail-collapsible">
             <div class="rail-table-head">
-              <span>TICKER</span>
-              <span>DATE</span>
-              <span class="num" title="Days remaining (US Eastern Time)">LEFT</span>
+              <span data-i18n="rail.col.ticker">TICKER</span>
+              <span data-i18n="rail.col.date">DATE</span>
+              <span class="num" title="Days remaining (US Eastern Time)" data-i18n="rail.col.left" data-i18n-title="rail.col.left_title">LEFT</span>
             </div>
 
             <div id="upcoming-list" class="rail-list" aria-live="polite">
@@ -180,10 +190,10 @@
         <!-- Error Banner -->
         <div id="earnings-error" class="alert-banner error-panel hidden" role="alert">
           <div class="error-panel-copy">
-            <div class="error-panel-title">Unable to Load Earnings Study</div>
-            <div id="earnings-error-text" class="error-panel-desc">Could not retrieve earnings analytics right now. Please try again.</div>
+            <div class="error-panel-title" data-i18n="earnings.err_title">Unable to Load Earnings Study</div>
+            <div id="earnings-error-text" class="error-panel-desc" data-i18n="earnings.err_desc">Could not retrieve earnings analytics right now. Please try again.</div>
           </div>
-          <button type="button" id="earnings-retry-btn" class="btn btn-ghost btn-xs error-retry-btn">Retry</button>
+          <button type="button" id="earnings-retry-btn" class="btn btn-ghost btn-xs error-retry-btn" data-i18n="common.retry">Retry</button>
         </div>
 
         <!-- Structured Dark Skeleton Loading State -->
@@ -308,10 +318,10 @@
                 title="Pin or unpin ticker in Quick Watch"
               >
                 <span id="watch-toggle-icon" aria-hidden="true">&#x2606;</span>
-                <span>Watch</span>
+                <span data-i18n="common.watch">Watch</span>
               </button>
               <span id="hero-cache-badge" class="status-tag status-live mono">LIVE</span>
-              <button type="button" class="btn btn-ghost btn-xs" id="refresh-btn" title="Bypass cache and fetch fresh data">
+              <button type="button" class="btn btn-ghost btn-xs" id="refresh-btn" title="Bypass cache and fetch fresh data" data-i18n="common.refresh" data-i18n-title="common.refresh_title">
                 Refresh
               </button>
             </div>
@@ -333,7 +343,7 @@
 
             <div class="kpi-board-card">
               <div class="metric-head">
-                <span class="metric-label">Avg / Med Realized</span>
+                <span class="metric-label" data-i18n="earnings.kpi.realized">Avg / Med Realized</span>
                 <span id="kpi-quarters-tag" class="metric-micro mono">--Q</span>
               </div>
               <div class="kpi-val-row">
@@ -345,7 +355,7 @@
 
             <div class="kpi-board-card">
               <div class="metric-head">
-                <span class="metric-label">Exceedance Rate</span>
+                <span class="metric-label" data-i18n="earnings.kpi.exceed">Exceedance Rate</span>
                 <span id="kpi-exceed-tag" class="metric-micro mono">--</span>
               </div>
               <div class="kpi-board-body kpi-board-body-stack">
@@ -359,7 +369,7 @@
 
             <div class="kpi-board-card">
               <div class="metric-head">
-                <span class="metric-label">Expiry &amp; BS ATM IV</span>
+                <span class="metric-label" data-i18n="earnings.kpi.iv">Expiry &amp; BS ATM IV</span>
                 <span id="kpi-iv-src" class="metric-micro mono">--</span>
               </div>
               <div class="kpi-board-body kpi-board-body-stack">
@@ -381,7 +391,7 @@
               aria-expanded="false"
               aria-controls="pro-metrics-grid"
             >
-              <span class="pro-strip-badge mono">PRO QUANT</span>
+              <span class="pro-strip-badge mono" data-i18n="earnings.pro.badge">PRO QUANT</span>
               <span id="pro-strip-preview" class="pro-strip-preview mono">Loading behavioral signals...</span>
               <span class="pro-strip-action">
                 <span id="pro-metrics-toggle-label">Details</span>
@@ -394,7 +404,7 @@
             <div id="pro-metrics-grid" class="metrics-matrix pro-kobra-grid collapsed" aria-label="Behavioral and Drift Quant Metrics">
               <div class="metric-cell">
                 <div class="metric-head">
-                  <span class="metric-label">EPS Beat vs Up-Day</span>
+                  <span class="metric-label" data-i18n="earnings.pro.beat_vs_up">EPS Beat vs Up-Day</span>
                   <span id="kpi-up-tag" class="metric-micro mono">--</span>
                 </div>
                 <div id="kpi-beat-val" class="metric-val mono">N/A</div>
@@ -403,7 +413,7 @@
 
               <div class="metric-cell">
                 <div class="metric-head">
-                  <span class="metric-label">Intraday Follow-Thru</span>
+                  <span class="metric-label" data-i18n="earnings.pro.follow_thru">Intraday Follow-Thru</span>
                   <span id="kpi-style-tag" class="val-tag val-na mono">--</span>
                 </div>
                 <div id="kpi-ft-val" class="metric-val mono">N/A</div>
@@ -412,7 +422,7 @@
 
               <div class="metric-cell">
                 <div class="metric-head">
-                  <span class="metric-label">Gap Fade / Bounce</span>
+                  <span class="metric-label" data-i18n="earnings.pro.gap_fade_bounce">Gap Fade / Bounce</span>
                   <span id="kpi-gap-counts" class="metric-micro mono">--</span>
                 </div>
                 <div id="kpi-fade-bounce-val" class="metric-val mono">N/A</div>
@@ -421,8 +431,8 @@
 
               <div class="metric-cell">
                 <div class="metric-head">
-                  <span class="metric-label">5D / 20D Drift</span>
-                  <span class="metric-micro mono">POST-T0</span>
+                  <span class="metric-label" data-i18n="earnings.pro.drift">5D / 20D Drift</span>
+                  <span class="metric-micro mono" data-i18n="earnings.pro.post_t0">POST-T0</span>
                 </div>
                 <div id="kpi-drift-val" class="metric-val mono">N/A</div>
                 <div id="kpi-drift-sub" class="metric-sub mono">20D Avg Drift: --</div>
@@ -441,16 +451,16 @@
                 </div>
                 <div class="chart-controls">
                   <select id="quarters-select" class="chart-select mono" aria-label="Quarters to analyze" title="Number of historical quarters">
-                    <option value="4">4Q</option>
-                    <option value="8">8Q</option>
-                    <option value="12" selected>12Q</option>
-                    <option value="16">16Q</option>
-                    <option value="20">20Q</option>
+                    <option value="4" data-i18n="common.q_opt.4">4Q</option>
+                    <option value="8" data-i18n="common.q_opt.8">8Q</option>
+                    <option value="12" selected data-i18n="common.q_opt.12">12Q</option>
+                    <option value="16" data-i18n="common.q_opt.16">16Q</option>
+                    <option value="20" data-i18n="common.q_opt.20">20Q</option>
                   </select>
                   <div class="seg-group" role="group" aria-label="Chart metric selector">
-                    <button type="button" class="seg-btn active" data-metric="day1_move_pct">Day-1 Move</button>
-                    <button type="button" class="seg-btn" data-metric="gap_pct">Overnight Gap</button>
-                    <button type="button" class="seg-btn" data-metric="drift_5d_pct">5D Drift</button>
+                    <button type="button" class="seg-btn active" data-metric="day1_move_pct" data-i18n="earnings.chart.btn_day1">Day-1 Move</button>
+                    <button type="button" class="seg-btn" data-metric="gap_pct" data-i18n="earnings.chart.btn_gap">Overnight Gap</button>
+                    <button type="button" class="seg-btn" data-metric="drift_5d_pct" data-i18n="earnings.chart.btn_drift">5D Drift</button>
                   </div>
                 </div>
               </div>
@@ -467,29 +477,29 @@
             <aside class="panel greeks-panel" aria-label="ATM Options and Greeks">
               <div class="panel-head">
                 <div class="panel-head-text">
-                  <h2 class="panel-title">ATM Options &amp; Greeks</h2>
+                  <h2 class="panel-title" data-i18n="greeks.title">ATM Options &amp; Greeks</h2>
                   <span id="greeks-expiry-meta" class="panel-meta mono">Expiry --</span>
                 </div>
               </div>
 
               <div id="greeks-body" class="greeks-body">
-                <div class="greeks-empty">Greeks unavailable for this expiry</div>
+                <div class="greeks-empty" data-i18n="greeks.unavail">Greeks unavailable for this expiry</div>
               </div>
 
               <!-- Interactive Post-Earnings IV Crush & Straddle P&L Simulator -->
               <div id="iv-simulator" class="iv-simulator hidden" aria-label="Post-Earnings IV Crush and Straddle Scenario Simulator">
                 <div class="sim-head">
                   <div class="sim-head-left">
-                    <span class="sim-title">Scenario Simulator</span>
+                    <span class="sim-title" data-i18n="sim.title">Scenario Simulator</span>
                     <span id="sim-params-meta" class="sim-meta mono">Sim Spot -- · Post IV --</span>
                   </div>
-                  <button type="button" id="sim-reset-btn" class="sim-reset-btn mono" title="Reset simulator sliders">Reset</button>
+                  <button type="button" id="sim-reset-btn" class="sim-reset-btn mono" title="Reset simulator sliders" data-i18n="common.reset" data-i18n-title="sim.reset_title">Reset</button>
                 </div>
 
                 <div class="sim-sliders">
                   <div class="sim-slider-row">
                     <div class="sim-slider-label-row">
-                      <label for="sim-spot-slider" class="sim-label">Spot Move</label>
+                      <label for="sim-spot-slider" class="sim-label" data-i18n="sim.spot_move">Spot Move</label>
                       <span id="sim-spot-badge" class="sim-badge mono">+0.0%</span>
                     </div>
                     <input
@@ -506,7 +516,7 @@
 
                   <div class="sim-slider-row">
                     <div class="sim-slider-label-row">
-                      <label for="sim-iv-slider" class="sim-label">IV Crush</label>
+                      <label for="sim-iv-slider" class="sim-label" data-i18n="sim.iv_crush">IV Crush</label>
                       <span id="sim-iv-badge" class="sim-badge sim-badge-amber mono">-35%</span>
                     </div>
                     <input
@@ -525,27 +535,27 @@
                 <table class="sim-table" aria-label="Simulated post-event option P&amp;L">
                   <thead>
                     <tr>
-                      <th>Position</th>
-                      <th class="num">Theo</th>
-                      <th class="num">P&amp;L</th>
-                      <th class="num">Ret %</th>
+                      <th data-i18n="sim.col.position">Position</th>
+                      <th class="num" data-i18n="sim.col.theo">Theo</th>
+                      <th class="num" data-i18n="sim.col.pnl">P&amp;L</th>
+                      <th class="num" data-i18n="sim.col.ret">Ret %</th>
                     </tr>
                   </thead>
                   <tbody>
                     <tr>
-                      <td class="sim-pos-name">ATM Call</td>
+                      <td class="sim-pos-name" data-i18n="sim.pos.call">ATM Call</td>
                       <td id="sim-call-price" class="num mono">--</td>
                       <td id="sim-call-pnl" class="num mono">--</td>
                       <td id="sim-call-ret" class="num mono">--</td>
                     </tr>
                     <tr>
-                      <td class="sim-pos-name">ATM Put</td>
+                      <td class="sim-pos-name" data-i18n="sim.pos.put">ATM Put</td>
                       <td id="sim-put-price" class="num mono">--</td>
                       <td id="sim-put-pnl" class="num mono">--</td>
                       <td id="sim-put-ret" class="num mono">--</td>
                     </tr>
                     <tr class="sim-row-straddle">
-                      <td class="sim-pos-name">Long Straddle</td>
+                      <td class="sim-pos-name" data-i18n="sim.pos.straddle">Long Straddle</td>
                       <td id="sim-straddle-price" class="num mono">--</td>
                       <td id="sim-straddle-pnl" class="num mono">--</td>
                       <td id="sim-straddle-ret" class="num mono">--</td>
@@ -554,7 +564,7 @@
                 </table>
 
                 <div class="sim-breakeven">
-                  <span class="sim-be-lbl">Straddle Breakevens</span>
+                  <span class="sim-be-lbl" data-i18n="sim.breakevens">Straddle Breakevens</span>
                   <span id="sim-breakeven-val" class="sim-be-val mono">--</span>
                 </div>
               </div>
@@ -565,7 +575,7 @@
           <div class="panel table-panel">
             <div class="panel-head">
               <div class="panel-head-text">
-                <h2 class="panel-title">Historical Earnings Breakdown</h2>
+                <h2 class="panel-title" data-i18n="earnings.table.title">Historical Earnings Breakdown</h2>
                 <span id="table-meta" class="panel-meta">BMO / AMC reaction-day aligned · Most recent first</span>
               </div>
               <div class="panel-head-actions">
@@ -574,6 +584,8 @@
                   id="export-earnings-csv-btn"
                   class="btn btn-ghost btn-xs export-csv-btn"
                   title="Download historical earnings table as CSV"
+                  data-i18n="common.export_csv"
+                  data-i18n-title="earnings.table.csv_title"
                 >
                   Export CSV
                 </button>
@@ -583,18 +595,18 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Earnings Date</th>
-                    <th>Sess</th>
-                    <th>Reaction Day</th>
-                    <th class="num">EPS Est</th>
-                    <th class="num">EPS Act</th>
-                    <th class="num">Surprise</th>
-                    <th class="num">Gap %</th>
-                    <th class="num">Intraday %</th>
-                    <th class="num">Day-1 %</th>
-                    <th class="num">5D Drift</th>
-                    <th class="num">20D Drift</th>
-                    <th>Gap Behavior</th>
+                    <th data-i18n="earnings.th.date">Earnings Date</th>
+                    <th data-i18n="earnings.th.sess">Sess</th>
+                    <th data-i18n="earnings.th.reaction">Reaction Day</th>
+                    <th class="num" data-i18n="earnings.th.eps_est">EPS Est</th>
+                    <th class="num" data-i18n="earnings.th.eps_act">EPS Act</th>
+                    <th class="num" data-i18n="earnings.th.surprise">Surprise</th>
+                    <th class="num" data-i18n="earnings.th.gap">Gap %</th>
+                    <th class="num" data-i18n="earnings.th.intraday">Intraday %</th>
+                    <th class="num" data-i18n="earnings.th.day1">Day-1 %</th>
+                    <th class="num" data-i18n="earnings.th.drift5">5D Drift</th>
+                    <th class="num" data-i18n="earnings.th.drift20">20D Drift</th>
+                    <th data-i18n="earnings.th.behavior">Gap Behavior</th>
                   </tr>
                 </thead>
                 <tbody id="events-tbody"></tbody>
@@ -606,7 +618,7 @@
           <div id="fundamentals-panel" class="panel fundamentals-panel" aria-label="Quarterly Financials">
             <div class="panel-head">
               <div class="panel-head-text">
-                <h2 class="panel-title">QUARTERLY FINANCIALS</h2>
+                <h2 class="panel-title" data-i18n="fund.title">QUARTERLY FINANCIALS</h2>
                 <span id="fundamentals-meta" class="panel-meta mono">8Q SEC Filings</span>
               </div>
               <div class="fundamentals-badges">
@@ -651,7 +663,7 @@
             <!-- Inline Unavailable / Retry State -->
             <div id="fundamentals-unavailable" class="fundamentals-state fundamentals-empty hidden">
               <span id="fundamentals-unavailable-text" class="fundamentals-state-text">Quarterly financials unavailable for this ticker.</span>
-              <button type="button" id="fundamentals-retry-btn" class="btn btn-ghost btn-xs hidden">Retry</button>
+              <button type="button" id="fundamentals-retry-btn" class="btn btn-ghost btn-xs hidden" data-i18n="common.retry">Retry</button>
             </div>
 
             <!-- Populated Financials Content -->
@@ -660,7 +672,7 @@
               <div class="fundamentals-summary kpi-board-grid" aria-label="Key Financial Metrics">
                 <div class="kpi-board-card metric-accent">
                   <div class="metric-head">
-                    <span class="metric-label">Latest Rev</span>
+                    <span class="metric-label" data-i18n="fund.kpi.rev">Latest Rev</span>
                     <span id="fund-quarters-tag" class="metric-micro mono">--Q</span>
                   </div>
                   <div class="kpi-val-row">
@@ -672,7 +684,7 @@
 
                 <div class="kpi-board-card">
                   <div class="metric-head">
-                    <span class="metric-label">Rev YoY %</span>
+                    <span class="metric-label" data-i18n="fund.kpi.yoy">Rev YoY %</span>
                     <span id="fund-yoy-tag" class="metric-micro mono">YOY</span>
                   </div>
                   <div class="kpi-val-row">
@@ -684,8 +696,8 @@
 
                 <div class="kpi-board-card">
                   <div class="metric-head">
-                    <span class="metric-label">Net Margin %</span>
-                    <span class="metric-micro mono">LATEST</span>
+                    <span class="metric-label" data-i18n="fund.kpi.net_margin">Net Margin %</span>
+                    <span class="metric-micro mono" data-i18n="fund.kpi.latest_tag">LATEST</span>
                   </div>
                   <div class="kpi-board-body kpi-board-body-stack">
                     <div class="kpi-board-copy">
@@ -698,7 +710,7 @@
 
                 <div class="kpi-board-card">
                   <div class="metric-head">
-                    <span class="metric-label">Gross Margin %</span>
+                    <span class="metric-label" data-i18n="fund.kpi.gross_margin">Gross Margin %</span>
                     <span class="metric-micro mono">GAAP</span>
                   </div>
                   <div class="kpi-board-body kpi-board-body-stack">
@@ -715,7 +727,7 @@
               <div class="fundamentals-split">
                 <div class="fundamentals-chart-pane">
                   <div class="fundamentals-subhead">
-                    <span class="fundamentals-subhead-title">Quarterly Revenue ($B / $M)</span>
+                    <span class="fundamentals-subhead-title" data-i18n="fund.chart.title">Quarterly Revenue ($B / $M)</span>
                     <span id="fund-chart-meta" class="fundamentals-subhead-meta mono">Chronological</span>
                   </div>
                   <div class="chart-stage fundamentals-chart-stage">
@@ -729,13 +741,13 @@
                     <table class="data-table fundamentals-table">
                       <thead>
                         <tr>
-                          <th>PERIOD</th>
-                          <th>FORM</th>
-                          <th class="num">REVENUE</th>
-                          <th class="num">REV YOY</th>
-                          <th class="num">NET INC</th>
-                          <th class="num">NET MARG</th>
-                          <th class="num">GROSS MARG</th>
+                          <th data-i18n="fund.th.period">PERIOD</th>
+                          <th data-i18n="fund.th.form">FORM</th>
+                          <th class="num" data-i18n="fund.th.revenue">REVENUE</th>
+                          <th class="num" data-i18n="fund.th.yoy">REV YOY</th>
+                          <th class="num" data-i18n="fund.th.net_inc">NET INC</th>
+                          <th class="num" data-i18n="fund.th.net_marg">NET MARG</th>
+                          <th class="num" data-i18n="fund.th.gross_marg">GROSS MARG</th>
                         </tr>
                       </thead>
                       <tbody id="fundamentals-tbody"></tbody>
@@ -755,15 +767,15 @@
         <div id="macro-upcoming-section" class="rail-section rail-upcoming">
           <div class="rail-section-head">
             <div>
-              <h2 class="rail-title">Upcoming Macro</h2>
+              <h2 class="rail-title" data-i18n="macro.upcoming_title">Upcoming Macro</h2>
               <div id="macro-upcoming-meta" class="rail-sub">90D · FOMC · CPI · NFP · PCE</div>
             </div>
             <div class="rail-controls">
               <select id="macro-upcoming-window" class="rail-select mono" aria-label="Macro upcoming window">
-                <option value="next">Next</option>
-                <option value="30">30D</option>
-                <option value="60">60D</option>
-                <option value="90" selected>90D</option>
+                <option value="next" data-i18n="rail.window.next">Next</option>
+                <option value="30" data-i18n="rail.window.30">30D</option>
+                <option value="60" data-i18n="rail.window.60">60D</option>
+                <option value="90" selected data-i18n="rail.window.90">90D</option>
               </select>
               <button type="button" id="macro-upcoming-toggle" class="rail-icon-btn rail-collapse-btn" aria-expanded="false" aria-controls="macro-upcoming-list-wrap" aria-label="Toggle upcoming macro calendar">
                 <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -773,9 +785,9 @@
 
           <div id="macro-upcoming-list-wrap" class="rail-collapsible">
             <div class="rail-table-head">
-              <span>EVENT</span>
-              <span>DATE</span>
-              <span class="num" title="Days remaining (US Eastern Time)">LEFT</span>
+              <span data-i18n="rail.col.event">EVENT</span>
+              <span data-i18n="rail.col.date">DATE</span>
+              <span class="num" title="Days remaining (US Eastern Time)" data-i18n="rail.col.left" data-i18n-title="rail.col.left_title">LEFT</span>
             </div>
 
             <div id="macro-upcoming-list" class="rail-list">
@@ -792,7 +804,7 @@
         <!-- Macro Controls Bar -->
         <div class="macro-toolbar">
           <div class="toolbar-group">
-            <span class="toolbar-label">Event</span>
+            <span class="toolbar-label" data-i18n="macro.toolbar.event">Event</span>
             <div id="macro-event-pills" class="seg-group">
               <button type="button" class="seg-btn active" data-event="FOMC">FOMC</button>
               <button type="button" class="seg-btn" data-event="CPI">CPI</button>
@@ -802,7 +814,7 @@
           </div>
 
           <div class="toolbar-group toolbar-asset">
-            <span class="toolbar-label">Asset</span>
+            <span class="toolbar-label" data-i18n="macro.toolbar.asset">Asset</span>
             <div id="macro-asset-pills" class="seg-group">
               <button type="button" class="seg-btn active mono" data-asset="SPY" title="S&amp;P 500 ETF">SPY</button>
               <button type="button" class="seg-btn mono" data-asset="QQQ" title="Nasdaq-100 ETF">QQQ</button>
@@ -820,21 +832,22 @@
                   id="macro-custom-asset-input"
                   type="text"
                   placeholder="Custom ticker..."
+                  data-i18n-placeholder="macro.toolbar.custom_placeholder"
                   maxlength="10"
                   spellcheck="false"
                   aria-label="Custom macro asset ticker"
                 />
               </div>
-              <button type="submit" id="macro-custom-asset-apply" class="btn btn-ghost btn-xs">Apply</button>
+              <button type="submit" id="macro-custom-asset-apply" class="btn btn-ghost btn-xs" data-i18n="common.apply">Apply</button>
             </form>
           </div>
 
           <div class="toolbar-group toolbar-vix">
             <span class="toolbar-label">T-1 VIX</span>
-            <input id="macro-vix-min" type="number" step="1" min="0" max="150" placeholder="Min" class="vix-input mono" aria-label="Prior VIX minimum" />
+            <input id="macro-vix-min" type="number" step="1" min="0" max="150" placeholder="Min" data-i18n-placeholder="macro.toolbar.vix_min" class="vix-input mono" aria-label="Prior VIX minimum" />
             <span class="vix-sep">–</span>
-            <input id="macro-vix-max" type="number" step="1" min="0" max="150" placeholder="Max" class="vix-input mono" aria-label="Prior VIX maximum" />
-            <button type="button" id="macro-run-btn" class="btn btn-primary btn-xs">Run Study</button>
+            <input id="macro-vix-max" type="number" step="1" min="0" max="150" placeholder="Max" data-i18n-placeholder="macro.toolbar.vix_max" class="vix-input mono" aria-label="Prior VIX maximum" />
+            <button type="button" id="macro-run-btn" class="btn btn-primary btn-xs" data-i18n="macro.toolbar.run">Run Study</button>
           </div>
         </div>
 
@@ -886,11 +899,11 @@
         </div>
 
         <div id="macro-empty" class="empty-state-panel hidden" role="alert">
-          <h3 id="macro-empty-title">Macro Study Unavailable</h3>
+          <h3 id="macro-empty-title" data-i18n="macro.empty.title">Macro Study Unavailable</h3>
           <p id="macro-empty-desc">
             Historical reaction data for this macro release is temporarily unavailable. Check your connection and try again.
           </p>
-          <button type="button" id="macro-retry-btn" class="btn btn-primary btn-xs">Retry</button>
+          <button type="button" id="macro-retry-btn" class="btn btn-primary btn-xs" data-i18n="common.retry">Retry</button>
         </div>
 
         <div id="macro-report" class="report-stack hidden">
@@ -898,7 +911,7 @@
           <div class="kpi-board-grid macro-matrix">
             <div class="kpi-board-card">
               <div class="metric-head">
-                <span class="metric-label">Events Analyzed</span>
+                <span class="metric-label" data-i18n="macro.kpi.events">Events Analyzed</span>
                 <span id="macro-kpi-asof" class="metric-micro mono">--</span>
               </div>
               <div class="kpi-board-body kpi-board-body-stack">
@@ -967,8 +980,8 @@
           <div class="panel table-panel">
             <div class="panel-head">
               <div class="panel-head-text">
-                <h2 class="panel-title">Historical Release Reactions</h2>
-                <span class="panel-meta">T-1 prior-close VIX prevents look-ahead bias · Most recent first</span>
+                <h2 class="panel-title" data-i18n="macro.table.title">Historical Release Reactions</h2>
+                <span class="panel-meta" data-i18n="macro.table.meta">T-1 prior-close VIX prevents look-ahead bias · Most recent first</span>
               </div>
               <div class="panel-head-actions">
                 <button
@@ -976,6 +989,8 @@
                   id="export-macro-csv-btn"
                   class="btn btn-ghost btn-xs export-csv-btn"
                   title="Download macro release reactions as CSV"
+                  data-i18n="common.export_csv"
+                  data-i18n-title="macro.table.csv_title"
                 >
                   Export CSV
                 </button>
@@ -985,12 +1000,12 @@
               <table class="data-table">
                 <thead>
                   <tr>
-                    <th>Event Date</th>
-                    <th>Reaction Date</th>
+                    <th data-i18n="macro.th.event_date">Event Date</th>
+                    <th data-i18n="macro.th.reaction_date">Reaction Date</th>
                     <th id="macro-th-day1" class="num">Day-1 Move</th>
                     <th id="macro-th-drift5" class="num">5D Drift</th>
-                    <th class="num">T-1 VIX</th>
-                    <th class="num">Macro Value</th>
+                    <th class="num" data-i18n="macro.th.vix">T-1 VIX</th>
+                    <th class="num" data-i18n="macro.th.value">Macro Value</th>
                   </tr>
                 </thead>
                 <tbody id="macro-tbody"></tbody>
@@ -1004,18 +1019,22 @@
     <!-- CATALYST SCREENER WORKSPACE -->
     <section id="workspace-screener" class="workspace workspace-screener" aria-label="Catalyst Screener">
       <div class="content screener-content">
-        <!-- Screener Controls Bar (Two-Row BoardUI × Kobra Multi-Facet Filter Bar) -->
+        <!-- Screener Controls Bar (5,000+ US Equities + Catalyst Pro Multi-Category Screener) -->
         <div class="screener-toolbar">
-          <div class="screener-toolbar-row">
+          <div class="screener-toolbar-row screener-universe-row">
             <div class="toolbar-group">
-              <span class="toolbar-label">Filter</span>
-              <div id="screener-filter-pills" class="seg-group" role="group" aria-label="Screener preset filter">
-                <button type="button" class="seg-btn active" data-filter="all">All</button>
-                <button type="button" class="seg-btn" data-filter="rich">Rich</button>
-                <button type="button" class="seg-btn" data-filter="fair">Fair</button>
-                <button type="button" class="seg-btn" data-filter="cheap">Cheap</button>
-                <button type="button" class="seg-btn" data-filter="momentum">Momentum</button>
-                <button type="button" class="seg-btn" data-filter="mean-rev">Mean-Rev</button>
+              <div id="screener-universe-tabs" class="screener-universe-tabs" role="tablist" aria-label="Screener stock universe">
+                <button type="button" class="screener-univ-tab active" role="tab" aria-selected="true" data-universe="all">
+                  <span data-i18n="screener.univ.all">All US Stocks</span>
+                  <span id="screener-univ-all-count" class="screener-univ-count mono">--</span>
+                </button>
+                <button type="button" class="screener-univ-tab" role="tab" aria-selected="false" data-universe="catalyst">
+                  <span data-i18n="screener.univ.catalyst">Catalyst Deep</span>
+                  <span id="screener-univ-cat-count" class="screener-univ-count mono">--</span>
+                </button>
+                <button type="button" class="screener-univ-tab" role="tab" aria-selected="false" data-universe="watchlist">
+                  <span data-i18n="screener.univ.watchlist">Watchlist</span>
+                </button>
               </div>
             </div>
 
@@ -1026,105 +1045,305 @@
                   id="screener-search-input"
                   type="text"
                   placeholder="Filter ticker..."
-                  maxlength="10"
+                  data-i18n-placeholder="screener.search_placeholder"
+                  maxlength="24"
                   spellcheck="false"
                   autocomplete="off"
                   aria-label="Filter screener by ticker symbol"
                 />
               </div>
 
-              <form id="screener-add-form" class="screener-add-form" autocomplete="off">
-                <div class="screener-add-box">
-                  <span class="search-prefix mono" aria-hidden="true">+</span>
-                  <input
-                    id="screener-add-input"
-                    type="text"
-                    placeholder="Add ticker..."
-                    maxlength="10"
-                    spellcheck="false"
-                    aria-label="Add US ticker to screener"
-                  />
-                </div>
-                <button type="submit" id="screener-add-btn" class="btn btn-amber btn-xs" title="Fetch and add any US ticker to screener">
-                  + Add Ticker
-                </button>
-              </form>
+              <button
+                type="button"
+                id="screener-filters-toggle"
+                class="btn btn-ghost btn-xs screener-filters-toggle"
+                aria-expanded="false"
+                aria-controls="screener-filter-panel"
+              >
+                <span data-i18n="screener.filters_btn">Filters</span>
+                <span id="screener-active-count" class="screener-active-count mono hidden">0</span>
+                <svg class="screener-toggle-chev" width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+                  <path d="M3 4.5L6 7.5L9 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
 
               <span id="screener-meta-badge" class="screener-meta-badge mono">Showing 0 / 0 cached tickers</span>
-              <button type="button" id="screener-refresh-btn" class="btn btn-ghost btn-xs" title="Reload cached screener table">
+              <button type="button" id="screener-refresh-btn" class="btn btn-ghost btn-xs" title="Reload cached screener table" data-i18n="common.refresh" data-i18n-title="screener.refresh_title">
                 Refresh
               </button>
             </div>
           </div>
 
-          <div class="screener-facets-row" aria-label="Multi-facet screener filters">
-            <div class="screener-facets-grid">
-              <label class="screener-facet">
-                <span class="screener-facet-lbl">Sector</span>
-                <select id="screener-sector-filter" class="screener-facet-select" aria-label="Filter by sector">
-                  <option value="">All Sectors</option>
-                  <option value="Tech &amp; AI">Tech &amp; AI</option>
-                  <option value="Semis">Semis</option>
-                  <option value="Software">Software</option>
-                  <option value="Financials">Financials</option>
-                  <option value="Healthcare">Healthcare</option>
-                  <option value="Consumer">Consumer</option>
-                  <option value="Energy &amp; Ind">Energy &amp; Ind</option>
-                  <option value="Fintech &amp; Growth">Fintech &amp; Growth</option>
-                  <option value="Other">Other</option>
-                </select>
-              </label>
+          <!-- Quick Strategy Presets Bar (TradingView-clean single scrollable row) -->
+          <div class="screener-presets-row">
+            <span class="toolbar-label" data-i18n="screener.toolbar.filter">Filter</span>
+            <div id="screener-filter-pills" class="seg-group screener-presets-group" role="group" aria-label="Screener preset filter">
+              <button type="button" class="seg-btn active" data-filter="all" data-i18n="screener.filter.all">All</button>
+              <button type="button" class="seg-btn" data-filter="mega_cap" data-i18n="screener.filter.mega_cap">Mega Cap</button>
+              <button type="button" class="seg-btn" data-filter="high_growth" data-i18n="screener.filter.high_growth">High Growth</button>
+              <button type="button" class="seg-btn" data-filter="value_pe" data-i18n="screener.filter.value_pe">Value P/E</button>
+              <button type="button" class="seg-btn" data-filter="high_margin" data-i18n="screener.filter.high_margin">High Margin</button>
+              <button type="button" class="seg-btn" data-filter="upcoming_14d" data-i18n="screener.filter.upcoming_14d">Next 14D</button>
+              <button type="button" class="seg-btn" data-filter="rich" data-i18n="screener.filter.rich">Rich</button>
+              <button type="button" class="seg-btn" data-filter="fair" data-i18n="screener.filter.fair">Fair</button>
+              <button type="button" class="seg-btn" data-filter="cheap" data-i18n="screener.filter.cheap">Cheap</button>
+              <button type="button" class="seg-btn" data-filter="momentum" data-i18n="screener.filter.momentum">Momentum</button>
+              <button type="button" class="seg-btn" data-filter="mean-rev" data-i18n="screener.filter.mean_rev">Mean-Rev</button>
+            </div>
+          </div>
 
-              <label class="screener-facet">
-                <span class="screener-facet-lbl">Upcoming</span>
-                <select id="screener-window-filter" class="screener-facet-select mono" aria-label="Filter by upcoming earnings window">
-                  <option value="">Any Window</option>
-                  <option value="7">Next 7D</option>
-                  <option value="14">Next 14D</option>
-                  <option value="30">Next 30D</option>
-                  <option value="60">Next 60D</option>
-                </select>
-              </label>
-
-              <label class="screener-facet">
-                <span class="screener-facet-lbl">Min Implied</span>
-                <select id="screener-implied-filter" class="screener-facet-select mono" aria-label="Filter by minimum implied move">
-                  <option value="">Any Implied</option>
-                  <option value="5">&ge; 5%</option>
-                  <option value="8">&ge; 8%</option>
-                  <option value="10">&ge; 10%</option>
-                </select>
-              </label>
-
-              <label class="screener-facet">
-                <span class="screener-facet-lbl">Min Beat %</span>
-                <select id="screener-beat-filter" class="screener-facet-select mono" aria-label="Filter by minimum EPS beat rate">
-                  <option value="">Any Beat</option>
-                  <option value="75">&ge; 75%</option>
-                  <option value="90">&ge; 90%</option>
-                </select>
-              </label>
+          <!-- Collapsible Multi-Category Filter Matrix (18 institutional filters) -->
+          <div id="screener-filter-panel" class="screener-filter-panel collapsed">
+            <div class="screener-cat-bar">
+              <div id="screener-cat-tabs" class="screener-cat-tabs" role="tablist" aria-label="Filter categories">
+                <button type="button" class="screener-cat-tab active" role="tab" aria-selected="true" data-cat="all" data-i18n="screener.cat.all">All Filters</button>
+                <button type="button" class="screener-cat-tab" role="tab" aria-selected="false" data-cat="profile" data-i18n="screener.cat.profile">Market Profile</button>
+                <button type="button" class="screener-cat-tab" role="tab" aria-selected="false" data-cat="fundamentals" data-i18n="screener.cat.fundamentals">Valuation &amp; Fundamentals</button>
+                <button type="button" class="screener-cat-tab" role="tab" aria-selected="false" data-cat="catalyst" data-i18n="screener.cat.catalyst">Options &amp; Earnings</button>
+              </div>
+              <button
+                type="button"
+                id="screener-reset-filters-btn"
+                class="btn btn-ghost btn-xs screener-reset-btn"
+                disabled
+                title="Reset all active screener filters"
+                data-i18n="screener.reset_filters"
+                data-i18n-title="screener.reset_filters_title"
+              >
+                Reset Filters
+              </button>
             </div>
 
-            <button
-              type="button"
-              id="screener-reset-filters-btn"
-              class="btn btn-ghost btn-xs screener-reset-btn"
-              disabled
-              title="Reset all active screener filters"
-            >
-              Reset Filters
-            </button>
+            <div class="screener-facets-row" aria-label="Multi-facet screener filters">
+              <div id="screener-facets-grid" class="screener-facets-grid">
+                <!-- Market Profile (6) -->
+                <label class="screener-facet" data-cat="profile">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.mcap">Market Cap</span>
+                  <select id="screener-mcap-filter" class="screener-facet-select mono" aria-label="Filter by market cap">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="mega" data-i18n="screener.mcap.mega">Mega (&gt;$200B)</option>
+                    <option value="large" data-i18n="screener.mcap.large">Large ($10B–$200B)</option>
+                    <option value="mid" data-i18n="screener.mcap.mid">Mid ($2B–$10B)</option>
+                    <option value="small" data-i18n="screener.mcap.small">Small (&lt;$2B)</option>
+                    <option value="gt50" data-i18n="screener.mcap.gt50">&gt; $50B</option>
+                    <option value="gt100" data-i18n="screener.mcap.gt100">&gt; $100B</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="profile">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.sector">Sector</span>
+                  <select id="screener-sector-filter" class="screener-facet-select" aria-label="Filter by sector">
+                    <option value="">All Sectors</option>
+                    <option value="Tech &amp; AI">Tech &amp; AI</option>
+                    <option value="Semis">Semis</option>
+                    <option value="Software">Software</option>
+                    <option value="Financials">Financials</option>
+                    <option value="Healthcare">Healthcare</option>
+                    <option value="Consumer">Consumer</option>
+                    <option value="Energy &amp; Ind">Energy &amp; Ind</option>
+                    <option value="Fintech &amp; Growth">Fintech &amp; Growth</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="profile">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.country">Country</span>
+                  <select id="screener-country-filter" class="screener-facet-select" aria-label="Filter by country">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="us" data-i18n="screener.country.us">United States</option>
+                    <option value="non_us" data-i18n="screener.country.non_us">Foreign (Non-US)</option>
+                    <option value="China">China</option>
+                    <option value="Canada">Canada</option>
+                    <option value="Israel">Israel</option>
+                    <option value="United Kingdom">United Kingdom</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="profile">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.price">Price ($)</span>
+                  <select id="screener-price-filter" class="screener-facet-select mono" aria-label="Filter by share price">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="u20" data-i18n="screener.price.u20">Under $20</option>
+                    <option value="u50" data-i18n="screener.price.u50">Under $50</option>
+                    <option value="50_200" data-i18n="screener.price.50_200">$50 – $200</option>
+                    <option value="o100" data-i18n="screener.price.o100">Over $100</option>
+                    <option value="o200" data-i18n="screener.price.o200">Over $200</option>
+                    <option value="o500" data-i18n="screener.price.o500">Over $500</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="profile">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.chg">1D Chg %</span>
+                  <select id="screener-chg-filter" class="screener-facet-select mono" aria-label="Filter by 1-day price change">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="up" data-i18n="screener.chg.up">Up (&gt;0%)</option>
+                    <option value="up3" data-i18n="screener.chg.up3">Up &ge; 3%</option>
+                    <option value="up5" data-i18n="screener.chg.up5">Up &ge; 5%</option>
+                    <option value="dn" data-i18n="screener.chg.dn">Down (&lt;0%)</option>
+                    <option value="dn3" data-i18n="screener.chg.dn3">Down &le; -3%</option>
+                    <option value="dn5" data-i18n="screener.chg.dn5">Down &le; -5%</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="profile">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.vol">Volume</span>
+                  <select id="screener-vol-filter" class="screener-facet-select mono" aria-label="Filter by daily trading volume">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="500k">&ge; 500K</option>
+                    <option value="1m">&ge; 1M</option>
+                    <option value="5m">&ge; 5M</option>
+                    <option value="10m">&ge; 10M</option>
+                  </select>
+                </label>
+
+                <!-- Valuation & Fundamentals (7) -->
+                <label class="screener-facet" data-cat="fundamentals">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.pe">P/E Ratio</span>
+                  <select id="screener-pe-filter" class="screener-facet-select mono" aria-label="Filter by P/E ratio">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="u15" data-i18n="screener.pe.u15">Low (&lt;15)</option>
+                    <option value="u25" data-i18n="screener.pe.u25">Under 25</option>
+                    <option value="15_30">15 – 30</option>
+                    <option value="o30" data-i18n="screener.pe.o30">Over 30</option>
+                    <option value="o50" data-i18n="screener.pe.o50">Over 50</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="fundamentals">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.ps">P/S Ratio</span>
+                  <select id="screener-ps-filter" class="screener-facet-select mono" aria-label="Filter by P/S ratio">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="u2">&lt; 2x</option>
+                    <option value="u5">&lt; 5x</option>
+                    <option value="u10">&lt; 10x</option>
+                    <option value="o10">&gt; 10x</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="fundamentals">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.rev_yoy">Rev YoY %</span>
+                  <select id="screener-yoy-filter" class="screener-facet-select mono" aria-label="Filter by revenue YoY growth">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="pos" data-i18n="screener.yoy.pos">Positive (&gt;0%)</option>
+                    <option value="10">&ge; 10%</option>
+                    <option value="20">&ge; 20%</option>
+                    <option value="40">&ge; 40%</option>
+                    <option value="neg" data-i18n="screener.yoy.neg">Negative (&lt;0%)</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="fundamentals">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.net_margin">Net Margin</span>
+                  <select id="screener-net-margin-filter" class="screener-facet-select mono" aria-label="Filter by net profit margin">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="pos" data-i18n="screener.nm.pos">Profitable (&gt;0%)</option>
+                    <option value="10">&ge; 10%</option>
+                    <option value="20">&ge; 20%</option>
+                    <option value="30">&ge; 30%</option>
+                    <option value="neg" data-i18n="screener.nm.neg">Loss (&lt;0%)</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="fundamentals">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.gross_margin">Gross Margin</span>
+                  <select id="screener-gross-margin-filter" class="screener-facet-select mono" aria-label="Filter by gross margin">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="40">&ge; 40%</option>
+                    <option value="60">&ge; 60%</option>
+                    <option value="75">&ge; 75%</option>
+                    <option value="lt30">&lt; 30%</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="fundamentals">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.op_margin">Op Margin</span>
+                  <select id="screener-op-margin-filter" class="screener-facet-select mono" aria-label="Filter by operating margin">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="pos" data-i18n="screener.yoy.pos">Positive (&gt;0%)</option>
+                    <option value="15">&ge; 15%</option>
+                    <option value="25">&ge; 25%</option>
+                    <option value="40">&ge; 40%</option>
+                    <option value="neg" data-i18n="screener.yoy.neg">Negative (&lt;0%)</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="fundamentals">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.rev_trend">Rev Trend</span>
+                  <select id="screener-trend-filter" class="screener-facet-select" aria-label="Filter by revenue trend">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="Expanding" data-i18n="screener.trend.expanding">Expanding</option>
+                    <option value="Stable" data-i18n="screener.trend.stable">Stable</option>
+                    <option value="Contracting" data-i18n="screener.trend.contracting">Contracting</option>
+                  </select>
+                </label>
+
+                <!-- Options & Earnings Catalyst (5) -->
+                <label class="screener-facet" data-cat="catalyst">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.upcoming">Upcoming</span>
+                  <select id="screener-window-filter" class="screener-facet-select mono" aria-label="Filter by upcoming earnings window">
+                    <option value="" data-i18n="screener.facet.any_window">Any Window</option>
+                    <option value="7" data-i18n="screener.facet.next_7">Next 7D</option>
+                    <option value="14" data-i18n="screener.facet.next_14">Next 14D</option>
+                    <option value="30" data-i18n="screener.facet.next_30">Next 30D</option>
+                    <option value="60" data-i18n="screener.facet.next_60">Next 60D</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="catalyst">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.min_implied">Min Implied</span>
+                  <select id="screener-implied-filter" class="screener-facet-select mono" aria-label="Filter by minimum implied move">
+                    <option value="" data-i18n="screener.facet.any_implied">Any Implied</option>
+                    <option value="5">&ge; 5%</option>
+                    <option value="8">&ge; 8%</option>
+                    <option value="10">&ge; 10%</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="catalyst">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.atm_iv">ATM IV</span>
+                  <select id="screener-iv-filter" class="screener-facet-select mono" aria-label="Filter by ATM implied volatility">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="low" data-i18n="screener.iv.low">Low (&lt;35%)</option>
+                    <option value="mid" data-i18n="screener.iv.mid">Moderate (35–60%)</option>
+                    <option value="high" data-i18n="screener.iv.high">High (&ge;60%)</option>
+                    <option value="extreme" data-i18n="screener.iv.extreme">Extreme (&ge;80%)</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="catalyst">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.min_beat">Min Beat %</span>
+                  <select id="screener-beat-filter" class="screener-facet-select mono" aria-label="Filter by minimum EPS beat rate">
+                    <option value="" data-i18n="screener.facet.any_beat">Any Beat</option>
+                    <option value="75">&ge; 75%</option>
+                    <option value="90">&ge; 90%</option>
+                    <option value="100">100%</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="catalyst">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.drift5">5D Drift</span>
+                  <select id="screener-drift-filter" class="screener-facet-select mono" aria-label="Filter by 5-day post-earnings drift">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="pos" data-i18n="screener.drift.pos">Positive (&gt;0%)</option>
+                    <option value="strong" data-i18n="screener.drift.strong">Strong (&ge;+2%)</option>
+                    <option value="neg" data-i18n="screener.drift.neg">Negative (&lt;0%)</option>
+                  </select>
+                </label>
+              </div>
+            </div>
           </div>
+
+          <!-- Active Filter Dismissible Chips -->
+          <div id="screener-active-chips" class="screener-active-chips hidden" aria-label="Active filters"></div>
         </div>
 
         <!-- Screener Error Banner -->
         <div id="screener-error" class="alert-banner error-panel hidden" role="alert">
           <div class="error-panel-copy">
-            <div class="error-panel-title">Unable to Load Catalyst Screener</div>
-            <div id="screener-error-text" class="error-panel-desc">Could not retrieve screener data right now. Please try again.</div>
+            <div class="error-panel-title" data-i18n="screener.err_title">Unable to Load Catalyst Screener</div>
+            <div id="screener-error-text" class="error-panel-desc" data-i18n="screener.err_desc">Could not retrieve screener data right now. Please try again.</div>
           </div>
-          <button type="button" id="screener-error-retry-btn" class="btn btn-ghost btn-xs error-retry-btn">Retry</button>
+          <button type="button" id="screener-error-retry-btn" class="btn btn-ghost btn-xs error-retry-btn" data-i18n="common.retry">Retry</button>
         </div>
 
         <!-- Screener Structured Skeleton Loading State -->
@@ -1150,34 +1369,43 @@
 
         <!-- Screener Empty State (cached_count === 0) -->
         <div id="screener-empty" class="empty-state-panel hidden">
-          <h3>No Cached Tickers Available</h3>
-          <p>
+          <h3 data-i18n="screener.empty_title">No Cached Tickers Available</h3>
+          <p data-i18n-html="screener.empty_body">
             The Screener compares pre-computed earnings studies, implied vs realized moves, and daily theta burn across tracked tickers.
             Open any ticker in <strong>Earnings Memory</strong> to add it to the screener.
           </p>
           <div class="screener-empty-actions">
-            <button type="button" id="screener-goto-earnings-btn" class="btn btn-primary btn-xs">
+            <button type="button" id="screener-goto-earnings-btn" class="btn btn-primary btn-xs" data-i18n="screener.empty_goto">
               Open Earnings Memory
             </button>
-            <button type="button" id="screener-empty-retry-btn" class="btn btn-ghost btn-xs">
+            <button type="button" id="screener-empty-retry-btn" class="btn btn-ghost btn-xs" data-i18n="common.refresh">
               Refresh
             </button>
           </div>
         </div>
 
-        <!-- Dense Sortable Finviz/Koyfin Screener Table -->
+        <!-- Dense Sortable Pro Catalyst Screener Table -->
         <div id="screener-panel" class="panel table-panel hidden">
-          <div class="panel-head">
+          <div class="panel-head screener-panel-head">
             <div class="panel-head-text">
-              <h2 class="panel-title">CATALYST SCREENER</h2>
+              <h2 class="panel-title" data-i18n="screener.panel.title">CATALYST SCREENER</h2>
               <span id="screener-table-meta" class="panel-meta mono">12Q Study · Click row to open Earnings Memory · Click header to sort</span>
             </div>
-            <div class="panel-head-actions">
+            <div class="screener-view-bar">
+              <div id="screener-view-tabs" class="screener-view-tabs" role="tablist" aria-label="Screener table views">
+                <button type="button" class="screener-view-tab active" role="tab" aria-selected="true" data-view="overview" data-i18n="screener.view.overview">Overview</button>
+                <button type="button" class="screener-view-tab" role="tab" aria-selected="false" data-view="valuation" data-i18n="screener.view.valuation">Valuation</button>
+                <button type="button" class="screener-view-tab" role="tab" aria-selected="false" data-view="fundamentals" data-i18n="screener.view.fundamentals">Fundamentals</button>
+                <button type="button" class="screener-view-tab" role="tab" aria-selected="false" data-view="options" data-i18n="screener.view.options">Options &amp; Vol</button>
+                <button type="button" class="screener-view-tab" role="tab" aria-selected="false" data-view="behavior" data-i18n="screener.view.behavior">Earnings Behavior</button>
+              </div>
               <button
                 type="button"
                 id="export-screener-csv-btn"
                 class="btn btn-ghost btn-xs export-csv-btn"
                 title="Download filtered screener table as CSV"
+                data-i18n="common.export_csv"
+                data-i18n-title="screener.csv_title"
               >
                 Export CSV
               </button>
@@ -1185,23 +1413,42 @@
           </div>
           <div class="table-scroll">
             <table id="screener-table" class="data-table screener-table">
-              <thead>
+              <thead id="screener-thead">
                 <tr>
-                  <th class="sortable" data-sort="ticker" tabindex="0" aria-sort="none">TICKER<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable num" data-sort="spot_price" tabindex="0" aria-sort="none">SPOT<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable" data-sort="days_until_earnings" tabindex="0" aria-sort="none">NEXT EARN<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable num" data-sort="implied_move_pct" tabindex="0" aria-sort="none">IMPLIED<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable num" data-sort="avg_realized_move_pct" tabindex="0" aria-sort="none">REALIZED<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable" data-sort="valuation_vs_history" tabindex="0" aria-sort="none">PRICING<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable num" data-sort="eps_beat_rate_pct" tabindex="0" aria-sort="none">BEAT %<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable num" data-sort="up_rate_pct" tabindex="0" aria-sort="none">UP %<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable num" data-sort="follow_through_pct" tabindex="0" aria-sort="none">FOLLOW-THRU<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable num" data-sort="avg_drift_5d_pct" tabindex="0" aria-sort="none">5D DRIFT<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable num" data-sort="straddle_theta_daily" tabindex="0" aria-sort="none">THETA BURN<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable" data-sort="ticker" data-i18n-lead="screener.col.ticker" tabindex="0" aria-sort="none">TICKER<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="market_cap_musd" data-i18n-lead="screener.col.mcap" tabindex="0" aria-sort="none">M.CAP<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="spot_price" data-i18n-lead="screener.col.spot" tabindex="0" aria-sort="none">SPOT<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable" data-sort="days_until_earnings" data-i18n-lead="screener.col.next_earn" tabindex="0" aria-sort="none">NEXT EARN<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="implied_move_pct" data-i18n-lead="screener.col.implied" tabindex="0" aria-sort="none">IMPLIED<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="avg_realized_move_pct" data-i18n-lead="screener.col.realized" tabindex="0" aria-sort="none">REALIZED<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable" data-sort="valuation_vs_history" data-i18n-lead="screener.col.pricing" tabindex="0" aria-sort="none">PRICING<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="revenue_yoy_pct" data-i18n-lead="screener.col.rev_yoy" tabindex="0" aria-sort="none">REV YOY<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="eps_beat_rate_pct" data-i18n-lead="screener.col.beat" tabindex="0" aria-sort="none">BEAT %<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="up_rate_pct" data-i18n-lead="screener.col.up" tabindex="0" aria-sort="none">UP %<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="follow_through_pct" data-i18n-lead="screener.col.follow_thru" tabindex="0" aria-sort="none">FOLLOW-THRU<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="avg_drift_5d_pct" data-i18n-lead="screener.col.drift5" tabindex="0" aria-sort="none">5D DRIFT<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="straddle_theta_daily" data-i18n-lead="screener.col.theta" tabindex="0" aria-sort="none">THETA BURN<span class="sort-ind mono" aria-hidden="true"></span></th>
                 </tr>
               </thead>
               <tbody id="screener-tbody"></tbody>
             </table>
+          </div>
+          <!-- Server-Side Pagination Footer -->
+          <div id="screener-pagination" class="screener-pagination hidden">
+            <span id="screener-page-range" class="screener-page-range mono">1–50 / 0</span>
+            <div class="screener-page-controls">
+              <label class="screener-pagesize-wrap">
+                <span class="screener-pagesize-lbl" data-i18n="screener.rows_per_page">Rows</span>
+                <select id="screener-page-size" class="screener-facet-select mono" aria-label="Rows per page">
+                  <option value="50" selected>50</option>
+                  <option value="100">100</option>
+                  <option value="200">200</option>
+                </select>
+              </label>
+              <button type="button" id="screener-prev-btn" class="btn btn-ghost btn-xs" disabled data-i18n="screener.prev_page">Prev</button>
+              <span id="screener-page-indicator" class="screener-page-ind mono">1 / 1</span>
+              <button type="button" id="screener-next-btn" class="btn btn-ghost btn-xs" disabled data-i18n="screener.next_page">Next</button>
+            </div>
           </div>
         </div>
       </div>
@@ -1209,7 +1456,7 @@
 
     <!-- Thin Institutional Footer -->
     <footer class="footer">
-      <span class="footer-disclaimer">
+      <span class="footer-disclaimer" data-i18n="footer.disclaimer">
         Market data &amp; options models are provided for informational analytics only — not investment advice.
       </span>
       <span class="footer-right mono">CATALYST TERMINAL · ET</span>
@@ -1221,23 +1468,23 @@
     <div class="modal-backdrop" id="modal-backdrop"></div>
     <div class="modal-dialog">
       <div class="modal-header">
-        <h3 id="modal-title" class="panel-title">Earnings Memory Card Preview</h3>
+        <h3 id="modal-title" class="panel-title" data-i18n="modal.default_title">Earnings Memory Card Preview</h3>
         <div class="modal-actions">
-          <a id="modal-download-link" class="btn btn-amber btn-xs" href="#" download>Export PNG</a>
-          <button type="button" id="modal-close-btn" class="btn btn-ghost btn-xs" aria-label="Close preview">Close</button>
+          <a id="modal-download-link" class="btn btn-amber btn-xs" href="#" download data-i18n="topbar.export_png">Export PNG</a>
+          <button type="button" id="modal-close-btn" class="btn btn-ghost btn-xs" aria-label="Close preview" data-i18n="common.close">Close</button>
         </div>
       </div>
       <div class="modal-body">
         <div id="modal-loading" class="loading-panel">
           <div class="spinner" aria-hidden="true"></div>
-          <div class="loading-title">Rendering high-resolution snapshot card...</div>
+          <div class="loading-title" data-i18n="modal.loading">Rendering high-resolution snapshot card...</div>
         </div>
         <div id="modal-error" class="alert-banner error-panel hidden" role="alert">
           <div class="error-panel-copy">
-            <div class="error-panel-title">Preview Unavailable</div>
-            <div id="modal-error-text" class="error-panel-desc">Unable to render the snapshot card right now. Please try again.</div>
+            <div class="error-panel-title" data-i18n="modal.err_title">Preview Unavailable</div>
+            <div id="modal-error-text" class="error-panel-desc" data-i18n="modal.err_desc">Unable to render the snapshot card right now. Please try again.</div>
           </div>
-          <button type="button" id="modal-retry-btn" class="btn btn-ghost btn-xs error-retry-btn">Retry</button>
+          <button type="button" id="modal-retry-btn" class="btn btn-ghost btn-xs error-retry-btn" data-i18n="common.retry">Retry</button>
         </div>
         <img id="modal-img" class="modal-card-img hidden" alt="Rendered Earnings Memory PNG Card" />
       </div>
@@ -1247,6 +1494,6 @@
   <!-- Toast Notification Container (Bottom-Right) -->
   <div id="toast-container" class="toast-container" role="region" aria-label="Notifications" aria-live="polite" aria-atomic="false"></div>
 
-  <script src="/static/app.js" defer></script>
+  <script type="module" src="/static/app.js"></script>
 </body>
 </html>

@@ -410,3 +410,86 @@ def fetch_nasdaq_earnings_surprises(
         raise ProviderError(f"Nasdaq earnings-surprise invalid JSON for {key}: {exc}") from exc
 
     return parse_nasdaq_earnings_surprises_payload(payload if isinstance(payload, dict) else {})
+
+
+def parse_nasdaq_market_directory_payload(payload: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Parse Nasdaq's full US equity screener payload into a compact symbol -> profile dict."""
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return {}
+    rows = data.get("rows")
+    if not isinstance(rows, list):
+        return {}
+
+    directory: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        raw_sym = str(row.get("symbol") or "").strip().upper()
+        if not raw_sym or not _NASDAQ_TICKER_RE.fullmatch(raw_sym) or ".." in raw_sym:
+            continue
+
+        mc_raw = _parse_num(row.get("marketCap"))
+        mc_musd = round(mc_raw / 1_000_000.0, 2) if (mc_raw is not None and mc_raw > 0) else None
+        price_raw = _parse_num(row.get("lastsale"))
+        chg_pct = _parse_signed_num(row.get("pctchange"))
+        net_chg = _parse_signed_num(row.get("netchange"))
+        vol_raw = _parse_num(row.get("volume"))
+        vol_int = int(vol_raw) if (vol_raw is not None and vol_raw >= 0) else None
+        name = str(row.get("name") or "").strip() or None
+        industry = str(row.get("industry") or "").strip() or None
+        sector = str(row.get("sector") or "").strip() or None
+        country = str(row.get("country") or "").strip() or None
+        ipo_raw = str(row.get("ipoyear") or "").strip()
+        ipo_year = int(ipo_raw) if ipo_raw.isdigit() and 1800 <= int(ipo_raw) <= 2100 else None
+
+        entry: dict[str, Any] = {}
+        if name:
+            # Strip noisy suffix like " Common Stock" for cleaner UI display
+            clean_name = re.sub(r"\s+(?:Common Stock|Ordinary Shares|Class [A-Z] Common Stock)$", "", name, flags=re.I).strip()
+            entry["name"] = clean_name or name
+        if price_raw is not None and price_raw > 0:
+            entry["px"] = round(price_raw, 2)
+        if chg_pct is not None:
+            entry["chg"] = round(chg_pct, 2)
+        if net_chg is not None:
+            entry["nchg"] = round(net_chg, 2)
+        if mc_musd is not None:
+            entry["mc"] = mc_musd
+        if vol_int is not None:
+            entry["vol"] = vol_int
+        if industry:
+            entry["ind"] = industry
+        if sector:
+            entry["sec"] = sector
+        if country:
+            entry["ctry"] = country
+        if ipo_year is not None:
+            entry["ipo"] = ipo_year
+        if entry:
+            directory[raw_sym] = entry
+
+    return directory
+
+
+def fetch_nasdaq_market_directory(timeout: float = 20.0) -> dict[str, dict[str, Any]]:
+    """
+    Fetch Market Cap, Volume, and Industry for all US-listed equities in one crumb-free call.
+    """
+    sess = _get_thread_session()
+    url = "https://api.nasdaq.com/api/screener/stocks?tableonly=true&limit=25&download=true"
+    try:
+        resp = sess.get(url, headers=_NASDAQ_HEADERS, timeout=timeout)
+    except Exception as exc:
+        raise ProviderError(f"Nasdaq market directory GET failed: {exc}") from exc
+
+    if resp.status_code != 200:
+        raise ProviderError(f"Nasdaq market directory HTTP {resp.status_code}")
+
+    try:
+        payload = resp.json()
+    except ValueError as exc:
+        raise ProviderError(f"Nasdaq market directory invalid JSON: {exc}") from exc
+
+    return parse_nasdaq_market_directory_payload(payload if isinstance(payload, dict) else {})
+

@@ -1,0 +1,109 @@
+/* Catalyst Terminal v2 — Koyfin + Finviz Institutional Dark Terminal */
+
+:root {
+  /* Neutral Charcoal Surface Stepping (zero pure #000, zero neon gradients) */
+  --bg-base: #0D0F12;
+  --bg-surface-1: #13161B;
+  --bg-surface-2: #1A1E25;
+  --bg-zebra: #151920;
+  --bg-input: #0F1216;
+  --border: #252A34;
+  --border-subtle: #1D222B;
+  --border-strong: #323946;
+
+  /* 60-30-10 Color Discipline (BoardUI Calm Elevation × Kobra High-Contrast Data) */
+  --text-primary: #F1F3F7;
+  --text-secondary: #8A94A6;
+  --text-muted: #5F6878;
+
+  --pos: #1EC87B;
+  --pos-bg: rgba(30, 200, 123, 0.11);
+  --pos-border: rgba(30, 200, 123, 0.32);
+
+  --neg: #F05252;
+  --neg-bg: rgba(240, 82, 82, 0.11);
+  --neg-border: rgba(240, 82, 82, 0.32);
+
+  --amber: #E5A93B;
+  --amber-bg: rgba(229, 169, 59, 0.10);
+  --amber-border: rgba(229, 169, 59, 0.36);
+
+  /* BoardUI Soft Cards × Kobra Top Specular Hairline */
+  --radius-sm: 5px;
+  --radius-md: 8px;
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
+
+  /* Financial Typography (Institutional IBM Plex pair — zero Cascadia/AI-slop weights) */
+  --font-sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  min-height: 100%;
+  background-color: var(--bg-base);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+  color-scheme: dark;
+}
+
+/* Charcoal Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-base);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-strong);
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.pos { color: var(--pos); }
+.neg { color: var(--neg); }
+.yield-up { color: #F59E0B; }
+.yield-down { color: #38BDF8; }
+.text-amber { color: var(--amber); }
+.text-secondary { color: var(--text-secondary); }
+.text-muted { color: var(--text-muted); }
+.num { text-align: right; }
+.hidden { display: none !important; }
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.app-shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-base);
+}
+

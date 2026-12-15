@@ -369,11 +369,27 @@ def test_card_png_endpoint_error_codes(
 # --- Static Web Dashboard Asset Sanity Checks ---
 
 
+def _read_static_css(static_dir: Path) -> str:
+    parts = [(static_dir / "styles.css").read_text(encoding="utf-8")]
+    css_dir = static_dir / "css"
+    if css_dir.is_dir():
+        parts.extend(p.read_text(encoding="utf-8") for p in sorted(css_dir.glob("*.css")))
+    return "\n".join(parts)
+
+
+def _read_static_js(static_dir: Path) -> str:
+    parts = [(static_dir / "app.js").read_text(encoding="utf-8")]
+    js_dir = static_dir / "js"
+    if js_dir.is_dir():
+        parts.extend(p.read_text(encoding="utf-8") for p in sorted(js_dir.glob("*.js")))
+    return "\n".join(parts)
+
+
 def test_static_dashboard_assets_present_and_wired() -> None:
     static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
     index_html = (static_dir / "index.html").read_text(encoding="utf-8")
-    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
-    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    app_js = _read_static_js(static_dir)
 
     assert "CATALYST TERMINAL" in index_html
     assert "Download PNG Card" in index_html
@@ -402,8 +418,8 @@ def test_static_dashboard_assets_present_and_wired() -> None:
 def test_static_dashboard_v3_sec_fundamentals_and_macro_card() -> None:
     static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
     index_html = (static_dir / "index.html").read_text(encoding="utf-8")
-    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
-    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    app_js = _read_static_js(static_dir)
 
     # Quarterly Financials DOM elements (clean user-facing labels, no dev/XBRL/RUST jargon)
     assert 'id="fundamentals-panel"' in index_html
@@ -456,8 +472,8 @@ def test_static_dashboard_v3_sec_fundamentals_and_macro_card() -> None:
 def test_static_dashboard_v2_2_screener_and_deep_linking() -> None:
     static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
     index_html = (static_dir / "index.html").read_text(encoding="utf-8")
-    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
-    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    app_js = _read_static_js(static_dir)
 
     # 3rd Mode Tab: Screener
     assert 'id="tab-screener"' in index_html
@@ -556,8 +572,8 @@ def test_static_dashboard_v2_2_screener_and_deep_linking() -> None:
 def test_static_dashboard_v4_skeletons_tooltips_responsive_toasts_and_no_jargon() -> None:
     static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
     index_html = (static_dir / "index.html").read_text(encoding="utf-8")
-    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
-    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    app_js = _read_static_js(static_dir)
 
     # 1. Structured dark skeleton loading states across Earnings, Macro, Fundamentals, Screener
     assert 'id="earnings-loading" class="skeleton-stack' in index_html
@@ -637,8 +653,8 @@ def test_static_dashboard_v5_simulator_watchlist_csv_macro_custom_and_csp() -> N
 
     static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
     index_html = (static_dir / "index.html").read_text(encoding="utf-8")
-    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
-    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    app_js = _read_static_js(static_dir)
 
     # 1. Interactive Post-Earnings IV Crush & Straddle P&L Simulator
     assert 'id="iv-simulator"' in index_html
@@ -721,6 +737,7 @@ def test_static_dashboard_v5_simulator_watchlist_csv_macro_custom_and_csp() -> N
     assert re.search(r"\bon[a-z]+\s*=", index_html, flags=re.IGNORECASE) is None
     script_tags = re.findall(r"<script\b([^>]*)>(.*?)</script>", index_html, flags=re.IGNORECASE | re.DOTALL)
     assert len(script_tags) == 1
+    assert 'type="module"' in script_tags[0][0]
     assert 'src="/static/app.js"' in script_tags[0][0]
     assert script_tags[0][1].strip() == ""
     assert "radial-gradient" not in styles_css
@@ -730,8 +747,8 @@ def test_boardui_kobra_sparklines_crosshair_and_progressive_depth() -> None:
     """Verify BoardUI sparkline/gauge KPI cards, Kobra progressive drawer, and chart crosshair."""
     static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
     index_html = (static_dir / "index.html").read_text(encoding="utf-8")
-    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
-    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    app_js = _read_static_js(static_dir)
 
     # BoardUI micro-chart slots across Earnings, Fundamentals, and Macro KPI cards
     for spark_id in (
@@ -772,8 +789,8 @@ def test_static_dashboard_v6_export_png_facets_add_ticker_and_portable_watchlist
     """Verify Copy Link removal, Export PNG fetch+Blob UX, multi-facet Screener, and ?watch= sync."""
     static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
     index_html = (static_dir / "index.html").read_text(encoding="utf-8")
-    styles_css = (static_dir / "styles.css").read_text(encoding="utf-8")
-    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    app_js = _read_static_js(static_dir)
 
     # 1. Copy Link removed cleanly from top command bar
     assert 'id="copy-link-btn"' not in index_html
@@ -789,18 +806,18 @@ def test_static_dashboard_v6_export_png_facets_add_ticker_and_portable_watchlist
     assert "Card PNG downloaded" in app_js
     assert ".btn.is-exporting" in styles_css
 
-    # 3. Finviz / BoardUI Multi-Facet Screener Filters + Add Ticker + Sector Tag + CSV
+    # 3. Finviz / BoardUI Multi-Facet Screener Filters + Sector Tag + CSV (Add Ticker removed in favor of 5,000+ US universe)
     for elem_id in (
         "screener-sector-filter",
         "screener-window-filter",
         "screener-implied-filter",
         "screener-beat-filter",
         "screener-reset-filters-btn",
-        "screener-add-form",
-        "screener-add-input",
-        "screener-add-btn",
     ):
         assert f'id="{elem_id}"' in index_html
+
+    for removed_id in ("screener-add-form", "screener-add-input", "screener-add-btn"):
+        assert f'id="{removed_id}"' not in index_html
 
     for sector in (
         "Tech &amp; AI",
@@ -820,12 +837,12 @@ def test_static_dashboard_v6_export_png_facets_add_ticker_and_portable_watchlist
 
     assert "VALID_SCREENER_SECTORS" in app_js
     assert "function resetScreenerFilters(" in app_js
-    assert "async function handleScreenerAddTicker(" in app_js
+    assert "handleScreenerAddTicker" not in app_js
     assert "screener-sector-tag" in app_js
     assert '"Sector"' in app_js
     assert ".screener-facets-row" in styles_css
     assert ".screener-sector-tag" in styles_css
-    assert ".screener-add-form" in styles_css
+    assert ".screener-add-form" not in styles_css
 
     # 4. Portable Browser Watchlist (?watch=NVDA,MU,PLTR)
     assert 'id="watch-storage-hint"' in index_html
@@ -841,6 +858,289 @@ def test_static_dashboard_v6_export_png_facets_add_ticker_and_portable_watchlist
     assert ".rail-share-btn" in styles_css
     assert ".rail-info-hint" in styles_css
     assert "radial-gradient" not in styles_css
+
+
+def test_modular_frontend_assets_graph_and_http_serving() -> None:
+    """Verify modular CSS @imports, acyclic ES module graph, and HTTP 200 MIME types."""
+    import re
+    from app.main import app as main_app
+
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    styles_entry = (static_dir / "styles.css").read_text(encoding="utf-8")
+    css_imports = re.findall(r'@import\s+url\("([^"]+)"\);', styles_entry)
+    assert len(css_imports) >= 8, "styles.css should import modular CSS layers"
+
+    js_files = [static_dir / "app.js", *sorted((static_dir / "js").glob("*.js"))]
+    assert len(js_files) >= 12, "app.js should be modularized under static/js/"
+
+    # Verify every ES import resolves to an exported symbol and graph is acyclic
+    exports_by_file: dict[Path, set[str]] = {}
+    for p in js_files:
+        txt = p.read_text(encoding="utf-8")
+        exports_by_file[p.resolve()] = set(
+            re.findall(r"^export\s+(?:async\s+)?(?:function|const|let|var)\s+([\w$]+)", txt, re.M)
+        )
+
+    deps_graph: dict[Path, set[Path]] = {p.resolve(): set() for p in js_files}
+    for p in js_files:
+        txt = p.read_text(encoding="utf-8")
+        for m in re.finditer(r'^import\s*\{([^}]+)\}\s*from\s*"([^"]+)";', txt, re.M):
+            target = (p.parent / m.group(2)).resolve()
+            assert target in exports_by_file, f"Missing JS module target: {m.group(2)}"
+            deps_graph[p.resolve()].add(target)
+            for sym in (s.strip() for s in m.group(1).split(",") if s.strip()):
+                assert sym in exports_by_file[target], f"{p.name} imports missing symbol `{sym}` from {m.group(2)}"
+
+    # Topological cycle check (Kahn's algorithm)
+    in_deg = {node: 0 for node in deps_graph}
+    rev: dict[Path, set[Path]] = {node: set() for node in deps_graph}
+    for node, deps in deps_graph.items():
+        for dep in deps:
+            rev[dep].add(node)
+            in_deg[node] += 1
+    queue = [n for n, d in in_deg.items() if d == 0]
+    visited = 0
+    while queue:
+        cur = queue.pop()
+        visited += 1
+        for nxt in rev[cur]:
+            in_deg[nxt] -= 1
+            if in_deg[nxt] == 0:
+                queue.append(nxt)
+    assert visited == len(deps_graph), "Circular ES module dependency detected"
+
+    # Verify HTTP serving + strict MIME types for ES modules and modular CSS
+    client = TestClient(main_app)
+    for rel_css in css_imports:
+        rel_clean = rel_css.lstrip("./")
+        assert (static_dir / rel_clean).is_file(), f"Missing CSS module: {rel_clean}"
+        resp = client.get(f"/static/{rel_clean}")
+        assert resp.status_code == 200
+        assert "text/css" in resp.headers.get("content-type", "")
+
+    for js_path in js_files:
+        rel_js = js_path.relative_to(static_dir).as_posix()
+        resp = client.get(f"/static/{rel_js}")
+        assert resp.status_code == 200
+        assert "javascript" in resp.headers.get("content-type", "")
+
+
+def test_bilingual_en_tr_i18n_parity_and_ui_wiring() -> None:
+    """Verify EN/TR switcher markup, CSS, 100% EN/TR dictionary parity, and all HTML/JS keys."""
+    import re
+
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    i18n_js = (static_dir / "js" / "i18n.js").read_text(encoding="utf-8")
+    all_js = _read_static_js(static_dir)
+
+    # 1. Switcher controls & styles
+    assert 'id="lang-toggle"' in index_html
+    assert 'id="lang-btn-en"' in index_html
+    assert 'id="lang-btn-tr"' in index_html
+    assert 'data-lang="en"' in index_html
+    assert 'data-lang="tr"' in index_html
+    assert ".lang-toggle" in styles_css
+    assert ".lang-btn.active" in styles_css
+    assert "LANG_STORAGE_KEY" in all_js
+    assert "switchLanguage(" in all_js
+
+    # 2. Extract EN and TR dictionary blocks from js/i18n.js and assert exact key parity
+    en_match = re.search(r"\ben:\s*\{(.*?)\n  \},\s*\n\s*\btr:\s*\{(.*?)\n  \},", i18n_js, re.DOTALL)
+    assert en_match is not None, "Could not locate en/tr blocks in js/i18n.js"
+    en_keys = set(re.findall(r'^\s*"([^"]+)":\s*"', en_match.group(1), re.M))
+    tr_keys = set(re.findall(r'^\s*"([^"]+)":\s*"', en_match.group(2), re.M))
+    assert len(en_keys) >= 150
+    assert en_keys == tr_keys, (
+        f"EN/TR key mismatch: missing in TR={sorted(en_keys - tr_keys)}, "
+        f"extra in TR={sorted(tr_keys - en_keys)}"
+    )
+
+    # 3. Every data-i18n* attribute in index.html must resolve to a valid dictionary key
+    html_keys = set(re.findall(r'data-i18n(?:-(?:lead|html|placeholder|title|aria))?="([^"]+)"', index_html))
+    assert len(html_keys) >= 60
+    missing_html = html_keys - en_keys
+    assert not missing_html, f"index.html references missing i18n keys: {sorted(missing_html)}"
+
+    # 4. Every static t("...") call across JS modules must resolve to a valid dictionary key
+    js_keys = set(re.findall(r'\bt\("([a-z0-9_.]+)"', all_js))
+    assert len(js_keys) >= 80
+    missing_js = js_keys - en_keys
+    assert not missing_js, f"JS modules reference missing i18n keys: {sorted(missing_js)}"
+
+
+def test_pro_screener_multi_category_filters_views_and_enrichment(tmp_path: Path) -> None:
+    """Verify Pro Screener Market Cap + Fundamentals enrichment, 12 facets, active chips, and 4 views."""
+    from app.services.earnings_service import MARKET_DIRECTORY_CACHE_KEY
+    from app.services.providers.nasdaq_direct import parse_nasdaq_market_directory_payload
+
+    # 1. Nasdaq directory parser produces clean $M Market Cap, Volume, and Industry
+    parsed_dir = parse_nasdaq_market_directory_payload(
+        {
+            "data": {
+                "rows": [
+                    {
+                        "symbol": "NVDA",
+                        "marketCap": "2,965,200,000,000.00",
+                        "volume": "213,387,708",
+                        "sector": "Technology",
+                        "industry": "Semiconductors",
+                    },
+                    {"symbol": "BAD$$$", "marketCap": "100"},
+                ]
+            }
+        }
+    )
+    assert "NVDA" in parsed_dir
+    assert "BAD$$$" not in parsed_dir
+    assert parsed_dir["NVDA"]["mc"] == 2965200.0
+    assert parsed_dir["NVDA"]["vol"] == 213387708
+    assert parsed_dir["NVDA"]["ind"] == "Semiconductors"
+
+    # 2. Screener service enriches rows from local SQLite market directory + SEC fundamentals cache
+    cache = SQLiteCache(tmp_path / "pro_screener.sqlite3")
+    report = _sample_report("AVGO")
+    cache.set("earnings:AVGO:q12", report.model_dump(mode="json"), ttl_seconds=3600)
+    cache.set(
+        MARKET_DIRECTORY_CACHE_KEY,
+        {"AVGO": {"mc": 845000.0, "vol": 28400000, "ind": "Semiconductors", "sec": "Technology"}},
+        ttl_seconds=3600,
+    )
+    cache.set(
+        "sec:fundamentals:AVGO:q8",
+        {
+            "ticker": "AVGO",
+            "summary": {
+                "latest_revenue_musd": 14050.0,
+                "latest_revenue_yoy_pct": 51.2,
+                "latest_net_margin_pct": 28.4,
+                "latest_gross_margin_pct": 64.1,
+                "revenue_trend": "Expanding",
+            },
+            "quarters": [{"period_end": "2026-08-01", "operating_margin_pct": 33.7}],
+        },
+        ttl_seconds=3600,
+    )
+
+    svc = StubEarningsService(cache=cache)
+    screener = svc.get_screener(quarters=12, watchlist=("AVGO",))
+    assert screener.cached_count == 1
+    row = screener.items[0]
+    assert row.market_cap_musd == 845000.0
+    assert row.volume == 28400000
+    assert row.industry == "Semiconductors"
+    assert row.latest_revenue_musd == 14050.0
+    assert row.revenue_yoy_pct == 51.2
+    assert row.net_margin_pct == 28.4
+    assert row.gross_margin_pct == 64.1
+    assert row.operating_margin_pct == 33.7
+    assert row.revenue_trend == "Expanding"
+    assert row.atm_iv_pct == 61.2
+    assert row.avg_drift_20d_pct == 4.95
+
+    # 3. Frontend Pro Screener controls, 12 facets, active chips, and 4 views
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    for elem_id in (
+        "screener-filters-toggle",
+        "screener-active-count",
+        "screener-filter-panel",
+        "screener-cat-tabs",
+        "screener-mcap-filter",
+        "screener-price-filter",
+        "screener-yoy-filter",
+        "screener-net-margin-filter",
+        "screener-gross-margin-filter",
+        "screener-trend-filter",
+        "screener-iv-filter",
+        "screener-drift-filter",
+        "screener-active-chips",
+        "screener-view-tabs",
+    ):
+        assert f'id="{elem_id}"' in index_html
+    assert ".screener-view-tabs" in styles_css
+    assert ".screener-chip" in styles_css
+    assert "radial-gradient" not in styles_css
+
+
+def test_full_us_market_5000_screener_bulk_frames_and_pagination(tmp_path: Path) -> None:
+    """Verify SEC XBRL bulk frames aggregation, universe='all' P/E & P/S derivation, filtering & pagination."""
+    from app.services.earnings_service import MARKET_DIRECTORY_CACHE_KEY
+    from app.services.sec_bulk_frames import (
+        SEC_BULK_FUNDAMENTALS_CACHE_KEY,
+        build_bulk_fundamentals_from_frames,
+    )
+
+    # 1. Pure SEC XBRL bulk frame aggregator computes YoY %, margins, TTM rev/NI, cash
+    bulk = build_bulk_fundamentals_from_frames(
+        cik_to_tickers={"0000320193": ["AAPL"], "0001045810": ["NVDA"]},
+        rev_by_period={
+            "CY2026Q3": {"0000320193": 100_000_000_000.0, "0001045810": 40_000_000_000.0},
+            "CY2026Q2": {"0000320193": 95_000_000_000.0, "0001045810": 35_000_000_000.0},
+            "CY2026Q1": {"0000320193": 90_000_000_000.0, "0001045810": 30_000_000_000.0},
+            "CY2025Q4": {"0000320193": 115_000_000_000.0, "0001045810": 25_000_000_000.0},
+            "CY2025Q3": {"0000320193": 90_000_000_000.0, "0001045810": 20_000_000_000.0},
+        },
+        ni_by_period={
+            "CY2026Q3": {"0000320193": 25_000_000_000.0, "0001045810": 22_000_000_000.0},
+            "CY2026Q2": {"0000320193": 25_000_000_000.0, "0001045810": 18_000_000_000.0},
+            "CY2026Q1": {"0000320193": 25_000_000_000.0, "0001045810": 15_000_000_000.0},
+            "CY2025Q4": {"0000320193": 25_000_000_000.0, "0001045810": 15_000_000_000.0},
+        },
+        gp_by_period={"CY2026Q3": {"0000320193": 46_000_000_000.0, "0001045810": 30_000_000_000.0}},
+        op_by_period={"CY2026Q3": {"0000320193": 32_000_000_000.0, "0001045810": 25_000_000_000.0}},
+        cash_by_cik={"0000320193": 60_000_000_000.0, "0001045810": 45_000_000_000.0},
+        annual_rev_by_cik={},
+        annual_ni_by_cik={},
+        quarter_periods=["CY2026Q3", "CY2026Q2", "CY2026Q1", "CY2025Q4", "CY2025Q3", "CY2025Q2"],
+    )
+    assert bulk["NVDA"]["yoy"] == 100.0
+    assert bulk["NVDA"]["gm"] == 75.0
+    assert bulk["NVDA"]["om"] == 62.5
+    assert bulk["NVDA"]["ttm_ni"] == 70000.0
+    assert bulk["NVDA"]["cash"] == 45000.0
+    assert bulk["AAPL"]["ttm_rev"] == 400000.0
+    assert bulk["AAPL"]["nm"] == 25.0
+
+    # 2. Full universe='all' merges directory equities without earnings reports, computes P/E & P/S, filters & paginates
+    cache = SQLiteCache(tmp_path / "full_univ.sqlite3")
+    cache.set(
+        MARKET_DIRECTORY_CACHE_KEY,
+        {
+            "AAPL": {"name": "Apple Inc.", "px": 300.0, "chg": -1.5, "mc": 4_000_000.0, "vol": 45_000_000, "sec": "Technology", "ind": "Hardware", "ctry": "United States"},
+            "NVDA": {"name": "NVIDIA Corp", "px": 140.0, "chg": 3.4, "mc": 2_800_000.0, "vol": 210_000_000, "sec": "Technology", "ind": "Semiconductors", "ctry": "United States"},
+            "TINY": {"name": "Tiny Co", "px": 12.0, "chg": -4.2, "mc": 500.0, "vol": 200_000, "sec": "Health Care", "ind": "Biotech", "ctry": "Canada"},
+        },
+        ttl_seconds=3600,
+    )
+    cache.set(SEC_BULK_FUNDAMENTALS_CACHE_KEY, bulk, ttl_seconds=3600)
+
+    svc = StubEarningsService(cache=cache)
+    page1 = svc.get_screener(quarters=12, universe="all", page=1, page_size=2)
+    assert page1.total_universe == 3
+    assert page1.filtered_count == 3
+    assert page1.total_pages == 2
+    assert [r.ticker for r in page1.items] == ["AAPL", "NVDA"]
+    assert page1.items[0].pe_ratio == 40.0  # 4,000,000 / 100,000
+    assert page1.items[0].ps_ratio == 10.0  # 4,000,000 / 400,000
+    assert page1.items[1].pe_ratio == 40.0  # 2,800,000 / 70,000
+    assert page1.items[1].revenue_yoy_pct == 100.0
+
+    # Server-side multi-filter: High Growth preset + Up >= 3%
+    hi_growth = svc.get_screener(quarters=12, universe="all", preset="high_growth", chg="up3", page=1, page_size=50)
+    assert hi_growth.filtered_count == 1
+    assert hi_growth.items[0].ticker == "NVDA"
+
+    # Country filter: Canada -> TINY
+    ca_only = svc.get_screener(quarters=12, universe="all", country="Canada", page=1, page_size=50)
+    assert ca_only.filtered_count == 1
+    assert ca_only.items[0].ticker == "TINY"
+
+
+
+
 
 
 

@@ -1,0 +1,167 @@
+/* Catalyst Terminal — Tab Switching & Deep-Link State Orchestration */
+
+import { syncTopbarCardActions } from "./cards.js";
+import { VALID_TABS } from "./constants.js";
+import { loadEarningsReport, renderEarningsReport, renderUpcomingList, setProMetricsExpanded } from "./earnings.js";
+import { renderFundamentals } from "./fundamentals.js";
+import { renderMarketStatusClock } from "./health.js";
+import { setLang } from "./i18n.js";
+import { loadMacroReport, loadMacroUpcoming, renderMacroReport, renderMacroUpcomingFromCache, syncMacroControls } from "./macro.js";
+import { registerNavHandlers } from "./nav.js";
+import { loadScreener, renderScreenerTable, syncScreenerControls } from "./screener.js";
+import { $, state } from "./state.js";
+import { setQuartersControl, syncUrlState } from "./url.js";
+import { renderQuickWatch, syncActiveWatch, syncWatchlistFromUrl } from "./watchlist.js";
+
+export function switchLanguage(nextLang, { persist = true, syncUrl = true } = {}) {
+  setLang(nextLang, { persist });
+  renderMarketStatusClock();
+  syncTopbarCardActions();
+  renderQuickWatch();
+  if (state.upcomingItems.length) {
+    renderUpcomingList();
+  }
+  const proToggle = $("pro-metrics-toggle");
+  if (proToggle) {
+    setProMetricsExpanded(proToggle.getAttribute("aria-expanded") === "true", false);
+  }
+  if (state.currentReport) {
+    renderEarningsReport(state.currentReport);
+  }
+  if (state.currentFundamentals) {
+    renderFundamentals(state.currentFundamentals);
+  }
+  if (state.macroUpcomingCache) {
+    renderMacroUpcomingFromCache();
+  }
+  if (state.currentMacroReport) {
+    renderMacroReport(state.currentMacroReport);
+  }
+  if (state.screenerItems.length) {
+    syncScreenerControls();
+    renderScreenerTable();
+  }
+  if (syncUrl) {
+    syncUrlState("replace");
+  }
+}
+
+export function applyUrlState(parsed, { historyMode = null } = {}) {
+  if (parsed.lang && parsed.lang !== state.lang) {
+    switchLanguage(parsed.lang, { persist: true, syncUrl: false });
+  }
+  if (Array.isArray(parsed.watch) && parsed.watch.length > 0) {
+    syncWatchlistFromUrl(parsed.watch);
+  }
+
+  state.ticker = parsed.ticker;
+  state.quarters = parsed.quarters;
+  state.macroEvent = parsed.event;
+  state.macroAsset = parsed.asset;
+  state.macroVixMin = parsed.vixMin;
+  state.macroVixMax = parsed.vixMax;
+  state.screenerUniverse = parsed.universe || "all";
+  state.screenerFilter = parsed.filter;
+  state.screenerSector = parsed.sector || "";
+  state.screenerCountry = parsed.country || "";
+  state.screenerMcap = parsed.mcap || "";
+  state.screenerPrice = parsed.price || "";
+  state.screenerChg = parsed.chg || "";
+  state.screenerVol = parsed.vol || "";
+  state.screenerPe = parsed.pe || "";
+  state.screenerPs = parsed.ps || "";
+  state.screenerWindow = parsed.windowDays || "";
+  state.screenerYoy = parsed.yoy || "";
+  state.screenerNetMargin = parsed.netMargin || "";
+  state.screenerGrossMargin = parsed.grossMargin || "";
+  state.screenerOpMargin = parsed.opMargin || "";
+  state.screenerTrend = parsed.trend || "";
+  state.screenerMinImplied = parsed.minImplied || "";
+  state.screenerIv = parsed.iv || "";
+  state.screenerMinBeat = parsed.minBeat || "";
+  state.screenerDrift = parsed.drift || "";
+  state.screenerView = parsed.view || "overview";
+  state.screenerPage = parsed.page || 1;
+  state.screenerSortKey = parsed.sort;
+  state.screenerSortDir = parsed.dir;
+  state.screenerSearch = parsed.search;
+
+  if ($("ticker-input")) $("ticker-input").value = parsed.ticker;
+  setQuartersControl(parsed.quarters);
+  if ($("macro-vix-min")) $("macro-vix-min").value = parsed.vixMin;
+  if ($("macro-vix-max")) $("macro-vix-max").value = parsed.vixMax;
+  if ($("screener-search-input")) $("screener-search-input").value = parsed.search;
+
+  syncActiveWatch();
+  syncMacroControls();
+  syncScreenerControls();
+  setTab(parsed.tab, { historyMode: null, autoLoad: false });
+
+  if (parsed.tab === "earnings") {
+    const needsLoad =
+      !state.earningsLoadedOnce ||
+      !state.currentReport ||
+      state.currentReport.ticker !== parsed.ticker ||
+      state.earningsLoadedQuarters !== parsed.quarters;
+    if (needsLoad) {
+      loadEarningsReport(parsed.ticker, parsed.quarters, false);
+    }
+  } else if (parsed.tab === "macro") {
+    if (!state.macroLoadedOnce) {
+      state.macroLoadedOnce = true;
+      loadMacroUpcoming();
+    }
+    const macroKey = `${parsed.event}|${parsed.asset}|${parsed.vixMin}|${parsed.vixMax}`;
+    if (!state.currentMacroReport || state.lastMacroQueryKey !== macroKey) {
+      loadMacroReport();
+    }
+  } else if (parsed.tab === "screener") {
+    if (!state.screenerLoadedOnce || state.screenerLoadedQuarters !== parsed.quarters) {
+      loadScreener(parsed.quarters);
+    } else if (state.screenerMeta.cached_count > 0) {
+      renderScreenerTable();
+    }
+  }
+
+  if (historyMode) {
+    syncUrlState(historyMode);
+  }
+}
+
+// --- Tab Switching ---
+export function setTab(tab, options = {}) {
+  const { historyMode = "push", autoLoad = true } = options;
+  const nextTab = VALID_TABS.has(tab) ? tab : "earnings";
+  state.activeTab = nextTab;
+
+  document.querySelectorAll(".mode-tab").forEach((btn) => {
+    const active = btn.dataset.tab === nextTab;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+  $("workspace-earnings").classList.toggle("active", nextTab === "earnings");
+  $("workspace-macro").classList.toggle("active", nextTab === "macro");
+  const screenerWs = $("workspace-screener");
+  if (screenerWs) {
+    screenerWs.classList.toggle("active", nextTab === "screener");
+  }
+
+  if (autoLoad) {
+    if (nextTab === "earnings" && !state.earningsLoadedOnce) {
+      loadEarningsReport(state.ticker, state.quarters, false);
+    } else if (nextTab === "macro" && !state.macroLoadedOnce) {
+      state.macroLoadedOnce = true;
+      loadMacroUpcoming();
+      loadMacroReport();
+    } else if (nextTab === "screener") {
+      loadScreener(state.quarters);
+    }
+  }
+
+  syncTopbarCardActions();
+  if (historyMode) {
+    syncUrlState(historyMode);
+  }
+}
+
+registerNavHandlers({ setTab, openTicker: loadEarningsReport });

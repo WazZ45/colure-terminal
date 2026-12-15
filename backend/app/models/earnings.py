@@ -128,13 +128,23 @@ class ScreenerRow(BaseModel):
     ticker: str
     company_name: str | None = None
     sector: str = "Other"
+    industry: str | None = None
+    country: str | None = None
+    ipo_year: int | None = None
     as_of: str
     spot_price: float
-    quarters_analyzed: int
+    change_pct: float | None = None
+    market_cap_musd: float | None = None
+    volume: int | None = None
+    pe_ratio: float | None = None
+    ps_ratio: float | None = None
+    quarters_analyzed: int = 0
+    has_catalyst_study: bool = False
     next_earnings_date: str | None = None
     days_until_earnings: int | None = None
     implied_move_pct: float | None = None
     is_pure_implied: bool = False
+    atm_iv_pct: float | None = None
     avg_realized_move_pct: float | None = None
     median_realized_move_pct: float | None = None
     valuation_vs_history: Literal["Rich", "Fair", "Cheap", "N/A"] = "N/A"
@@ -145,15 +155,31 @@ class ScreenerRow(BaseModel):
     intraday_style: Literal["Momentum", "Mean-Rev", "Balanced", "N/A"] = "N/A"
     gap_up_fade_rate_pct: float | None = None
     avg_drift_5d_pct: float | None = None
+    avg_drift_20d_pct: float | None = None
     straddle_theta_daily: float | None = None
+    latest_revenue_musd: float | None = None
+    net_income_musd: float | None = None
+    cash_musd: float | None = None
+    revenue_yoy_pct: float | None = None
+    net_margin_pct: float | None = None
+    gross_margin_pct: float | None = None
+    operating_margin_pct: float | None = None
+    revenue_trend: str | None = None
     stale: bool = False
 
 
 class ScreenerResponse(BaseModel):
     as_of: str
     quarters: int
+    universe: Literal["catalyst", "all"] = "catalyst"
     watchlist_size: int
     cached_count: int
+    catalyst_count: int = 0
+    total_universe: int = 0
+    filtered_count: int = 0
+    page: int = 1
+    page_size: int = 50
+    total_pages: int = 1
     items: list[ScreenerRow]
 
 

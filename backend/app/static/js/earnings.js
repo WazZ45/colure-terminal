@@ -1,0 +1,787 @@
+/* Catalyst Terminal — Earnings Memory Workspace (Rail, KPIs, Greeks, Chart & Table) */
+
+import { syncTopbarCardActions } from "./cards.js";
+import { bindChartBarInteractions, renderGaugeBar, renderSparklineSvg } from "./charts.js";
+import { PRO_METRICS_STORAGE_KEY, isValidTickerSymbol } from "./constants.js";
+import { loadFundamentals } from "./fundamentals.js";
+import { markApiOnline } from "./health.js";
+import { t, tGapBehavior, tOptionsNote, tStyle, tValuation } from "./i18n.js";
+import { initScenarioSimulator } from "./simulator.js";
+import { $, state } from "./state.js";
+import { setQuartersControl, syncUrlState } from "./url.js";
+import { escapeHtml, fmtAbsPm, fmtArrowSigned, fmtCountdown, fmtDateShort, fmtDollarSigned, fmtNum, fmtPctInt, fmtSigned, isFiniteNum, shortQuarter, showToast, signClass } from "./utils.js";
+import { syncActiveWatch } from "./watchlist.js";
+
+// --- Upcoming Earnings Left Rail ---
+export async function loadUpcomingEarnings(days = 60, refresh = false) {
+  const listEl = $("upcoming-list");
+  const metaEl = $("upcoming-meta");
+  state.upcomingWindowDays = days;
+  metaEl.textContent = t("rail.upcoming_syncing", { days });
+  listEl.innerHTML =
+    '<div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div><div class="skeleton-row"></div>';
+
+  try {
+    const url = `/api/v1/earnings/upcoming?days=${encodeURIComponent(days)}${refresh ? "&refresh=true" : ""}`;
+    const resp = await fetch(url);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    markApiOnline();
+    const data = await resp.json();
+    state.upcomingItems = Array.isArray(data.items) ? data.items : [];
+    state.upcomingWindowDays = data.window_days || days;
+    metaEl.textContent = t("rail.upcoming_meta", {
+      days: state.upcomingWindowDays,
+      count: state.upcomingItems.length,
+    });
+    renderUpcomingList();
+    if (refresh) {
+      showToast(t("toast.upcoming_refreshed"), "success");
+    }
+  } catch (err) {
+    metaEl.textContent = t("rail.upcoming_unavail", { days });
+    listEl.innerHTML = `
+      <div class="empty-mini">
+        <span>${escapeHtml(t("rail.unavail_earnings"))}</span>
+        <button type="button" class="btn btn-ghost btn-xs upcoming-retry-btn">${escapeHtml(t("common.retry"))}</button>
+      </div>
+    `;
+    const retryBtn = listEl.querySelector(".upcoming-retry-btn");
+    if (retryBtn) {
+      retryBtn.addEventListener("click", () => loadUpcomingEarnings(days, true));
+    }
+    if (refresh) {
+      showToast(t("toast.upcoming_refresh_err"), "error");
+    }
+  }
+}
+
+export function renderUpcomingList() {
+  const listEl = $("upcoming-list");
+  const metaEl = $("upcoming-meta");
+  if (metaEl && state.upcomingItems.length) {
+    metaEl.textContent = t("rail.upcoming_meta", {
+      days: state.upcomingWindowDays || 60,
+      count: state.upcomingItems.length,
+    });
+  }
+  if (!state.upcomingItems.length) {
+    listEl.innerHTML = `<div class="empty-mini">${escapeHtml(t("rail.empty_earnings"))}</div>`;
+    return;
+  }
+
+  listEl.innerHTML = state.upcomingItems
+    .map((item) => {
+      const selected = item.ticker === state.ticker ? "selected" : "";
+      const days = Number(item.days_until);
+      const dCls = Number.isFinite(days)
+        ? days <= 5
+          ? "dday-urgent"
+          : days <= 14
+          ? "dday-near"
+          : ""
+        : "";
+      const epsTip = isFiniteNum(item.eps_estimate) ? ` · ${t("earnings.th.eps_est")} $${Number(item.eps_estimate).toFixed(2)}` : "";
+      const fmtEarnDate = fmtDateShort(item.earnings_date, t("common.tbd"));
+      const titleTxt = `${item.ticker} (${item.session || t("common.tbd")}) · ${fmtEarnDate}${epsTip}`;
+      return `
+        <button type="button" class="rail-row ${selected}" data-ticker="${escapeHtml(item.ticker)}" title="${escapeHtml(titleTxt)}">
+          <span class="rail-sym-cell">
+            <span class="rail-sym mono">${escapeHtml(item.ticker)}</span>
+            <span class="rail-sess mono">${escapeHtml(item.session || "")}</span>
+          </span>
+          <span class="rail-date mono">${escapeHtml(fmtEarnDate)}</span>
+          <span class="rail-dday mono ${dCls}">${escapeHtml(fmtCountdown(item.days_until))}</span>
+        </button>
+      `;
+    })
+    .join("");
+
+  listEl.querySelectorAll(".rail-row").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const sym = btn.dataset.ticker;
+      if (sym) {
+        $("ticker-input").value = sym;
+        loadEarningsReport(sym, state.quarters, false);
+        syncUrlState("push");
+      }
+    });
+  });
+}
+
+// --- Earnings Report Fetch & Render (with AbortController) ---
+let earningsAbortController = null;
+
+let earningsRequestSeq = 0;
+
+export async function loadEarningsReport(rawTicker, quarters = 12, refresh = false) {
+  const ticker = String(rawTicker || "").trim().toUpperCase();
+  if (!ticker || !isValidTickerSymbol(ticker)) {
+    if (ticker) showToast(t("toast.invalid_ticker"), "error");
+    return;
+  }
+
+  if (earningsAbortController) {
+    earningsAbortController.abort();
+  }
+  earningsAbortController = new AbortController();
+  const reqId = ++earningsRequestSeq;
+
+  const isSameTicker = Boolean(state.currentReport && state.currentReport.ticker === ticker);
+  const keepReportVisible = isSameTicker && !$("earnings-report").classList.contains("hidden");
+
+  state.ticker = ticker;
+  state.quarters = Number(quarters) || 12;
+  state.earningsLoading = true;
+  state.earningsLoadedOnce = true;
+  state.earningsLoadedQuarters = state.quarters;
+  if (!keepReportVisible) {
+    state.currentReport = null;
+  }
+  $("ticker-input").value = ticker;
+  setQuartersControl(state.quarters);
+
+  syncActiveWatch();
+  renderUpcomingList();
+  syncTopbarCardActions();
+
+  // Only fetch Quarterly Financials on new ticker or explicit refresh (not when changing Earnings Q window)
+  if (!isSameTicker || refresh) {
+    loadFundamentals(ticker, refresh);
+  }
+
+  $("earnings-error").classList.add("hidden");
+  if (keepReportVisible) {
+    $("earnings-report").classList.add("is-updating");
+    $("hero-sub").textContent = t("earnings.loading_q", { q: state.quarters });
+  } else {
+    $("earnings-report").classList.add("hidden");
+    const loadingTitle = $("earnings-loading-title");
+    if (loadingTitle) {
+      loadingTitle.textContent = t("earnings.loading_ticker", { ticker });
+    }
+    $("earnings-loading").classList.remove("hidden");
+  }
+
+  const url = `/api/v1/earnings/${encodeURIComponent(ticker)}?quarters=${encodeURIComponent(state.quarters)}${refresh ? "&refresh=true" : ""}`;
+  try {
+    const resp = await fetch(url, { signal: earningsAbortController.signal });
+    if (reqId !== earningsRequestSeq) return;
+    if (resp.ok) markApiOnline();
+    if (!resp.ok) {
+      let detail = `Request failed (${resp.status})`;
+      try {
+        const errJson = await resp.json();
+        if (errJson && errJson.detail) detail = errJson.detail;
+      } catch {
+        // ignore parse error
+      }
+      throw new Error(detail);
+    }
+    const report = await resp.json();
+    if (reqId !== earningsRequestSeq) return;
+    state.earningsLoading = false;
+    state.currentReport = report;
+    renderEarningsReport(report);
+    syncTopbarCardActions();
+    $("earnings-loading").classList.add("hidden");
+    $("earnings-report").classList.remove("is-updating");
+    $("earnings-report").classList.remove("hidden");
+    if (refresh) {
+      showToast(t("toast.earnings_refreshed", { ticker: report.ticker }), "success");
+    }
+  } catch (err) {
+    if (err && err.name === "AbortError") return;
+    if (reqId !== earningsRequestSeq) return;
+    state.earningsLoading = false;
+    syncTopbarCardActions();
+    $("earnings-loading").classList.add("hidden");
+    $("earnings-report").classList.remove("is-updating");
+    const errBox = $("earnings-error");
+    const errText = $("earnings-error-text");
+    const msg = t("earnings.err_for_ticker", {
+      ticker,
+      detail: err && err.message ? err.message : t("earnings.err_desc"),
+    });
+    if (errText) {
+      errText.textContent = msg;
+    } else {
+      errBox.textContent = msg;
+    }
+    errBox.classList.remove("hidden");
+    showToast(t("toast.earnings_load_err", { ticker }), "error");
+  }
+}
+
+export function setProMetricsExpanded(expanded, persist = true) {
+  const toggle = $("pro-metrics-toggle");
+  const grid = $("pro-metrics-grid");
+  const label = $("pro-metrics-toggle-label");
+  if (!toggle || !grid) return;
+  toggle.setAttribute("aria-expanded", expanded ? "true" : "false");
+  grid.classList.toggle("collapsed", !expanded);
+  if (label) label.textContent = expanded ? t("common.hide") : t("common.details");
+  if (persist) {
+    try {
+      window.localStorage.setItem(PRO_METRICS_STORAGE_KEY, expanded ? "1" : "0");
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+export function initProMetricsToggle() {
+  const toggle = $("pro-metrics-toggle");
+  if (!toggle) return;
+  let initialOpen = false;
+  try {
+    initialOpen = window.localStorage.getItem(PRO_METRICS_STORAGE_KEY) === "1";
+  } catch {
+    initialOpen = false;
+  }
+  setProMetricsExpanded(initialOpen, false);
+  toggle.addEventListener("click", () => {
+    const currentlyOpen = toggle.getAttribute("aria-expanded") === "true";
+    setProMetricsExpanded(!currentlyOpen, true);
+  });
+}
+
+export function renderEarningsReport(report) {
+  const s = report.summary || {};
+  const opt = report.options_implied || null;
+  const events = Array.isArray(report.events) ? report.events : [];
+
+  const pureIv = opt ? opt.pure_earnings_implied_move_pct : null;
+  const totalIv = opt ? opt.total_expiry_implied_move_pct : null;
+  const displayImplied = isFiniteNum(pureIv)
+    ? Number(pureIv)
+    : isFiniteNum(totalIv)
+    ? Number(totalIv)
+    : null;
+  const impliedLabel = isFiniteNum(pureIv) ? t("earnings.kpi.pure_implied") : t("earnings.kpi.expiry_implied");
+
+  // Compact Ticker Header
+  $("hero-ticker").textContent = report.ticker;
+  const companyEl = $("hero-company-name");
+  if (companyEl) {
+    const compName =
+      report.company_name ||
+      (state.currentFundamentals &&
+      state.currentFundamentals.ticker === report.ticker &&
+      state.currentFundamentals.company_name) ||
+      "";
+    companyEl.textContent = compName;
+    companyEl.title = compName;
+    companyEl.classList.toggle("hidden", !compName);
+  }
+  $("hero-spot").textContent = `$${Number(report.spot_price || 0).toFixed(2)}`;
+  $("hero-asof").textContent = t("common.as_of", { date: fmtDateShort(report.as_of, t("common.na")) });
+
+  const cacheBadge = $("hero-cache-badge");
+  cacheBadge.textContent = report.cached ? t("common.cached") : t("common.live");
+  cacheBadge.className = `status-tag mono ${report.cached ? "status-cached" : "status-live"}`;
+
+  const nextEarn = opt && opt.next_earnings_date ? fmtDateShort(opt.next_earnings_date, t("common.tbd")) : t("common.tbd");
+  $("hero-next-earnings").textContent = t("earnings.next_label", { date: nextEarn });
+  $("hero-sub").textContent = t("earnings.study_sub", { q: events.length });
+
+  // 1. Implied Move & Valuation
+  $("kpi-implied-label").textContent = impliedLabel;
+  const valTag = (opt && opt.valuation_vs_history) || "N/A";
+  const valEl = $("kpi-val-tag");
+  valEl.textContent = tValuation(valTag);
+  valEl.className = `val-tag mono ${
+    valTag === "Rich" ? "val-rich" : valTag === "Cheap" ? "val-cheap" : valTag === "Fair" ? "val-fair" : "val-na"
+  }`;
+  $("kpi-implied-val").textContent = fmtAbsPm(displayImplied, 2);
+  if (opt && isFiniteNum(opt.straddle_price) && isFiniteNum(opt.straddle_pct)) {
+    $("kpi-implied-sub").textContent = `Straddle $${Number(opt.straddle_price).toFixed(2)} (${Number(opt.straddle_pct).toFixed(2)}%)`;
+  } else if (opt && opt.selected_expiry) {
+    $("kpi-implied-sub").textContent = `${fmtDateShort(opt.selected_expiry)} (${opt.dte_days} ${t("common.dte")})`;
+  } else {
+    $("kpi-implied-sub").textContent = t("earnings.kpi.options_unavail");
+  }
+
+  // 2. Avg / Median Realized Move
+  $("kpi-quarters-tag").textContent = `${events.length}${t("common.q_suffix")}`;
+  $("kpi-realized-val").textContent = fmtAbsPm(s.avg_realized_move_pct, 2);
+  $("kpi-realized-sub").textContent = t("earnings.kpi.median", { val: fmtAbsPm(s.median_realized_move_pct, 2) });
+
+  // 3. Exceedance Rate
+  const exceedCount =
+    displayImplied !== null
+      ? events.filter((e) => Math.abs(Number(e.day1_move_pct)) > displayImplied).length
+      : 0;
+  const exceedPct = displayImplied !== null && events.length ? Math.round((exceedCount / events.length) * 100) : null;
+  $("kpi-exceed-tag").textContent = displayImplied !== null ? `${exceedCount}/${events.length}` : "--";
+  $("kpi-exceed-val").textContent = exceedPct !== null ? `${exceedPct}%` : t("common.na");
+  $("kpi-exceed-sub").textContent =
+    displayImplied !== null
+      ? t("earnings.kpi.exceed_sub", { val: displayImplied.toFixed(2) })
+      : t("earnings.kpi.no_implied");
+
+  // 4. EPS Beat vs Up-Day %
+  const upDays = events.filter((e) => Number(e.day1_move_pct) > 0).length;
+  const upPct = events.length ? Math.round((upDays / events.length) * 100) : 0;
+  $("kpi-up-tag").textContent = t("earnings.pro.up_tag", { pct: upPct });
+  $("kpi-beat-val").textContent = fmtPctInt(s.eps_beat_rate_pct);
+  $("kpi-beat-sub").textContent = t("earnings.pro.pos_closes", { up: upDays, total: events.length });
+
+  // 5. Intraday Momentum / Follow-Thru
+  const gapEvents = events.filter((e) => e.gap_behavior !== "Flat Open");
+  const followThru = gapEvents.filter((e) => String(e.gap_behavior || "").endsWith("& Go")).length;
+  const ftPct = gapEvents.length ? Math.round((followThru / gapEvents.length) * 100) : null;
+  const styleLabel = ftPct === null ? "N/A" : ftPct >= 55 ? "Momentum" : ftPct <= 45 ? "Mean-Rev" : "Balanced";
+  const styleEl = $("kpi-style-tag");
+  styleEl.textContent = tStyle(styleLabel);
+  styleEl.className = `val-tag mono ${
+    styleLabel === "Momentum" ? "val-cheap" : styleLabel === "Mean-Rev" ? "val-fair" : "val-na"
+  }`;
+  $("kpi-ft-val").textContent = ftPct !== null ? `${ftPct}%` : t("common.na");
+  $("kpi-ft-sub").textContent = gapEvents.length
+    ? t("earnings.pro.ft_sub", { count: followThru, total: gapEvents.length })
+    : t("earnings.pro.no_gaps");
+
+  // 6. Gap-Up Fade / Gap-Dn Bounce
+  const upCnt = Number(s.gap_up_count || 0);
+  const dnCnt = Number(s.gap_down_count || 0);
+  $("kpi-gap-counts").textContent = `${upCnt}↑ / ${dnCnt}↓`;
+  $("kpi-fade-bounce-val").textContent = `${fmtPctInt(s.gap_up_fade_rate_pct)} / ${fmtPctInt(s.gap_down_bounce_rate_pct)}`;
+  $("kpi-fade-bounce-sub").textContent = t("earnings.pro.gap_fade_sub");
+
+  // 7. 5D / 20D Drift
+  const d5El = $("kpi-drift-val");
+  d5El.textContent = fmtArrowSigned(s.avg_drift_5d_pct, 2);
+  d5El.className = `metric-val mono ${signClass(s.avg_drift_5d_pct)}`;
+  $("kpi-drift-sub").textContent = t("earnings.pro.drift_20d", { val: fmtArrowSigned(s.avg_drift_20d_pct, 2) });
+
+  // 8. Options Expiry & BS ATM IV
+  const ivSrcMap = {
+    black_scholes_solver: t("earnings.kpi.iv_src_bs"),
+    market_feed: t("earnings.kpi.iv_src_feed"),
+    unavailable: "--",
+  };
+  $("kpi-iv-src").textContent = opt ? ivSrcMap[opt.iv_source] || "IV" : "--";
+  if (opt && isFiniteNum(opt.post_earnings_atm_iv)) {
+    $("kpi-iv-val").textContent = `${(Number(opt.post_earnings_atm_iv) * 100).toFixed(1)}%`;
+  } else {
+    $("kpi-iv-val").textContent = t("common.na");
+  }
+  if (opt && opt.selected_expiry) {
+    const strikePart = isFiniteNum(opt.atm_strike) ? ` · K=$${Number(opt.atm_strike).toFixed(1)}` : "";
+    $("kpi-iv-sub").textContent = `${fmtDateShort(opt.selected_expiry)} (${opt.dte_days} ${t("common.dte")})${strikePart}`;
+  } else {
+    $("kpi-iv-sub").textContent = t("earnings.kpi.options_unavail");
+  }
+
+  // Options methodology note
+  const noteEl = $("options-note-bar");
+  if (opt && opt.note) {
+    noteEl.textContent = t("earnings.note_prefix", { note: tOptionsNote(opt.note) });
+    noteEl.classList.remove("hidden");
+  } else {
+    noteEl.classList.add("hidden");
+  }
+
+  // BoardUI Micro-Charts inside the 4 Hero KPI Cards
+  const chronologicalEvents = [...events].reverse();
+  const absMovesAsc = chronologicalEvents.map((e) => Math.abs(Number(e.day1_move_pct))).filter(isFiniteNum);
+  const sparkImpliedEl = $("spark-implied");
+  if (sparkImpliedEl) {
+    sparkImpliedEl.innerHTML = renderSparklineSvg(absMovesAsc, {
+      stroke: "#8A94A6",
+      refLine: displayImplied,
+    });
+  }
+  const sparkRealizedEl = $("spark-realized");
+  if (sparkRealizedEl) {
+    sparkRealizedEl.innerHTML = renderSparklineSvg(absMovesAsc, {
+      stroke: "#1EC87B",
+    });
+  }
+  const sparkExceedEl = $("spark-exceed");
+  if (sparkExceedEl) {
+    const exceedTone = exceedPct === null ? "slate" : exceedPct >= 50 ? "pos" : exceedPct >= 25 ? "amber" : "slate";
+    sparkExceedEl.innerHTML = renderGaugeBar(exceedPct ?? 0, exceedTone);
+  }
+  const sparkIvEl = $("spark-iv");
+  if (sparkIvEl) {
+    const ivPctVal = opt && isFiniteNum(opt.post_earnings_atm_iv) ? Number(opt.post_earnings_atm_iv) * 100 : null;
+    const ivBarPct = ivPctVal !== null ? Math.min(100, (ivPctVal / 150) * 100) : 0;
+    const ivTone = ivPctVal === null ? "slate" : ivPctVal >= 85 ? "neg" : ivPctVal >= 45 ? "amber" : "pos";
+    sparkIvEl.innerHTML = renderGaugeBar(ivBarPct, ivTone);
+  }
+
+  // Progressive Kobra Pro Quant 1-Line Summary Preview
+  const proPreview = $("pro-strip-preview");
+  if (proPreview) {
+    const styleDisplay = styleLabel !== "N/A" ? ` · ${tStyle(styleLabel)}` : "";
+    const previewParts = [
+      t("earnings.pro.preview_beat", { beat: fmtPctInt(s.eps_beat_rate_pct), up: upPct }),
+      `${t("earnings.pro.preview_ft", { ft: ftPct !== null ? `${ftPct}%` : t("common.na") })}${styleDisplay}`,
+      t("earnings.pro.preview_gap", {
+        fade: fmtPctInt(s.gap_up_fade_rate_pct),
+        bounce: fmtPctInt(s.gap_down_bounce_rate_pct),
+      }),
+      t("earnings.pro.preview_drift", { drift: fmtArrowSigned(s.avg_drift_5d_pct, 2) }),
+    ];
+    proPreview.textContent = previewParts.join("   ·   ");
+  }
+
+  // Chart + ATM Greeks + Scenario Simulator + Table
+  renderEarningsChart(report);
+  renderAtmGreeks(opt, report.spot_price);
+  renderEventsTable(events);
+}
+
+// --- ATM Options & Greeks Panel (32% Right Panel) ---
+export function renderAtmGreeks(opt, fallbackSpot = null) {
+  const body = $("greeks-body");
+  const expMeta = $("greeks-expiry-meta");
+
+  if (opt && opt.selected_expiry) {
+    expMeta.textContent = `${fmtDateShort(opt.selected_expiry)} · ${opt.dte_days} ${t("common.dte")}`;
+  } else {
+    expMeta.textContent = t("earnings.kpi.no_expiry");
+  }
+
+  const g = opt && opt.atm_greeks ? opt.atm_greeks : null;
+
+  const summaryStripHtml =
+    opt && isFiniteNum(opt.atm_strike)
+      ? `
+        <div class="greeks-summary-strip">
+          <div class="greeks-stat">
+            <div class="greeks-stat-lbl">${escapeHtml(t("greeks.atm_strike"))}</div>
+            <div class="greeks-stat-val mono">$${Number(opt.atm_strike).toFixed(2)}</div>
+          </div>
+          <div class="greeks-stat">
+            <div class="greeks-stat-lbl">${escapeHtml(t("greeks.call_put_mid"))}</div>
+            <div class="greeks-stat-val mono">${fmtNum(opt.call_mid, 2, "$")} / ${fmtNum(opt.put_mid, 2, "$")}</div>
+          </div>
+          <div class="greeks-stat">
+            <div class="greeks-stat-lbl">${escapeHtml(t("greeks.straddle"))}</div>
+            <div class="greeks-stat-val mono text-amber">${fmtNum(opt.straddle_price, 2, "$")}</div>
+          </div>
+        </div>
+      `
+      : "";
+
+  if (!g || !g.call || !g.put) {
+    body.innerHTML = `${summaryStripHtml}<div class="greeks-empty">${escapeHtml(t("greeks.unavail"))}</div>`;
+    initScenarioSimulator(null, fallbackSpot);
+    return;
+  }
+
+  const call = g.call;
+  const put = g.put;
+  const straddleTheta = g.straddle_theta_daily;
+  const straddleVega = g.straddle_vega_per_1pct;
+  const thetaValCls = isFiniteNum(straddleTheta) && Number(straddleTheta) > 0 ? "pos" : "neg";
+
+  body.innerHTML = `
+    ${summaryStripHtml}
+    <table class="greeks-table">
+      <thead>
+        <tr>
+          <th>${escapeHtml(t("greeks.col.greek"))}</th>
+          <th class="num">${escapeHtml(t("greeks.col.call"))}</th>
+          <th class="num">${escapeHtml(t("greeks.col.put"))}</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="greek-name">${escapeHtml(t("greeks.bs_price"))}</td>
+          <td class="num mono">${fmtNum(call.price, 2, "$")}</td>
+          <td class="num mono">${fmtNum(put.price, 2, "$")}</td>
+        </tr>
+        <tr>
+          <td class="greek-name">${escapeHtml(t("greeks.delta"))}</td>
+          <td class="num mono pos">${fmtSigned(call.delta, 3, "")}</td>
+          <td class="num mono neg">${fmtSigned(put.delta, 3, "")}</td>
+        </tr>
+        <tr>
+          <td class="greek-name">${escapeHtml(t("greeks.gamma"))}</td>
+          <td class="num mono">${fmtNum(call.gamma, 4)}</td>
+          <td class="num mono">${fmtNum(put.gamma, 4)}</td>
+        </tr>
+        <tr>
+          <td class="greek-name">${escapeHtml(t("greeks.vega"))}</td>
+          <td class="num mono">${fmtNum(call.vega_per_1pct, 3, "$")}</td>
+          <td class="num mono">${fmtNum(put.vega_per_1pct, 3, "$")}</td>
+        </tr>
+        <tr>
+          <td class="greek-name">${escapeHtml(t("greeks.theta"))}</td>
+          <td class="num mono ${signClass(call.theta_daily)}">${fmtDollarSigned(call.theta_daily, 3)}</td>
+          <td class="num mono ${signClass(put.theta_daily)}">${fmtDollarSigned(put.theta_daily, 3)}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="theta-burn-box">
+      <div>
+        <div class="theta-burn-lbl">${escapeHtml(t("greeks.theta_burn"))}</div>
+        <div class="theta-burn-sub mono">${escapeHtml(t("greeks.straddle_vega", { val: fmtNum(straddleVega, 3, "$") }))}</div>
+      </div>
+      <div class="theta-burn-val mono ${thetaValCls}">${fmtDollarSigned(straddleTheta, 2, t("greeks.per_day"))}</div>
+    </div>
+  `;
+  initScenarioSimulator(opt, fallbackSpot);
+}
+
+// --- Interactive Inline SVG Bar Chart (Earnings) ---
+export function renderEarningsChart(report) {
+  const container = $("earnings-chart-container");
+  const events = Array.isArray(report.events) ? [...report.events].reverse() : [];
+  const opt = report.options_implied || {};
+  const metric = state.chartMetric;
+
+  const pureIv = opt.pure_earnings_implied_move_pct;
+  const totalIv = opt.total_expiry_implied_move_pct;
+  const rawImplied = isFiniteNum(pureIv) ? Number(pureIv) : isFiniteNum(totalIv) ? Number(totalIv) : null;
+  const impliedMove = metric === "day1_move_pct" ? rawImplied : null;
+
+  const metricMeta = {
+    day1_move_pct: {
+      title: t("earnings.chart.day1_title"),
+      sub: t("earnings.chart.day1_sub"),
+    },
+    gap_pct: {
+      title: t("earnings.chart.gap_title"),
+      sub: t("earnings.chart.gap_sub"),
+    },
+    drift_5d_pct: {
+      title: t("earnings.chart.drift_title"),
+      sub: t("earnings.chart.drift_sub"),
+    },
+  };
+  const info = metricMeta[metric] || metricMeta.day1_move_pct;
+  $("chart-title").textContent = info.title;
+  $("chart-subtitle").textContent = `${info.sub}${
+    impliedMove !== null ? t("earnings.chart.implied_band", { val: impliedMove.toFixed(1) }) : ""
+  }`;
+
+  const width = 660;
+  const height = 248;
+  const padL = 44;
+  const padR = impliedMove !== null ? 68 : 16;
+  const padT = 22;
+  const padB = 34;
+  const plotW = width - padL - padR;
+  const plotH = height - padT - padB;
+
+  if (!events.length) {
+    container.innerHTML = `
+      <svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
+        <text x="${width / 2}" y="${height / 2}" text-anchor="middle" fill="#5C6470" font-size="12" font-family="IBM Plex Sans, Helvetica Neue, Arial, sans-serif">
+          ${escapeHtml(t("earnings.chart.empty"))}
+        </text>
+      </svg>`;
+    return;
+  }
+
+  const numericValues = events
+    .map((e) => e[metric])
+    .filter(isFiniteNum)
+    .map(Number);
+
+  const maxAbs = Math.max(
+    ...numericValues.map((v) => Math.abs(v)),
+    impliedMove !== null ? Math.abs(impliedMove) : 0,
+    6
+  );
+  const step = maxAbs > 18 ? 10 : maxAbs > 8 ? 5 : 2;
+  const yLim = Math.max(step * 2, (Math.floor(maxAbs / step) + 1) * step);
+
+  const yOf = (v) => padT + ((yLim - v) / (2 * yLim)) * plotH;
+  const zeroY = yOf(0);
+
+  const svgParts = [
+    `<svg viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Historical earnings move bar chart">`,
+  ];
+
+  // Ultra-subtle rgba(255,255,255,0.05) gridlines
+  for (let tick = -yLim; tick <= yLim + 0.001; tick += step) {
+    const yy = yOf(tick);
+    const isZero = Math.abs(tick) < 0.01;
+    const stroke = isZero ? "#323946" : "rgba(255,255,255,0.05)";
+    const sw = isZero ? "1.2" : "1";
+    const label = isZero ? "0%" : `${tick > 0 ? "+" : ""}${Math.round(tick)}%`;
+    svgParts.push(
+      `<line x1="${padL}" y1="${yy.toFixed(1)}" x2="${width - padR}" y2="${yy.toFixed(1)}" stroke="${stroke}" stroke-width="${sw}" />`
+    );
+    svgParts.push(
+      `<text x="${padL - 7}" y="${(yy + 3.5).toFixed(1)}" text-anchor="end" fill="#5C6470" font-size="10" font-family="IBM Plex Mono, Consolas, monospace">${label}</text>`
+    );
+  }
+
+  // Amber dashed Implied Band with guaranteed non-overlapping right-side labels
+  if (impliedMove !== null && impliedMove > 0) {
+    const yTop = yOf(impliedMove);
+    const yBot = yOf(-impliedMove);
+    svgParts.push(
+      `<rect x="${padL}" y="${yTop.toFixed(1)}" width="${plotW}" height="${Math.max(1, yBot - yTop).toFixed(1)}" fill="#E5A93B" fill-opacity="0.07" />`
+    );
+    svgParts.push(
+      `<line x1="${padL}" y1="${yTop.toFixed(1)}" x2="${width - padR}" y2="${yTop.toFixed(1)}" stroke="#E5A93B" stroke-width="1.2" stroke-dasharray="5,3" />`
+    );
+    svgParts.push(
+      `<line x1="${padL}" y1="${yBot.toFixed(1)}" x2="${width - padR}" y2="${yBot.toFixed(1)}" stroke="#E5A93B" stroke-width="1.2" stroke-dasharray="5,3" />`
+    );
+
+    let topLblY = yTop + 3.5;
+    let botLblY = yBot + 3.5;
+    const minGap = 14;
+    if (botLblY - topLblY < minGap) {
+      const mid = (topLblY + botLblY) / 2;
+      topLblY = mid - minGap / 2;
+      botLblY = mid + minGap / 2;
+    }
+    topLblY = Math.max(padT + 8, Math.min(height - padB - minGap, topLblY));
+    botLblY = Math.max(topLblY + minGap, Math.min(height - padB - 2, botLblY));
+
+    const lblX = width - padR + 6;
+    svgParts.push(
+      `<text x="${lblX}" y="${topLblY.toFixed(1)}" text-anchor="start" fill="#E5A93B" font-size="9.5" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace">+${impliedMove.toFixed(1)}% IV</text>`
+    );
+    svgParts.push(
+      `<text x="${lblX}" y="${botLblY.toFixed(1)}" text-anchor="start" fill="#E5A93B" font-size="9.5" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace">-${impliedMove.toFixed(1)}% IV</text>`
+    );
+  }
+
+  // Kobra vertical dashed crosshair guide (tracks active hovered/focused bar)
+  svgParts.push(
+    `<line class="chart-crosshair" x1="0" y1="${padT}" x2="0" y2="${(height - padB).toFixed(1)}" />`
+  );
+
+  // Bars
+  const slotW = plotW / events.length;
+  const barW = Math.min(30, Math.max(8, slotW * 0.56));
+  const showAllBarLabels = events.length <= 14;
+
+  events.forEach((ev, idx) => {
+    const rawVal = ev[metric];
+    const cx = padL + (idx + 0.5) * slotW;
+    const qLabel = shortQuarter(ev.earnings_date);
+
+    if (events.length <= 14 || idx % 2 === 0) {
+      svgParts.push(
+        `<text x="${cx.toFixed(1)}" y="${height - 10}" text-anchor="middle" fill="#8A94A6" font-size="9.5" font-family="IBM Plex Sans, Helvetica Neue, Arial, sans-serif">${escapeHtml(qLabel)}</text>`
+      );
+    }
+
+    if (!isFiniteNum(rawVal)) {
+      svgParts.push(
+        `<text x="${cx.toFixed(1)}" y="${(zeroY - 5).toFixed(1)}" text-anchor="middle" fill="#5F6878" font-size="9">N/A</text>`
+      );
+      return;
+    }
+
+    const v = Number(rawVal);
+    const yv = yOf(v);
+    const bx = cx - barW / 2;
+    const by = Math.min(yv, zeroY);
+    const bh = Math.max(2, Math.abs(yv - zeroY));
+    const isPos = v >= 0;
+    const exceeds = impliedMove !== null && Math.abs(v) > impliedMove;
+    const fill = isPos ? "#1EC87B" : "#F05252";
+    const opacity = exceeds ? "0.95" : "0.80";
+    const animCls = isPos ? "bar-anim-up" : "bar-anim-down";
+    const delayMs = idx * 42;
+    const slotLeft = padL + idx * slotW;
+    const barAria = `${fmtDateShort(ev.earnings_date)} ${ev.session || ""} ${info.title}: ${fmtSigned(v, 1)}`;
+
+    svgParts.push(
+      `<rect class="bar-slot-hit" data-idx="${idx}" x="${slotLeft.toFixed(1)}" y="${padT}" width="${slotW.toFixed(1)}" height="${plotH.toFixed(1)}" />`
+    );
+    svgParts.push(
+      `<rect class="bar-hit ${animCls}" style="--bar-delay:${delayMs}ms" data-idx="${idx}" data-cx="${cx.toFixed(1)}" tabindex="0" role="button" aria-label="${escapeHtml(
+        barAria
+      )}" x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${fill}" fill-opacity="${opacity}" />`
+    );
+
+    if (showAllBarLabels) {
+      let lblY = isPos ? by - 5 : by + bh + 11;
+      lblY = Math.max(12, Math.min(height - padB + 4, lblY));
+      svgParts.push(
+        `<text class="bar-val-anim" x="${cx.toFixed(1)}" y="${lblY.toFixed(1)}" text-anchor="middle" fill="${fill}" font-size="9" font-weight="700" font-family="IBM Plex Mono, Consolas, monospace" style="--bar-delay:${delayMs}ms;paint-order:stroke;stroke:#13161B;stroke-width:3px;stroke-linejoin:round;pointer-events:none;">${v >= 0 ? "+" : ""}${v.toFixed(1)}%</text>`
+      );
+    }
+  });
+
+  svgParts.push("</svg>");
+  container.innerHTML = svgParts.join("\n");
+
+  const tooltip = $("chart-tooltip");
+  const stage = container.parentElement;
+  const metricLabels = {
+    day1_move_pct: t("earnings.chart.btn_day1"),
+    gap_pct: t("earnings.chart.btn_gap"),
+    drift_5d_pct: t("earnings.chart.btn_drift"),
+  };
+  const activeMetricLbl = metricLabels[metric] || t("earnings.chart.btn_day1");
+
+  bindChartBarInteractions(container, stage, tooltip, events, (ev) => {
+    const primaryVal = ev[metric];
+    const epsParts = [];
+    if (isFiniteNum(ev.eps_surprise_pct)) {
+      epsParts.push(fmtSigned(ev.eps_surprise_pct, 1));
+    }
+    if (isFiniteNum(ev.eps_actual) && isFiniteNum(ev.eps_estimate)) {
+      epsParts.push(`(${fmtNum(ev.eps_actual, 2, "$")} vs ${fmtNum(ev.eps_estimate, 2, "$")})`);
+    }
+    const epsRowHtml = epsParts.length
+      ? `<div class="tt-row"><span>${escapeHtml(t("earnings.chart.tt_eps"))}</span><span class="mono ${signClass(ev.eps_surprise_pct)}">${escapeHtml(
+          epsParts.join(" ")
+        )}</span></div>`
+      : "";
+    return `
+      <div class="tt-head mono">
+        <span>${escapeHtml(fmtDateShort(ev.earnings_date))}</span>
+        <span class="tt-head-sub">${escapeHtml(ev.session || "")}</span>
+      </div>
+      <div class="tt-primary">
+        <span class="tt-primary-lbl">${escapeHtml(activeMetricLbl)}</span>
+        <span class="tt-primary-val mono ${signClass(primaryVal)}">${fmtSigned(primaryVal, 1)}</span>
+      </div>
+      <div class="tt-row"><span>${escapeHtml(t("earnings.chart.btn_day1"))}</span><strong class="mono ${signClass(ev.day1_move_pct)}">${fmtSigned(ev.day1_move_pct, 2)}</strong></div>
+      <div class="tt-row"><span>${escapeHtml(t("earnings.chart.btn_gap"))}</span><span class="mono ${signClass(ev.gap_pct)}">${fmtSigned(ev.gap_pct, 2)}</span></div>
+      <div class="tt-row"><span>${escapeHtml(t("earnings.chart.btn_drift"))}</span><span class="mono ${signClass(ev.drift_5d_pct)}">${fmtSigned(ev.drift_5d_pct, 2)}</span></div>
+      ${epsRowHtml}
+      <div class="tt-row"><span>${escapeHtml(t("earnings.chart.tt_behavior"))}</span><span>${escapeHtml(tGapBehavior(ev.gap_behavior) || "—")}</span></div>
+    `;
+  });
+}
+
+// --- Dense 12-Quarter Historical Table ---
+export function renderEventsTable(events) {
+  const tbody = $("events-tbody");
+  $("table-meta").textContent = t("earnings.table.meta", { count: events.length });
+
+  if (!events.length) {
+    tbody.innerHTML =
+      `<tr><td colspan="12" class="table-empty-cell">${escapeHtml(t("earnings.table.empty"))}</td></tr>`;
+    return;
+  }
+
+  tbody.innerHTML = events
+    .map((ev) => {
+      const beh = String(ev.gap_behavior || "Flat Open");
+      const behCls = beh.endsWith("& Go") ? "beh-go" : beh === "Flat Open" ? "beh-flat" : "beh-fade";
+      return `
+        <tr>
+          <td class="mono">${escapeHtml(fmtDateShort(ev.earnings_date))}</td>
+          <td><span class="sess-code mono">${escapeHtml(ev.session)}</span></td>
+          <td class="mono text-secondary">${escapeHtml(fmtDateShort(ev.reaction_date))}</td>
+          <td class="num mono">${fmtNum(ev.eps_estimate, 2, "$")}</td>
+          <td class="num mono">${fmtNum(ev.eps_actual, 2, "$")}</td>
+          <td class="num mono ${signClass(ev.eps_surprise_pct)}">${fmtSigned(ev.eps_surprise_pct, 1)}</td>
+          <td class="num mono ${signClass(ev.gap_pct)}">${fmtSigned(ev.gap_pct, 2)}</td>
+          <td class="num mono ${signClass(ev.intraday_pct)}">${fmtSigned(ev.intraday_pct, 2)}</td>
+          <td class="num mono cell-strong ${signClass(ev.day1_move_pct)}">${fmtArrowSigned(ev.day1_move_pct, 2)}</td>
+          <td class="num mono ${signClass(ev.drift_5d_pct)}">${fmtSigned(ev.drift_5d_pct, 2)}</td>
+          <td class="num mono ${signClass(ev.drift_20d_pct)}">${fmtSigned(ev.drift_20d_pct, 2)}</td>
+          <td><span class="beh-text ${behCls}">${escapeHtml(tGapBehavior(beh))}</span></td>
+        </tr>
+      `;
+    })
+    .join("");
+}

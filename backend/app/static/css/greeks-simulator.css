@@ -1,0 +1,359 @@
+/* ============================================================
+   5. ATM OPTIONS & GREEKS PANEL (32% Right Panel)
+   ============================================================ */
+.greeks-panel .panel-head {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.greeks-panel .panel-head-text {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+}
+
+.greeks-panel .engine-badge {
+  flex-shrink: 0;
+}
+
+.greeks-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.greeks-summary-strip {
+  display: grid;
+  grid-template-columns: minmax(72px, 1fr) minmax(96px, 1.35fr) minmax(72px, 1fr);
+  gap: 6px;
+  padding: 8px 10px;
+  background-color: var(--bg-surface-1);
+  border-bottom: 1px solid var(--border);
+}
+
+.greeks-stat {
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+.greeks-stat-lbl {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.greeks-stat-val {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.greeks-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  flex: 1;
+}
+
+.greeks-table th {
+  padding: 5px 10px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  background-color: var(--bg-base);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.greeks-table td {
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+}
+
+.greeks-table tbody tr:nth-child(even) {
+  background-color: var(--bg-zebra);
+}
+
+.greeks-table .greek-name {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
+.greeks-table th.num,
+.greeks-table td.num {
+  text-align: right;
+}
+
+.theta-burn-box {
+  margin-top: auto;
+  padding: 9px 11px;
+  background-color: var(--bg-surface-2);
+  border-top: 1px solid var(--border);
+  border-left: 2px solid var(--amber);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.theta-burn-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--amber);
+}
+
+.theta-burn-sub {
+  font-size: 10.5px;
+  color: var(--text-secondary);
+  margin-top: 1px;
+}
+
+.theta-burn-val {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--neg);
+  white-space: nowrap;
+}
+
+.greeks-empty {
+  padding: 28px 14px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin: auto 0;
+}
+
+/* Interactive Post-Earnings IV Crush & Straddle Scenario Simulator */
+.iv-simulator {
+  border-top: 1px solid var(--border);
+  background-color: var(--bg-base);
+  padding: 9px 11px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sim-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sim-head-left {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sim-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-primary);
+}
+
+.sim-meta {
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sim-reset-btn {
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface-1);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 600;
+  padding: 2px 6px;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: color 0.1s ease, border-color 0.1s ease, background-color 0.1s ease;
+}
+
+.sim-reset-btn:hover {
+  color: var(--amber);
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-2);
+}
+
+.sim-sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.sim-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sim-slider-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.sim-label {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-secondary);
+}
+
+.sim-badge {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 5px;
+  line-height: 16px;
+}
+
+.sim-badge-amber {
+  color: var(--amber);
+  border-color: var(--amber-border);
+  background-color: var(--amber-bg);
+}
+
+.sim-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 2px;
+  background-color: var(--border);
+  outline: none;
+  cursor: pointer;
+}
+
+.sim-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background-color: var(--amber);
+  border: 1px solid #0D0F12;
+  cursor: pointer;
+}
+
+.sim-range::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+  background-color: var(--amber);
+  border: 1px solid #0D0F12;
+  cursor: pointer;
+}
+
+.sim-range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 2px var(--border-strong);
+}
+
+.sim-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 11px;
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.sim-table th {
+  padding: 4px 7px;
+  font-size: 9.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  background-color: var(--bg-surface-2);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.sim-table td {
+  padding: 4px 7px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.sim-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.sim-table th.num,
+.sim-table td.num {
+  text-align: right;
+}
+
+.sim-pos-name {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.sim-row-straddle {
+  background-color: var(--bg-zebra);
+}
+
+.sim-row-straddle td {
+  font-weight: 700;
+}
+
+.sim-row-straddle .sim-pos-name {
+  color: var(--text-primary);
+}
+
+.sim-breakeven {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 2px;
+  font-size: 10.5px;
+}
+
+.sim-be-lbl {
+  color: var(--text-muted);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 9.5px;
+}
+
+.sim-be-val {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+

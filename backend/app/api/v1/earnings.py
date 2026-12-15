@@ -40,13 +40,72 @@ def get_upcoming_earnings(
 @router.get(
     "/screener",
     response_model=ScreenerResponse,
-    summary="Zero-latency catalyst screener across cached watchlist tickers",
+    summary="Zero-latency equity & catalyst screener across 5,000+ US stocks",
 )
 def get_earnings_screener(
     quarters: int = Query(default=12, ge=1, le=20, description="Number of historical quarters bucket"),
+    universe: str = Query(default="catalyst", description="'catalyst' (deep studies) or 'all' (5,000+ US equities)"),
+    page: int | None = Query(default=None, ge=1, description="Page number (1-indexed)"),
+    page_size: int | None = Query(default=None, ge=1, le=250, description="Rows per page"),
+    search: str = Query(default="", max_length=32, description="Filter by ticker, company, sector, or industry"),
+    tickers: str = Query(default="", max_length=256, description="Optional comma-separated ticker subset (e.g. Watchlist)"),
+    preset: str = Query(default="all", max_length=32),
+    sector: str = Query(default="", max_length=48),
+    country: str = Query(default="", max_length=48),
+    mcap: str = Query(default="", max_length=16),
+    price: str = Query(default="", max_length=16),
+    chg: str = Query(default="", max_length=16),
+    vol: str = Query(default="", max_length=16),
+    pe: str = Query(default="", max_length=16),
+    ps: str = Query(default="", max_length=16),
+    yoy: str = Query(default="", max_length=16),
+    nm: str = Query(default="", max_length=16),
+    gm: str = Query(default="", max_length=16),
+    om: str = Query(default="", max_length=16),
+    trend: str = Query(default="", max_length=24),
+    window: str = Query(default="", max_length=8),
+    min_implied: str = Query(default="", max_length=8),
+    iv: str = Query(default="", max_length=16),
+    min_beat: str = Query(default="", max_length=8),
+    drift: str = Query(default="", max_length=16),
+    sort: str = Query(default="", max_length=32),
+    dir: str = Query(default="", max_length=8),
     service: EarningsService = Depends(get_earnings_service),
 ) -> ScreenerResponse:
-    return service.get_screener(quarters=quarters)
+    ticker_set = (
+        {s.strip().upper() for s in tickers.split(",") if s.strip()}
+        if tickers.strip()
+        else None
+    )
+    return service.get_screener(
+        quarters=quarters,
+        universe="all" if universe.strip().lower() == "all" else "catalyst",
+        page=page,
+        page_size=page_size,
+        search=search,
+        tickers=ticker_set,
+        preset=preset,
+        sector=sector,
+        country=country,
+        mcap=mcap,
+        price=price,
+        chg=chg,
+        vol=vol,
+        pe=pe,
+        ps=ps,
+        yoy=yoy,
+        nm=nm,
+        gm=gm,
+        om=om,
+        trend=trend,
+        window=window,
+        min_implied=min_implied,
+        iv=iv,
+        min_beat=min_beat,
+        drift=drift,
+        sort=sort,
+        sort_dir=dir,
+    )
 
 
 @router.get(
