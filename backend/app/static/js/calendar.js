@@ -125,11 +125,6 @@ function openCalendarMacro(evType) {
   loadMacroReport();
 }
 
-function findNextActiveDate(byDate, fromIso) {
-  const sorted = Array.from(byDate.keys()).sort();
-  return sorted.find((iso) => iso >= fromIso) || sorted[0] || fromIso;
-}
-
 export async function loadCalendar(refresh = false) {
   const todayIso = getTodayIso();
   if (!state.calendarAnchorDate) {
@@ -206,19 +201,8 @@ export async function loadCalendar(refresh = false) {
     if (!anyOk) throw new Error("Calendar sources unavailable");
 
     markApiOnline();
-    const wasFirstLoad = !state.calendarLoadedOnce;
     state.calendarLoadedOnce = true;
     state.calendarLoading = false;
-
-    if (wasFirstLoad) {
-      const byDate = buildDateMap();
-      if (!byDate.has(state.calendarSelectedDate)) {
-        const firstActive = findNextActiveDate(byDate, state.calendarSelectedDate || todayIso);
-        if (firstActive && firstActive >= spec.startIso && firstActive <= spec.endIso) {
-          state.calendarSelectedDate = firstActive;
-        }
-      }
-    }
 
     $("calendar-loading")?.classList.add("hidden");
     $("calendar-board")?.classList.remove("hidden");
@@ -268,7 +252,7 @@ export function setCalendarFilter(filter) {
 
 export function setCalendarMinCap(minCapMusd) {
   const n = Number(minCapMusd);
-  state.calendarMinCap = Number.isFinite(n) && n >= 0 ? n : 10000;
+  state.calendarMinCap = Number.isFinite(n) && n >= 0 ? n : 2000;
   renderCalendar(false);
 }
 
@@ -300,7 +284,7 @@ function buildDateMap() {
   }
 
   if (filt === "all" || filt === "earnings" || filt === "watchlist") {
-    const minCap = filt === "watchlist" ? 0 : Number(state.calendarMinCap ?? 10000);
+    const minCap = filt === "watchlist" ? 0 : Number(state.calendarMinCap ?? 2000);
     state.calendarEarnings.forEach((item) => {
       const iso = String(item.earnings_date || "").slice(0, 10);
       const sym = String(item.ticker || "").toUpperCase();
@@ -342,7 +326,7 @@ export function renderCalendar(isFetchingRange = false) {
     btn.classList.toggle("active", btn.dataset.calFilter === state.calendarFilter);
   });
   document.querySelectorAll("#calendar-cap-group .seg-btn").forEach((btn) => {
-    btn.classList.toggle("active", Number(btn.dataset.calCap) === Number(state.calendarMinCap ?? 10000));
+    btn.classList.toggle("active", Number(btn.dataset.calCap) === Number(state.calendarMinCap ?? 2000));
   });
 
   const lang = getLang();

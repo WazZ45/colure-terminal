@@ -236,8 +236,6 @@ export function syncUrlState(mode = "push") {
   const snapshot = { tab: state.activeTab, ticker: state.ticker, quarters: state.quarters };
   if (mode === "replace") {
     window.history.replaceState(snapshot, "", nextUrl);
-  } else if (state.activeTab === "calendar") {
-    params.set("tab", "calendar");
   } else {
     window.history.pushState(snapshot, "", nextUrl);
   }

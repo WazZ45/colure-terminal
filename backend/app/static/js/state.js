@@ -83,9 +83,9 @@ export const state = {
   calendarRangeKey: "",
   calendarDaySearch: "",
   calendarMacro: [],
-  calendarMode: "month",
+  calendarMode: "week",
   calendarFilter: "all",
-  calendarMinCap: 10000,
+  calendarMinCap: 2000,
   calendarAnchorDate: "",
   calendarSelectedDate: "",
 };
