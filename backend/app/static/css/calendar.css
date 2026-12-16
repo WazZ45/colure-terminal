@@ -154,6 +154,20 @@
 .dot-tbd { background-color: var(--text-muted); }
 .dot-macro { background-color: #2563EB; }
 
+.cal-sess-ico {
+  flex-shrink: 0;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.cal-sess-ico.is-bmo {
+  color: var(--amber);
+}
+
+.cal-sess-ico.is-amc {
+  color: var(--pos);
+}
+
 :root:not([data-theme="light"]) .dot-macro {
   background-color: #60A5FA;
 }
@@ -393,6 +407,9 @@
 }
 
 .cal-wk-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
@@ -607,6 +624,9 @@
 }
 
 .cal-ins-group-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
@@ -703,6 +723,9 @@
 }
 
 .cal-ins-sess {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   font-size: 9.5px;
   font-weight: 700;
   padding: 1px 6px;

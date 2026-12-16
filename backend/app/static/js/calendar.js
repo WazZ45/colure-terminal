@@ -284,6 +284,16 @@ function sessionLabel(sess, compact = false) {
   return t(compact ? "cal.tbd_short" : "cal.tbd");
 }
 
+function sessionIconSvg(sess, size = 12) {
+  if (sess === "BMO") {
+    return `<svg class="cal-sess-ico is-bmo" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4" fill="currentColor" /><path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" /></svg>`;
+  }
+  if (sess === "AMC") {
+    return `<svg class="cal-sess-ico is-amc" width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M20.354 15.354A9 9 0 0 1 8.646 3.646 9.003 9.003 0 0 0 12 21a9.003 9.003 0 0 0 8.354-5.646z" /></svg>`;
+  }
+  return '<span class="cal-dot dot-tbd" aria-hidden="true"></span>';
+}
+
 function macroAgency(evType) {
   const key = String(evType || "").toUpperCase();
   if (key === "FOMC") return "FED";
@@ -442,7 +452,6 @@ export function renderCalendar(isFetchingRange = false) {
       };
 
       const renderEarnRow = (it, sess, inWeek = false) => {
-        const dotCls = sess === "AMC" ? "dot-amc" : sess === "BMO" ? "dot-bmo" : "dot-tbd";
         const sessFull = sessionLabel(sess, false);
         const sessShort = sessionLabel(sess, true);
         const mcCompact = isFiniteNum(it.market_cap_musd) ? fmtUsdMillionsCompact(it.market_cap_musd) : "";
@@ -457,14 +466,13 @@ export function renderCalendar(isFetchingRange = false) {
               <img class="ticker-logo-xs" src="${escapeHtml(logoUrl(it.ticker))}" alt="" width="${logoPx}" height="${logoPx}" loading="lazy" />
               <span class="cal-event-sym mono">${escapeHtml(it.ticker)}</span>${it.isWatched ? '<span class="cal-star">★</span>' : ""}
             </span>
-            <span class="cal-event-right"><span class="cal-dot ${dotCls}"></span><span class="cal-event-tag mono">${escapeHtml(rightTag)}</span></span>
+            <span class="cal-event-right">${sessionIconSvg(sess, 12)}<span class="cal-event-tag mono">${escapeHtml(rightTag)}</span></span>
           </button>
         `;
       };
 
       const renderMonthChip = (it) => {
         const sess = String(it.session || "TBD").toUpperCase();
-        const dotCls = sess === "AMC" ? "dot-amc" : sess === "BMO" ? "dot-bmo" : "dot-tbd";
         const sessFull = sessionLabel(sess, false);
         const mcCompact = isFiniteNum(it.market_cap_musd) ? fmtUsdMillionsCompact(it.market_cap_musd) : "";
         const namePart = it.company_name ? ` · ${it.company_name}` : "";
@@ -474,7 +482,7 @@ export function renderCalendar(isFetchingRange = false) {
           <button type="button" class="cal-m-chip${it.isWatched ? " is-watched" : ""}" data-cal-ticker="${escapeHtml(it.ticker)}" title="${escapeHtml(`${it.ticker} (${sessFull})${namePart}${mcPart}${epsTip}`)}">
             <img class="cal-m-logo" src="${escapeHtml(logoUrl(it.ticker))}" alt="" width="22" height="22" loading="lazy" />
             <span class="cal-m-sym mono">${escapeHtml(it.ticker)}</span>
-            <span class="cal-dot ${dotCls}"></span>
+            ${sessionIconSvg(sess, 11)}
           </button>
         `;
       };
@@ -496,14 +504,14 @@ export function renderCalendar(isFetchingRange = false) {
           const shown = bucket.bmo.slice(0, weekLimit);
           const extra = bucket.bmo.length - shown.length;
           parts.push(
-            `<div class="cal-wk-sec"><div class="cal-wk-lbl">${escapeHtml(t("cal.bmo"))} (${bucket.bmo.length})</div>${shown.map((x) => renderEarnRow(x, "BMO", true)).join("")}${extra > 0 ? `<div class="cal-more-pill mono">${escapeHtml(t("cal.more", { n: extra }))}</div>` : ""}</div>`
+            `<div class="cal-wk-sec"><div class="cal-wk-lbl">${sessionIconSvg("BMO", 12)}<span>${escapeHtml(t("cal.bmo"))} (${bucket.bmo.length})</span></div>${shown.map((x) => renderEarnRow(x, "BMO", true)).join("")}${extra > 0 ? `<div class="cal-more-pill mono">${escapeHtml(t("cal.more", { n: extra }))}</div>` : ""}</div>`
           );
         }
         if (bucket.amc.length) {
           const shown = bucket.amc.slice(0, weekLimit);
           const extra = bucket.amc.length - shown.length;
           parts.push(
-            `<div class="cal-wk-sec"><div class="cal-wk-lbl">${escapeHtml(t("cal.amc"))} (${bucket.amc.length})</div>${shown.map((x) => renderEarnRow(x, "AMC", true)).join("")}${extra > 0 ? `<div class="cal-more-pill mono">${escapeHtml(t("cal.more", { n: extra }))}</div>` : ""}</div>`
+            `<div class="cal-wk-sec"><div class="cal-wk-lbl">${sessionIconSvg("AMC", 12)}<span>${escapeHtml(t("cal.amc"))} (${bucket.amc.length})</span></div>${shown.map((x) => renderEarnRow(x, "AMC", true)).join("")}${extra > 0 ? `<div class="cal-more-pill mono">${escapeHtml(t("cal.more", { n: extra }))}</div>` : ""}</div>`
           );
         }
         if (bucket.tbd.length) {
@@ -636,7 +644,7 @@ function renderCalendarInspector(byDate) {
         <span class="cal-ins-copy">
           <span class="cal-ins-top">
             <span class="cal-ins-title mono">${it.isWatched ? "★ " : ""}${escapeHtml(it.ticker)}</span>
-            <span class="cal-ins-sess mono ${sessCls}">${escapeHtml(sessLabel)}</span>
+            <span class="cal-ins-sess mono ${sessCls}">${sess === "BMO" || sess === "AMC" ? sessionIconSvg(sess, 10) : ""}${escapeHtml(sessLabel)}</span>
             ${mcText ? `<span class="cal-ins-mcap mono">${escapeHtml(mcText)}</span>` : ""}
           </span>
           <span class="cal-ins-sub">${escapeHtml(metaBits.join(" · ") || fmtCountdown(it.days_until))}</span>
@@ -667,8 +675,8 @@ function renderCalendarInspector(byDate) {
         : "";
 
     const macroBlock = macroList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.macro_section"))} (${macroList.length})</div>${macroList.map(renderMacroCard).join("")}</div>` : "";
-    const bmoBlock = bmoList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.bmo"))} (${bmoList.length})</div>${bmoList.map(renderEarnCard).join("")}</div>` : "";
-    const amcBlock = amcList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.amc"))} (${amcList.length})</div>${amcList.map(renderEarnCard).join("")}</div>` : "";
+    const bmoBlock = bmoList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${sessionIconSvg("BMO", 12)}<span>${escapeHtml(t("cal.bmo"))} (${bmoList.length})</span></div>${bmoList.map(renderEarnCard).join("")}</div>` : "";
+    const amcBlock = amcList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${sessionIconSvg("AMC", 12)}<span>${escapeHtml(t("cal.amc"))} (${amcList.length})</span></div>${amcList.map(renderEarnCard).join("")}</div>` : "";
     const tbdBlock = tbdList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.tbd"))} (${tbdList.length})</div>${tbdList.map(renderEarnCard).join("")}</div>` : "";
 
     const groupsHtml = `${macroBlock}${bmoBlock}${amcBlock}${tbdBlock}`;
