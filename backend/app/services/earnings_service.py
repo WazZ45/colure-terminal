@@ -844,9 +844,26 @@ class EarningsService:
                 upcoming_items = cached_up["items"]
                 break
 
+        needs_dir = bool(upcoming_items) or any(
+            row.get("market_cap_musd") is None or not row.get("company_name") for row in merged.values()
+        )
+        dir_map: dict[str, Any] = {}
+        if needs_dir:
+            directory = self.cache.get(MARKET_DIRECTORY_CACHE_KEY, allow_stale=True)
+            if isinstance(directory, dict):
+                dir_map = directory
+
+        if dir_map:
+            for (_, sym), row in merged.items():
+                profile = dir_map.get(sym)
+                if not isinstance(profile, dict):
+                    continue
+                if row.get("market_cap_musd") is None and isinstance(profile.get("mc"), (int, float)) and profile["mc"] > 0:
+                    row["market_cap_musd"] = float(profile["mc"])
+                if not row.get("company_name") and profile.get("name"):
+                    row["company_name"] = profile.get("name")
+
         if upcoming_items:
-            directory = self.cache.get("nasdaq:market_directory:v1")
-            dir_map = directory if isinstance(directory, dict) else {}
             for raw in upcoming_items:
                 if not isinstance(raw, dict):
                     continue

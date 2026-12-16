@@ -1224,6 +1224,7 @@ def test_static_dashboard_v3_0_daylight_ribbon_probability_cone_and_palette() ->
     assert 'class="seg-btn active" data-cal-cap="2000"' in index_html
     assert 'calendarMode: "week"' in app_js
     assert "calendarMinCap: 2000" in app_js
+    assert "watchDiff" not in app_js
     assert "function loadCalendar(" in app_js
     assert "function renderCalendar(" in app_js
     assert "function logoUrl(" in app_js
