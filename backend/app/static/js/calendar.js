@@ -221,6 +221,20 @@ export async function loadCalendar(refresh = false) {
   }
 }
 
+export function syncCalendarDrawerUi() {
+  const isMonth = state.calendarMode === "month";
+  const open = isMonth && Boolean(state.calendarDrawerOpen);
+  $("calendar-board")?.classList.toggle("is-month-full", isMonth);
+  $("calendar-day-detail")?.classList.toggle("is-drawer-open", open);
+  $("calendar-drawer-backdrop")?.classList.toggle("hidden", !open);
+}
+
+export function closeCalendarDrawer() {
+  if (!state.calendarDrawerOpen) return;
+  state.calendarDrawerOpen = false;
+  syncCalendarDrawerUi();
+}
+
 export function stepCalendarRange(dir) {
   const anchor = parseIsoDate(state.calendarAnchorDate || getTodayIso());
   if (state.calendarMode === "week") {
@@ -229,6 +243,7 @@ export function stepCalendarRange(dir) {
     state.calendarAnchorDate = toIsoDate(new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + dir, 1)));
   }
   state.calendarDaySearch = "";
+  state.calendarDrawerOpen = false;
   loadCalendar(false);
 }
 
@@ -237,11 +252,13 @@ export function jumpCalendarToday() {
   state.calendarAnchorDate = today;
   state.calendarSelectedDate = today;
   state.calendarDaySearch = "";
+  state.calendarDrawerOpen = false;
   loadCalendar(false);
 }
 
 export function setCalendarMode(mode) {
   state.calendarMode = mode === "week" ? "week" : "month";
+  state.calendarDrawerOpen = false;
   loadCalendar(false);
 }
 
@@ -254,6 +271,12 @@ export function setCalendarMinCap(minCapMusd) {
   const n = Number(minCapMusd);
   state.calendarMinCap = Number.isFinite(n) && n >= 0 ? n : 2000;
   renderCalendar(false);
+}
+
+function sessionLabel(sess, compact = false) {
+  if (sess === "BMO") return t(compact ? "cal.bmo_short" : "cal.bmo");
+  if (sess === "AMC") return t(compact ? "cal.amc_short" : "cal.amc");
+  return t(compact ? "cal.tbd_short" : "cal.tbd");
 }
 
 function compareEarningsPriority(a, b) {
@@ -326,6 +349,7 @@ export function renderCalendar(isFetchingRange = false) {
   document.querySelectorAll("#calendar-cap-group .seg-btn").forEach((btn) => {
     btn.classList.toggle("active", Number(btn.dataset.calCap) === Number(state.calendarMinCap ?? 2000));
   });
+  syncCalendarDrawerUi();
 
   const lang = getLang();
   const months = FULL_MONTHS[lang] || FULL_MONTHS.en;
@@ -383,53 +407,100 @@ export function renderCalendar(isFetchingRange = false) {
         `;
       };
 
-      const renderEarnRow = (it, sess) => {
+      const renderEarnRow = (it, sess, inWeek = false) => {
         const dotCls = sess === "AMC" ? "dot-amc" : sess === "BMO" ? "dot-bmo" : "dot-tbd";
+        const sessFull = sessionLabel(sess, false);
+        const sessShort = sessionLabel(sess, true);
+        const mcCompact = isFiniteNum(it.market_cap_musd) ? fmtUsdMillionsCompact(it.market_cap_musd) : "";
+        const rightTag = inWeek && mcCompact ? mcCompact : sessShort;
+        const logoPx = inWeek ? 26 : 16;
         const namePart = it.company_name ? ` · ${it.company_name}` : "";
-        const mcPart = isFiniteNum(it.market_cap_musd) ? ` · ${fmtUsdMillionsCompact(it.market_cap_musd)}` : "";
+        const mcPart = mcCompact ? ` · ${mcCompact}` : "";
         const epsTip = isFiniteNum(it.eps_estimate) ? ` · ${t("cal.eps_est", { val: `$${Number(it.eps_estimate).toFixed(2)}` })}` : "";
         return `
-          <button type="button" class="cal-event-row is-earn${it.isWatched ? " is-watched" : ""}" data-cal-ticker="${escapeHtml(it.ticker)}" title="${escapeHtml(`${it.ticker} (${sess})${namePart}${mcPart}${epsTip}`)}">
+          <button type="button" class="cal-event-row is-earn${it.isWatched ? " is-watched" : ""}" data-cal-ticker="${escapeHtml(it.ticker)}" title="${escapeHtml(`${it.ticker} (${sessFull})${namePart}${mcPart}${epsTip}`)}">
             <span class="cal-event-left">
-              <img class="ticker-logo-xs" src="${escapeHtml(logoUrl(it.ticker))}" alt="" width="16" height="16" loading="lazy" />
+              <img class="ticker-logo-xs" src="${escapeHtml(logoUrl(it.ticker))}" alt="" width="${logoPx}" height="${logoPx}" loading="lazy" />
               <span class="cal-event-sym mono">${escapeHtml(it.ticker)}</span>${it.isWatched ? '<span class="cal-star">★</span>' : ""}
             </span>
-            <span class="cal-event-right"><span class="cal-dot ${dotCls}"></span><span class="cal-event-tag mono">${escapeHtml(sess)}</span></span>
+            <span class="cal-event-right"><span class="cal-dot ${dotCls}"></span><span class="cal-event-tag mono">${escapeHtml(rightTag)}</span></span>
           </button>
         `;
       };
 
+      const renderMonthChip = (it) => {
+        const sess = String(it.session || "TBD").toUpperCase();
+        const dotCls = sess === "AMC" ? "dot-amc" : sess === "BMO" ? "dot-bmo" : "dot-tbd";
+        const sessFull = sessionLabel(sess, false);
+        const mcCompact = isFiniteNum(it.market_cap_musd) ? fmtUsdMillionsCompact(it.market_cap_musd) : "";
+        const namePart = it.company_name ? ` · ${it.company_name}` : "";
+        const mcPart = mcCompact ? ` · ${mcCompact}` : "";
+        const epsTip = isFiniteNum(it.eps_estimate) ? ` · ${t("cal.eps_est", { val: `$${Number(it.eps_estimate).toFixed(2)}` })}` : "";
+        return `
+          <button type="button" class="cal-m-chip${it.isWatched ? " is-watched" : ""}" data-cal-ticker="${escapeHtml(it.ticker)}" title="${escapeHtml(`${it.ticker} (${sessFull})${namePart}${mcPart}${epsTip}`)}">
+            <img class="cal-m-logo" src="${escapeHtml(logoUrl(it.ticker))}" alt="" width="22" height="22" loading="lazy" />
+            <span class="cal-m-sym mono">${escapeHtml(it.ticker)}</span>
+            <span class="cal-dot ${dotCls}"></span>
+          </button>
+        `;
+      };
+
+      const renderMonthMacroBadge = (m) => {
+        const evType = String(m.event_type || m.event || "MACRO").toUpperCase();
+        return `<button type="button" class="cal-m-macro mono" data-cal-macro="${escapeHtml(evType)}" title="${escapeHtml(m.event_name || evType)}">${escapeHtml(evType)}</button>`;
+      };
+
       let bodyHtml = "";
+      let headMacroHtml = "";
       if (state.calendarMode === "week") {
         const parts = [];
-        const weekLimit = 30;
+        const weekLimit = 18;
         if (bucket.macro.length) {
           parts.push(`<div class="cal-wk-sec"><div class="cal-wk-lbl">${escapeHtml(t("cal.macro_section"))}</div>${bucket.macro.map(renderMacroRow).join("")}</div>`);
         }
-        if (allEarnings.length) {
-          const shown = allEarnings.slice(0, weekLimit);
-          const extra = allEarnings.length - shown.length;
+        if (bucket.bmo.length) {
+          const shown = bucket.bmo.slice(0, weekLimit);
+          const extra = bucket.bmo.length - shown.length;
           parts.push(
-            `<div class="cal-wk-sec"><div class="cal-wk-lbl">${escapeHtml(t("cal.filter.earnings"))} (${allEarnings.length})</div>${shown.map((x) => renderEarnRow(x, x.session || "TBD")).join("")}${extra > 0 ? `<div class="cal-more-pill mono">${escapeHtml(t("cal.more", { n: extra }))}</div>` : ""}</div>`
+            `<div class="cal-wk-sec"><div class="cal-wk-lbl">${escapeHtml(t("cal.bmo"))} (${bucket.bmo.length})</div>${shown.map((x) => renderEarnRow(x, "BMO", true)).join("")}${extra > 0 ? `<div class="cal-more-pill mono">${escapeHtml(t("cal.more", { n: extra }))}</div>` : ""}</div>`
+          );
+        }
+        if (bucket.amc.length) {
+          const shown = bucket.amc.slice(0, weekLimit);
+          const extra = bucket.amc.length - shown.length;
+          parts.push(
+            `<div class="cal-wk-sec"><div class="cal-wk-lbl">${escapeHtml(t("cal.amc"))} (${bucket.amc.length})</div>${shown.map((x) => renderEarnRow(x, "AMC", true)).join("")}${extra > 0 ? `<div class="cal-more-pill mono">${escapeHtml(t("cal.more", { n: extra }))}</div>` : ""}</div>`
+          );
+        }
+        if (bucket.tbd.length) {
+          const shown = bucket.tbd.slice(0, weekLimit);
+          const extra = bucket.tbd.length - shown.length;
+          parts.push(
+            `<div class="cal-wk-sec"><div class="cal-wk-lbl">${escapeHtml(t("cal.tbd"))} (${bucket.tbd.length})</div>${shown.map((x) => renderEarnRow(x, "TBD", true)).join("")}${extra > 0 ? `<div class="cal-more-pill mono">${escapeHtml(t("cal.more", { n: extra }))}</div>` : ""}</div>`
           );
         }
         bodyHtml = parts.length ? parts.join("") : `<div class="cal-quiet-dot" aria-hidden="true">—</div>`;
       } else {
-        const rows = [
-          ...bucket.macro.map((m) => renderMacroRow(m)),
-          ...allEarnings.map((x) => renderEarnRow(x, x.session || "TBD")),
-        ];
-        const maxRows = 4;
-        const visible = rows.slice(0, maxRows).join("");
-        const extra = rows.length - maxRows;
-        const moreHtml = extra > 0 ? `<div class="cal-more-pill mono">${escapeHtml(t("cal.more", { n: extra }))}</div>` : "";
-        bodyHtml = `<div class="cal-row-stack">${visible}${moreHtml}</div>`;
+        headMacroHtml = bucket.macro.length ? bucket.macro.slice(0, 2).map(renderMonthMacroBadge).join("") : "";
+        if (allEarnings.length) {
+          // Full-width Month view fits 3x2 (6 chips) per day cleanly with zero scroll
+          const maxChips = allEarnings.length > 6 ? 5 : 6;
+          const visible = allEarnings.slice(0, maxChips).map(renderMonthChip).join("");
+          const extra = allEarnings.length - maxChips;
+          const moreChip = extra > 0 ? `<div class="cal-m-more mono">${escapeHtml(`+${extra}`)}</div>` : "";
+          bodyHtml = `<div class="cal-month-chips">${visible}${moreChip}</div>`;
+        } else {
+          bodyHtml = "";
+        }
       }
 
       return `
         <div class="cal-cell${isToday ? " is-today" : ""}${isSelected ? " is-selected" : ""}${isOutside ? " is-outside" : ""}${totalDay > 0 ? " has-events" : ""}${state.calendarMode === "week" ? " is-week-cell" : ""}" data-cal-cell="${escapeHtml(iso)}">
           <div class="cal-cell-head">
-            <span class="cal-day-badge mono">${escapeHtml(dayLabel)}</span>
+            <span class="cal-cell-head-left">
+              <span class="cal-day-badge mono">${escapeHtml(dayLabel)}</span>
+              ${headMacroHtml}
+            </span>
             ${totalDay > 0 ? `<span class="cal-day-pill mono">${totalDay}</span>` : ""}
           </div>
           <div class="cal-cell-body">${bodyHtml}</div>
@@ -460,6 +531,10 @@ export function renderCalendar(isFetchingRange = false) {
       gridEl.querySelectorAll(".cal-cell.is-selected").forEach((c) => c.classList.remove("is-selected"));
       cell.classList.add("is-selected");
       renderCalendarInspector(byDate);
+      if (state.calendarMode === "month") {
+        state.calendarDrawerOpen = true;
+        syncCalendarDrawerUi();
+      }
     });
   });
 
@@ -506,6 +581,7 @@ function renderCalendarInspector(byDate) {
     const q = state.tickerQuotes[it.ticker] || null;
     const sess = String(it.session || "TBD").toUpperCase();
     const sessCls = sess === "AMC" ? "is-amc" : sess === "BMO" ? "is-bmo" : "is-tbd";
+    const sessLabel = sessionLabel(sess, false);
     const mcText = isFiniteNum(it.market_cap_musd) ? fmtUsdMillionsCompact(it.market_cap_musd) : "";
     const metaBits = [];
     const compName = it.company_name || (q && q.company_name) || "";
@@ -519,7 +595,7 @@ function renderCalendarInspector(byDate) {
         <span class="cal-ins-copy">
           <span class="cal-ins-top">
             <span class="cal-ins-title mono">${it.isWatched ? "★ " : ""}${escapeHtml(it.ticker)}</span>
-            <span class="cal-ins-sess mono ${sessCls}">${escapeHtml(sess)}</span>
+            <span class="cal-ins-sess mono ${sessCls}">${escapeHtml(sessLabel)}</span>
             ${mcText ? `<span class="cal-ins-mcap mono">${escapeHtml(mcText)}</span>` : ""}
           </span>
           <span class="cal-ins-sub">${escapeHtml(metaBits.join(" · ") || fmtCountdown(it.days_until))}</span>
@@ -537,9 +613,9 @@ function renderCalendarInspector(byDate) {
       it.ticker.toLowerCase().includes(qNorm) ||
       String(it.company_name || "").toLowerCase().includes(qNorm);
 
-    const allDayEarnings = [...bucket.bmo, ...bucket.amc, ...bucket.tbd]
-      .sort(compareEarningsPriority)
-      .filter(matchItem);
+    const bmoList = bucket.bmo.filter(matchItem);
+    const amcList = bucket.amc.filter(matchItem);
+    const tbdList = bucket.tbd.filter(matchItem);
     const macroList = qNorm
       ? bucket.macro.filter((m) => `${m.event_type || ""} ${m.event_name || ""}`.toLowerCase().includes(qNorm))
       : bucket.macro;
@@ -550,9 +626,11 @@ function renderCalendarInspector(byDate) {
         : "";
 
     const macroBlock = macroList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.macro_section"))} (${macroList.length})</div>${macroList.map(renderMacroCard).join("")}</div>` : "";
-    const earnBlock = allDayEarnings.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.filter.earnings"))} (${allDayEarnings.length})</div>${allDayEarnings.map(renderEarnCard).join("")}</div>` : "";
+    const bmoBlock = bmoList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.bmo"))} (${bmoList.length})</div>${bmoList.map(renderEarnCard).join("")}</div>` : "";
+    const amcBlock = amcList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.amc"))} (${amcList.length})</div>${amcList.map(renderEarnCard).join("")}</div>` : "";
+    const tbdBlock = tbdList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.tbd"))} (${tbdList.length})</div>${tbdList.map(renderEarnCard).join("")}</div>` : "";
 
-    const groupsHtml = `${macroBlock}${earnBlock}`;
+    const groupsHtml = `${macroBlock}${bmoBlock}${amcBlock}${tbdBlock}`;
     html = `${searchHtml}${groupsHtml || `<div class="cal-ins-quiet"><span>${escapeHtml(t("cal.no_events_day"))}</span></div>`}`;
   } else {
     const upcomingDates = Array.from(byDate.keys()).sort().filter((d) => d > iso).slice(0, 4);

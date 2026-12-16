@@ -87,7 +87,7 @@ export const VALID_SCREENER_CHGS = new Set(["up", "up3", "up5", "dn", "dn3", "dn
 
 export const VALID_SCREENER_VOLS = new Set(["500k", "1m", "5m", "10m"]);
 
-export const VALID_SCREENER_PES = new Set(["u15", "u25", "15_30", "o30", "o50"]);
+export const VALID_SCREENER_PES = new Set(["u15", "u20", "u25", "15_30", "o30", "o50"]);
 
 export const VALID_SCREENER_PSS = new Set(["u2", "u5", "u10", "o10"]);
 

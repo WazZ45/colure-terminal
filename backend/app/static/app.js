@@ -1,6 +1,6 @@
 /* Catalyst Terminal v2 — Modular Vanilla ES Entry Point (Zero Build) */
 
-import { jumpCalendarToday, loadCalendar, setCalendarFilter, setCalendarMinCap, setCalendarMode, stepCalendarRange } from "./js/calendar.js";
+import { closeCalendarDrawer, jumpCalendarToday, loadCalendar, setCalendarFilter, setCalendarMinCap, setCalendarMode, stepCalendarRange } from "./js/calendar.js";
 import { closeCardModal, handleCardPngDownload, openCardModal, syncTopbarCardActions } from "./js/cards.js";
 import { VALID_SCREENER_CATS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, isValidCustomMacroAsset, isValidTickerSymbol } from "./js/constants.js";
 import { exportEarningsCsv, exportMacroCsv, exportScreenerCsv } from "./js/csv.js";
@@ -12,7 +12,7 @@ import { bindMacroTableSort, loadMacroReport, loadMacroUpcoming, syncMacroContro
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./js/palette.js";
 import { hydrateLeaderQuotes } from "./js/ribbon.js";
 import { applyUrlState, setTab, switchLanguage, switchTheme } from "./js/router.js";
-import { SCREENER_FACET_BINDINGS, loadScreener, renderScreenerTable, resetScreenerFilters, syncScreenerControls } from "./js/screener.js";
+import { SCREENER_FACET_BINDINGS, applyScreenerPreset, loadScreener, renderScreenerTable, resetScreenerFilters, syncScreenerControls } from "./js/screener.js";
 import { updateScenarioSimulator } from "./js/simulator.js";
 import { $, state } from "./js/state.js";
 import { applyTheme, getTheme, loadSavedTheme } from "./js/theme.js";
@@ -430,6 +430,10 @@ function init() {
         closeCardModal();
         return;
       }
+      if (state.calendarDrawerOpen) {
+        closeCalendarDrawer();
+        return;
+      }
       if (suggestMenu && !suggestMenu.classList.contains("hidden")) {
         closeSuggestMenu();
         return;
@@ -574,11 +578,7 @@ function init() {
 
   document.querySelectorAll("#screener-filter-pills .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      state.screenerFilter = btn.dataset.filter || "all";
-      state.screenerPage = 1;
-      syncScreenerControls();
-      loadScreener(state.quarters, false);
-      syncUrlState("replace");
+      applyScreenerPreset(btn.dataset.filter || "all");
     });
   });
 
@@ -609,6 +609,29 @@ function init() {
       syncUrlState("replace");
     });
   });
+
+  const valSel = $("screener-valuation-filter");
+  if (valSel) {
+    valSel.addEventListener("change", () => {
+      const val = valSel.value.trim().toLowerCase();
+      state.screenerFilter = val || "all";
+      state.screenerPage = 1;
+      syncScreenerControls();
+      loadScreener(state.quarters, false);
+      syncUrlState("replace");
+    });
+  }
+  const styleSel = $("screener-style-filter");
+  if (styleSel) {
+    styleSel.addEventListener("change", () => {
+      const val = styleSel.value.trim().toLowerCase();
+      state.screenerFilter = val || "all";
+      state.screenerPage = 1;
+      syncScreenerControls();
+      loadScreener(state.quarters, false);
+      syncUrlState("replace");
+    });
+  }
 
   // Screener Category Tabs
   document.querySelectorAll("#screener-cat-tabs .screener-cat-tab").forEach((btn) => {
@@ -698,6 +721,8 @@ function init() {
   $("calendar-today-btn")?.addEventListener("click", jumpCalendarToday);
   $("calendar-refresh-btn")?.addEventListener("click", () => loadCalendar(true));
   $("calendar-retry-btn")?.addEventListener("click", () => loadCalendar(true));
+  $("calendar-inspector-close-btn")?.addEventListener("click", closeCalendarDrawer);
+  $("calendar-drawer-backdrop")?.addEventListener("click", closeCalendarDrawer);
   document.querySelectorAll("#calendar-mode-group .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => setCalendarMode(btn.dataset.calMode));
   });

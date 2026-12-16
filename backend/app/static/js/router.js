@@ -9,7 +9,7 @@ import { renderMarketStatusClock } from "./health.js";
 import { setLang } from "./i18n.js";
 import { loadMacroReport, loadMacroUpcoming, renderMacroReport, renderMacroUpcomingFromCache, syncMacroControls } from "./macro.js";
 import { registerNavHandlers } from "./nav.js";
-import { loadScreener, renderScreenerTable, syncScreenerControls, updateScreenerUniverseCounts } from "./screener.js";
+import { applyScreenerPreset, loadScreener, renderScreenerTable, syncScreenerControls, updateScreenerUniverseCounts } from "./screener.js";
 import { $, state } from "./state.js";
 import { applyTheme, syncThemeToggleButton } from "./theme.js";
 import { setQuartersControl, syncUrlState } from "./url.js";
@@ -118,7 +118,11 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
 
   syncActiveWatch();
   syncMacroControls();
-  syncScreenerControls();
+  if (parsed.filter && parsed.filter !== "all") {
+    applyScreenerPreset(parsed.filter, { reload: false });
+  } else {
+    syncScreenerControls();
+  }
   setTab(parsed.tab, { historyMode: null, autoLoad: false });
 
   if (parsed.tab === "earnings") {

@@ -136,6 +136,8 @@ def _match_pe(val: float | None, rule: str) -> bool:
         return False
     if rule == "u15":
         return val < 15.0
+    if rule == "u20":
+        return val <= 20.0
     if rule == "u25":
         return val < 25.0
     if rule == "15_30":

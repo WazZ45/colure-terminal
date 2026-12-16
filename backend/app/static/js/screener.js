@@ -92,6 +92,65 @@ export const SCREENER_FACET_BINDINGS = [
   { id: "screener-drift-filter", prop: "screenerDrift", param: "drift", validSet: VALID_SCREENER_DRIFT, labelKey: "screener.facet.drift5" },
 ];
 
+const PRESET_FACET_MAP = {
+  mega_cap: { prop: "screenerMcap", val: "mega" },
+  high_growth: { prop: "screenerYoy", val: "20" },
+  value_pe: { prop: "screenerPe", val: "u20" },
+  high_margin: { prop: "screenerNetMargin", val: "20" },
+  upcoming_14d: { prop: "screenerWindow", val: "14" },
+};
+
+const VALUATION_PRESETS = new Set(["rich", "fair", "cheap"]);
+const STYLE_PRESETS = new Set(["momentum", "mean-rev"]);
+
+let lastPresetFacetProp = null;
+
+function resolveActivePresetPill() {
+  if (state.screenerFilter && state.screenerFilter !== "all") {
+    return state.screenerFilter;
+  }
+  for (const [presetKey, { prop, val }] of Object.entries(PRESET_FACET_MAP)) {
+    if (state[prop] === val) {
+      return presetKey;
+    }
+  }
+  return "all";
+}
+
+export function applyScreenerPreset(presetKey, { reload = true } = {}) {
+  const key = String(presetKey || "all").trim().toLowerCase();
+
+  // Clear previously preset-applied facet when switching presets or clicking All
+  if (lastPresetFacetProp && state[lastPresetFacetProp]) {
+    const prevEntry = Object.values(PRESET_FACET_MAP).find((e) => e.prop === lastPresetFacetProp);
+    if (prevEntry && state[lastPresetFacetProp] === prevEntry.val) {
+      state[lastPresetFacetProp] = "";
+    }
+  }
+  lastPresetFacetProp = null;
+
+  if (key === "all") {
+    state.screenerFilter = "all";
+    for (const { prop, val } of Object.values(PRESET_FACET_MAP)) {
+      if (state[prop] === val) state[prop] = "";
+    }
+  } else if (PRESET_FACET_MAP[key]) {
+    const { prop, val } = PRESET_FACET_MAP[key];
+    state.screenerFilter = "all";
+    state[prop] = val;
+    lastPresetFacetProp = prop;
+  } else {
+    state.screenerFilter = key;
+  }
+
+  state.screenerPage = 1;
+  syncScreenerControls();
+  if (reload) {
+    loadScreener(state.quarters, false);
+    syncUrlState("replace");
+  }
+}
+
 export function countActiveScreenerFilters() {
   let count = 0;
   if (state.screenerFilter && state.screenerFilter !== "all") count += 1;
@@ -203,9 +262,10 @@ export function syncScreenerControls() {
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
 
-  // Preset strategy pills
+  // Preset strategy pills (synced with both preset state & mapped filter facets)
+  const activePresetPill = resolveActivePresetPill();
   document.querySelectorAll("#screener-filter-pills .seg-btn").forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.filter === state.screenerFilter);
+    btn.classList.toggle("active", btn.dataset.filter === activePresetPill);
   });
 
   // Category tabs + show/hide facets
@@ -228,7 +288,7 @@ export function syncScreenerControls() {
     toggleBtn.setAttribute("aria-expanded", state.screenerFiltersOpen ? "true" : "false");
   }
 
-  // All 18 facet selects
+  // All facet selects + Options Val / Intraday Style preset selects
   SCREENER_FACET_BINDINGS.forEach(({ id, prop }) => {
     const el = $(id);
     if (!el) return;
@@ -236,6 +296,19 @@ export function syncScreenerControls() {
     el.value = val;
     el.classList.toggle("is-filtered", Boolean(val));
   });
+
+  const valSel = $("screener-valuation-filter");
+  if (valSel) {
+    const vVal = VALUATION_PRESETS.has(state.screenerFilter) ? state.screenerFilter : "";
+    valSel.value = vVal;
+    valSel.classList.toggle("is-filtered", Boolean(vVal));
+  }
+  const styleSel = $("screener-style-filter");
+  if (styleSel) {
+    const sVal = STYLE_PRESETS.has(state.screenerFilter) ? state.screenerFilter : "";
+    styleSel.value = sVal;
+    styleSel.classList.toggle("is-filtered", Boolean(sVal));
+  }
 
   // Table view tabs (5 views)
   const activeView = VALID_SCREENER_VIEWS.has(state.screenerView) ? state.screenerView : "overview";
@@ -272,6 +345,7 @@ export function syncScreenerControls() {
 }
 
 export function resetScreenerFilters() {
+  lastPresetFacetProp = null;
   state.screenerFilter = "all";
   state.screenerSearch = "";
   state.screenerPage = 1;

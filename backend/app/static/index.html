@@ -1104,16 +1104,19 @@
 
             <div class="screener-toolbar-right">
               <div class="screener-search-box">
-                <span class="search-prefix mono" aria-hidden="true">$</span>
+                <svg class="screener-search-icon" width="13" height="13" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.6" />
+                  <path d="M10.7 10.7L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                </svg>
                 <input
                   id="screener-search-input"
                   type="text"
-                  placeholder="Filter ticker..."
+                  placeholder="Search ticker or company..."
                   data-i18n-placeholder="screener.search_placeholder"
                   maxlength="24"
                   spellcheck="false"
                   autocomplete="off"
-                  aria-label="Filter screener by ticker symbol"
+                  aria-label="Search screener by ticker, company, or sector"
                   data-i18n-aria="aria.screener_search"
                 />
               </div>
@@ -1267,6 +1270,7 @@
                   <select id="screener-pe-filter" class="screener-facet-select mono" aria-label="Filter by P/E ratio">
                     <option value="" data-i18n="screener.opt.any">Any</option>
                     <option value="u15" data-i18n="screener.pe.u15">Low (&lt;15)</option>
+                    <option value="u20" data-i18n="screener.pe.u20">Under 20</option>
                     <option value="u25" data-i18n="screener.pe.u25">Under 25</option>
                     <option value="15_30">15 – 30</option>
                     <option value="o30" data-i18n="screener.pe.o30">Over 30</option>
@@ -1392,6 +1396,25 @@
                     <option value="pos" data-i18n="screener.drift.pos">Positive (&gt;0%)</option>
                     <option value="strong" data-i18n="screener.drift.strong">Strong (&ge;+2%)</option>
                     <option value="neg" data-i18n="screener.drift.neg">Negative (&lt;0%)</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="catalyst">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.valuation">Options Val</span>
+                  <select id="screener-valuation-filter" class="screener-facet-select" aria-label="Filter by options valuation vs history">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="rich" data-i18n="screener.filter.rich">Rich</option>
+                    <option value="fair" data-i18n="screener.filter.fair">Fair</option>
+                    <option value="cheap" data-i18n="screener.filter.cheap">Cheap</option>
+                  </select>
+                </label>
+
+                <label class="screener-facet" data-cat="catalyst">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.style">Intraday Style</span>
+                  <select id="screener-style-filter" class="screener-facet-select" aria-label="Filter by post-earnings intraday style">
+                    <option value="" data-i18n="screener.opt.any">Any</option>
+                    <option value="momentum" data-i18n="screener.filter.momentum">Momentum</option>
+                    <option value="mean-rev" data-i18n="screener.filter.mean_rev">Mean-Rev</option>
                   </select>
                 </label>
               </div>
@@ -1565,8 +1588,8 @@
           <div class="panel cal-main-panel">
             <div class="cal-legend-bar">
               <div class="cal-legend-items">
-                <span class="cal-legend-item"><span class="cal-dot dot-bmo"></span><span data-i18n="cal.legend_bmo">Before Open</span></span>
-                <span class="cal-legend-item"><span class="cal-dot dot-amc"></span><span data-i18n="cal.legend_amc">After Close</span></span>
+                <span class="cal-legend-item"><span class="cal-dot dot-bmo"></span><span data-i18n="cal.legend_bmo">Pre-Market</span></span>
+                <span class="cal-legend-item"><span class="cal-dot dot-amc"></span><span data-i18n="cal.legend_amc">After-Market</span></span>
                 <span class="cal-legend-item"><span class="cal-dot dot-macro"></span><span data-i18n="cal.legend_macro">Macro</span></span>
               </div>
               <div class="cal-cap-filter">
@@ -1582,12 +1605,16 @@
             <div id="calendar-grid" class="cal-grid-wrap"></div>
           </div>
 
+          <div id="calendar-drawer-backdrop" class="cal-drawer-backdrop hidden" aria-hidden="true"></div>
           <aside id="calendar-day-detail" class="panel cal-inspector-panel">
             <div class="panel-head cal-inspector-head">
               <div class="panel-head-text">
                 <h3 id="calendar-day-detail-title" class="panel-title">Scheduled Catalysts</h3>
               </div>
-              <span id="calendar-day-detail-badge" class="cal-inspector-count mono hidden"></span>
+              <div class="cal-inspector-head-right">
+                <span id="calendar-day-detail-badge" class="cal-inspector-count mono hidden"></span>
+                <button type="button" id="calendar-inspector-close-btn" class="cal-inspector-close" aria-label="Close">&times;</button>
+              </div>
             </div>
             <div id="calendar-day-detail-body" class="cal-inspector-body"></div>
           </aside>

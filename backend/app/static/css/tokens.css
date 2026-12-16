@@ -1,6 +1,7 @@
 /* Catalyst Terminal v3.0 — Neo-Broker Daylight × Obsidian Craft Dual-Theme Tokens */
 
 :root {
+  color-scheme: dark;
   /* Obsidian Craft Dark Surface Stepping (zero pure #000, zero neon glows) */
   --bg-base: #0D0F12;
   --bg-surface-1: #13161B;
@@ -44,6 +45,7 @@
 
 /* Neo-Broker Daylight Theme (Robinhood Daylight × Stripe Clarity) */
 :root[data-theme="light"] {
+  color-scheme: light;
   --bg-base: #F6F8FB;
   --bg-surface-1: #FFFFFF;
   --bg-surface-2: #F1F4F9;
@@ -89,7 +91,11 @@ html, body {
   font-size: 13px;
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
-  color-scheme: dark;
+}
+
+select option {
+  background-color: var(--bg-surface-1);
+  color: var(--text-primary);
 }
 
 /* Charcoal Scrollbars */

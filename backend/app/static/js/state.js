@@ -88,6 +88,7 @@ export const state = {
   calendarMinCap: 2000,
   calendarAnchorDate: "",
   calendarSelectedDate: "",
+  calendarDrawerOpen: false,
 };
 
 export const $ = (id) => document.getElementById(id);
