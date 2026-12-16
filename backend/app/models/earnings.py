@@ -124,6 +124,27 @@ class UpcomingEarningsResponse(BaseModel):
     items: list[UpcomingEarningsItem]
 
 
+class CalendarEarningsItem(BaseModel):
+    ticker: str
+    company_name: str | None = None
+    earnings_date: str = Field(..., description="Scheduled or reported earnings date (YYYY-MM-DD)")
+    session: Literal["BMO", "AMC", "TBD"] = "TBD"
+    days_until: int = Field(..., description="Calendar days relative to today (negative for past)")
+    eps_estimate: float | None = None
+    eps_actual: float | None = None
+    market_cap_musd: float | None = None
+    source: Literal["nasdaq", "watchlist"] = "nasdaq"
+
+
+class CalendarEarningsResponse(BaseModel):
+    as_of: str
+    start_date: str
+    end_date: str
+    total_count: int
+    cached: bool = False
+    items: list[CalendarEarningsItem]
+
+
 class ScreenerRow(BaseModel):
     ticker: str
     company_name: str | None = None

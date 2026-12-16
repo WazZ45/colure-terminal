@@ -25,6 +25,8 @@ from app.db.cache import SQLiteCache
 from app.services.memory import trim_process_memory
 from app.models.earnings import (
     AtmOptionsGreeks,
+    CalendarEarningsItem,
+    CalendarEarningsResponse,
     EarningsReportResponse,
     OptionGreeks,
     OptionsImpliedMove,
@@ -751,6 +753,167 @@ class EarningsService:
         # Cache calendar for 6 hours (auto-rolls over on US Eastern midnight as well)
         self.cache.set(cache_key, response.model_dump(), ttl_seconds=max(self.ttl_seconds, 21600))
         return response
+
+    def get_earnings_calendar(
+        self,
+        *,
+        start_date: date,
+        end_date: date,
+        force_refresh: bool = False,
+    ) -> CalendarEarningsResponse:
+        """
+        Return market-wide US earnings calendar entries across `[start_date, end_date]`
+        (weekdays), powered by Nasdaq's daily earnings calendar with per-day SQLite caching
+        and automatic fallback/enrichment from our tracked upcoming watchlist for far-future dates.
+        """
+        from app.services.providers.nasdaq_direct import fetch_nasdaq_daily_earnings_calendar
+
+        if end_date < start_date:
+            start_date, end_date = end_date, start_date
+
+        today_et = us_market_today()
+        weekdays: list[date] = []
+        cursor = start_date
+        while cursor <= end_date:
+            if cursor.weekday() < 5:
+                weekdays.append(cursor)
+            cursor += timedelta(days=1)
+
+        per_day_rows: dict[str, list[dict[str, Any]]] = {}
+        stale_fallback: dict[str, list[dict[str, Any]]] = {}
+        missing_dates: list[date] = []
+
+        for d in weekdays:
+            iso = d.isoformat()
+            day_key = f"cal_day:{iso}"
+            cached_day, is_stale = self.cache.get_with_meta(day_key)
+            if isinstance(cached_day, dict) and isinstance(cached_day.get("items"), list):
+                stale_fallback[iso] = cached_day["items"]
+                if not force_refresh and not is_stale:
+                    per_day_rows[iso] = cached_day["items"]
+                    continue
+            missing_dates.append(d)
+
+        all_cached = len(missing_dates) == 0 and len(weekdays) > 0
+
+        if missing_dates:
+            def _fetch_one(target_date: date) -> tuple[str, list[dict[str, Any]] | None]:
+                iso_d = target_date.isoformat()
+                try:
+                    rows = fetch_nasdaq_daily_earnings_calendar(target_date)
+                    return iso_d, rows
+                except Exception as exc:
+                    logger.warning("Nasdaq daily calendar fetch failed for %s: %s", iso_d, exc)
+                    return iso_d, None
+
+            with ThreadPoolExecutor(max_workers=min(6, len(missing_dates))) as pool:
+                for iso_d, rows in pool.map(_fetch_one, missing_dates):
+                    if rows is not None:
+                        per_day_rows[iso_d] = rows
+                        d_obj = date.fromisoformat(iso_d)
+                        # Past completed days rarely change -> 24h TTL; current/upcoming -> 6h TTL
+                        ttl = 86400 if d_obj < (today_et - timedelta(days=1)) else 21600
+                        self.cache.set(
+                            f"cal_day:{iso_d}",
+                            {"as_of": today_et.isoformat(), "items": rows},
+                            ttl_seconds=ttl,
+                        )
+                    elif iso_d in stale_fallback:
+                        per_day_rows[iso_d] = stale_fallback[iso_d]
+                    else:
+                        per_day_rows[iso_d] = []
+
+        # Combine by (earnings_date, ticker) so Nasdaq rows take precedence
+        merged: dict[tuple[str, str], dict[str, Any]] = {}
+        for iso_d, rows in per_day_rows.items():
+            for row in rows:
+                if not isinstance(row, dict):
+                    continue
+                sym = str(row.get("ticker") or "").strip().upper()
+                if not sym:
+                    continue
+                merged[(iso_d, sym)] = dict(row)
+
+        # Merge cached upcoming watchlist items so far-future months (60-90d out) are also populated
+        start_iso = start_date.isoformat()
+        end_iso = end_date.isoformat()
+        upcoming_items: list[dict[str, Any]] = []
+        for win in (90, 60):
+            cached_up = self.cache.get(f"upcoming:d{win}:w{len(DEFAULT_WATCHLIST)}")
+            if isinstance(cached_up, dict) and isinstance(cached_up.get("items"), list):
+                upcoming_items = cached_up["items"]
+                break
+
+        if upcoming_items:
+            directory = self.cache.get("nasdaq:market_directory:v1")
+            dir_map = directory if isinstance(directory, dict) else {}
+            for raw in upcoming_items:
+                if not isinstance(raw, dict):
+                    continue
+                iso_d = str(raw.get("earnings_date") or "")[:10]
+                sym = str(raw.get("ticker") or "").strip().upper()
+                if not iso_d or not sym or iso_d < start_iso or iso_d > end_iso:
+                    continue
+                key = (iso_d, sym)
+                if key in merged:
+                    existing = merged[key]
+                    if existing.get("eps_estimate") is None and raw.get("eps_estimate") is not None:
+                        existing["eps_estimate"] = raw.get("eps_estimate")
+                    if existing.get("session") == "TBD" and raw.get("session") in ("BMO", "AMC"):
+                        existing["session"] = raw.get("session")
+                    continue
+                profile = dir_map.get(sym) if isinstance(dir_map.get(sym), dict) else {}
+                merged[key] = {
+                    "ticker": sym,
+                    "company_name": profile.get("name"),
+                    "earnings_date": iso_d,
+                    "session": raw.get("session") if raw.get("session") in ("BMO", "AMC") else "TBD",
+                    "eps_estimate": raw.get("eps_estimate"),
+                    "eps_actual": None,
+                    "market_cap_musd": profile.get("mc"),
+                    "source": "watchlist",
+                }
+
+        items: list[CalendarEarningsItem] = []
+        for (iso_d, sym), row in merged.items():
+            try:
+                d_obj = date.fromisoformat(iso_d)
+            except ValueError:
+                continue
+            sess_raw = str(row.get("session") or "TBD").upper()
+            sess: Literal["BMO", "AMC", "TBD"] = (
+                sess_raw if sess_raw in ("BMO", "AMC", "TBD") else "TBD"
+            )
+            items.append(
+                CalendarEarningsItem(
+                    ticker=sym,
+                    company_name=row.get("company_name"),
+                    earnings_date=iso_d,
+                    session=sess,
+                    days_until=(d_obj - today_et).days,
+                    eps_estimate=row.get("eps_estimate"),
+                    eps_actual=row.get("eps_actual"),
+                    market_cap_musd=row.get("market_cap_musd"),
+                    source="watchlist" if row.get("source") == "watchlist" else "nasdaq",
+                )
+            )
+
+        items.sort(
+            key=lambda it: (
+                it.earnings_date,
+                -(it.market_cap_musd if it.market_cap_musd is not None else -1.0),
+                it.ticker,
+            )
+        )
+
+        return CalendarEarningsResponse(
+            as_of=today_et.isoformat(),
+            start_date=start_iso,
+            end_date=end_iso,
+            total_count=len(items),
+            cached=all_cached,
+            items=items,
+        )
 
     def prewarm_cold_cache(
         self,

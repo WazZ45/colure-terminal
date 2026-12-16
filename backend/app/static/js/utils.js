@@ -13,6 +13,11 @@ export function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+export function logoUrl(ticker) {
+  const sym = String(ticker || "").trim().toUpperCase();
+  return sym ? `/api/v1/logo/${encodeURIComponent(sym)}` : "";
+}
+
 export function isFiniteNum(val) {
   return val !== null && val !== undefined && val !== "" && Number.isFinite(Number(val));
 }

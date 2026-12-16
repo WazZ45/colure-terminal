@@ -43,6 +43,7 @@ import {
   fmtSigned,
   fmtUsdMillions,
   isFiniteNum,
+  logoUrl,
   showToast,
   signClass,
 } from "./utils.js";
@@ -506,19 +507,22 @@ function renderTickerCell(item) {
   const subtitle = item.company_name || item.industry || "";
   return `
     <td>
-      <div class="screener-ticker-wrap">
-        <span class="screener-ticker-cell">
-          <span class="screener-ticker-sym mono">${escapeHtml(sym)}</span>
-          ${sectorTag}
-          ${staleTag}
-        </span>
-        ${
-          subtitle
-            ? `<span class="screener-ticker-name" title="${escapeHtml(
-                item.industry && item.company_name ? `${item.company_name} · ${item.industry}` : subtitle
-              )}">${escapeHtml(subtitle)}</span>`
-            : ""
-        }
+      <div class="screener-ticker-row">
+        <img class="ticker-logo-sm" src="${escapeHtml(logoUrl(sym))}" alt="" width="22" height="22" loading="lazy" />
+        <div class="screener-ticker-wrap">
+          <span class="screener-ticker-cell">
+            <span class="screener-ticker-sym mono">${escapeHtml(sym)}</span>
+            ${sectorTag}
+            ${staleTag}
+          </span>
+          ${
+            subtitle
+              ? `<span class="screener-ticker-name" title="${escapeHtml(
+                  item.industry && item.company_name ? `${item.company_name} · ${item.industry}` : subtitle
+                )}">${escapeHtml(subtitle)}</span>`
+              : ""
+          }
+        </div>
       </div>
     </td>
   `;

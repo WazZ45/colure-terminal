@@ -105,6 +105,7 @@ function buildStaticCommands(queryLower) {
     { group: "macro", kind: "macro", value: "PCE", title: "PCE", sub: "Core PCE Inflation" },
   ];
   const actionItems = [
+    { group: "actions", kind: "tab", value: "calendar", title: t("cmd.open_calendar"), sub: "4" },
     { group: "actions", kind: "tab", value: "screener", title: t("cmd.open_screener"), sub: "3" },
     { group: "actions", kind: "tab", value: "macro", title: t("cmd.open_macro"), sub: "2" },
     { group: "actions", kind: "theme", value: "toggle", title: t("cmd.toggle_theme"), sub: "☀ / ☾" },

@@ -76,6 +76,18 @@ export const state = {
   fundTableSortDir: "desc",
   macroTableSortKey: "event_date",
   macroTableSortDir: "desc",
+  calendarLoadedOnce: false,
+  calendarLoading: false,
+  calendarEarnings: [],
+  calendarRangeCache: {},
+  calendarRangeKey: "",
+  calendarDaySearch: "",
+  calendarMacro: [],
+  calendarMode: "month",
+  calendarFilter: "all",
+  calendarMinCap: 10000,
+  calendarAnchorDate: "",
+  calendarSelectedDate: "",
 };
 
 export const $ = (id) => document.getElementById(id);

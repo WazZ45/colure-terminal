@@ -215,6 +215,8 @@ export function buildUrlForState() {
     if (state.screenerSearch) {
       params.set("search", state.screenerSearch);
     }
+  } else if (state.activeTab === "calendar") {
+    params.set("tab", "calendar");
   } else {
     params.set("tab", "earnings");
     params.set("ticker", state.ticker);
@@ -234,6 +236,8 @@ export function syncUrlState(mode = "push") {
   const snapshot = { tab: state.activeTab, ticker: state.ticker, quarters: state.quarters };
   if (mode === "replace") {
     window.history.replaceState(snapshot, "", nextUrl);
+  } else if (state.activeTab === "calendar") {
+    params.set("tab", "calendar");
   } else {
     window.history.pushState(snapshot, "", nextUrl);
   }

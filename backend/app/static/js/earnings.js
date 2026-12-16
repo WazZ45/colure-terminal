@@ -18,7 +18,7 @@ import { initScenarioSimulator } from "./simulator.js";
 import { $, state } from "./state.js";
 import { getChartPalette } from "./theme.js";
 import { setQuartersControl, syncUrlState } from "./url.js";
-import { escapeHtml, fmtAbsPm, fmtArrowSigned, fmtCountdown, fmtDateShort, fmtDollarSigned, fmtNum, fmtPctInt, fmtSigned, isFiniteNum, shortQuarter, showToast, signClass } from "./utils.js";
+import { escapeHtml, fmtAbsPm, fmtArrowSigned, fmtCountdown, fmtDateShort, fmtDollarSigned, fmtNum, fmtPctInt, fmtSigned, isFiniteNum, logoUrl, shortQuarter, showToast, signClass } from "./utils.js";
 import { syncActiveWatch } from "./watchlist.js";
 
 // --- Upcoming Earnings Left Rail ---
@@ -270,6 +270,12 @@ export function renderEarningsReport(report) {
 
   // Compact Ticker Header
   $("hero-ticker").textContent = report.ticker;
+  const heroLogoEl = $("hero-logo-img");
+  if (heroLogoEl) {
+    heroLogoEl.src = logoUrl(report.ticker);
+    heroLogoEl.alt = report.ticker;
+    heroLogoEl.classList.remove("hidden");
+  }
   const companyEl = $("hero-company-name");
   if (companyEl) {
     const compName =

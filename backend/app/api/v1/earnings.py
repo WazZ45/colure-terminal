@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import calendar as py_calendar
+from datetime import date
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.models.earnings import (
+    CalendarEarningsResponse,
     EarningsReportResponse,
     ScreenerResponse,
     TickerSearchItem,
     TickerSearchResponse,
     UpcomingEarningsResponse,
 )
-from app.services.earnings_service import EarningsService, TickerNotFoundError
+from app.services.earnings_service import EarningsService, TickerNotFoundError, us_market_today
 from app.services.providers import ProviderError
 from app.services.providers.sec_earnings_fast import search_cached_tickers
 
@@ -35,6 +39,43 @@ def get_upcoming_earnings(
     service: EarningsService = Depends(get_earnings_service),
 ) -> UpcomingEarningsResponse:
     return service.get_upcoming_earnings(days=days, force_refresh=refresh)
+
+
+@router.get(
+    "/calendar",
+    response_model=CalendarEarningsResponse,
+    summary="Market-wide US earnings calendar across a date range (up to 45 days)",
+)
+def get_earnings_calendar(
+    start: str | None = Query(default=None, description="Start date (YYYY-MM-DD); defaults to 1st of current month"),
+    end: str | None = Query(default=None, description="End date (YYYY-MM-DD); defaults to end of current month"),
+    refresh: bool = Query(default=False, description="Bypass per-day cache and re-fetch"),
+    service: EarningsService = Depends(get_earnings_service),
+) -> CalendarEarningsResponse:
+    today_et = us_market_today()
+    try:
+        if start:
+            start_dt = date.fromisoformat(start.strip())
+        else:
+            start_dt = date(today_et.year, today_et.month, 1)
+        if end:
+            end_dt = date.fromisoformat(end.strip())
+        else:
+            last_day = py_calendar.monthrange(start_dt.year, start_dt.month)[1]
+            end_dt = date(start_dt.year, start_dt.month, last_day)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid start/end date format. Expected YYYY-MM-DD.") from exc
+
+    if end_dt < start_dt:
+        raise HTTPException(status_code=400, detail="'end' date must be on or after 'start' date.")
+    if (end_dt - start_dt).days > 45:
+        raise HTTPException(status_code=400, detail="Calendar range cannot exceed 45 calendar days.")
+
+    return service.get_earnings_calendar(
+        start_date=start_dt,
+        end_date=end_dt,
+        force_refresh=refresh,
+    )
 
 
 @router.get(

@@ -23,7 +23,7 @@ export function syncTopbarCardActions() {
   const dlBtn = $("download-card-btn");
   const prevBtn = $("preview-card-btn");
 
-  if (state.activeTab === "screener") {
+  if (state.activeTab === "screener" || state.activeTab === "calendar") {
     dlBtn.setAttribute("href", "#");
     dlBtn.removeAttribute("download");
     dlBtn.setAttribute("tabindex", "-1");

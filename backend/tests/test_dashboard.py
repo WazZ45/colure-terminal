@@ -1216,7 +1216,117 @@ def test_static_dashboard_v3_0_daylight_ribbon_probability_cone_and_palette() ->
         assert f'id="{elem_id}"' in index_html
     assert "function initCommandPalette(" in app_js
     assert "function openCommandPalette(" in app_js
+
+    # 5. Visual Catalyst Calendar Workspace (Weekly/Monthly grid + company logos)
+    for elem_id in ("tab-calendar", "workspace-calendar", "calendar-grid", "calendar-day-detail", "hero-logo-img"):
+        assert f'id="{elem_id}"' in index_html
+    assert "function loadCalendar(" in app_js
+    assert "function renderCalendar(" in app_js
+    assert "function logoUrl(" in app_js
+    assert ".cal-days-grid" in styles_css
+    assert ".ticker-logo-md" in styles_css
     assert "radial-gradient" not in styles_css
+
+
+def test_company_logo_proxy_validation_and_svg_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify /api/v1/logo/{ticker} rejects bad symbols and serves cached PNG or deterministic SVG monogram."""
+    import app.api.v1.logos as logos_api
+    from app.main import app as main_app
+
+    logos_api._clear_logo_cache()
+    monkeypatch.setattr(logos_api, "_fetch_upstream_logo_png", lambda _sym: None)
+
+    client = TestClient(main_app)
+    r_bad = client.get("/api/v1/logo/BAD$$$")
+    assert r_bad.status_code == 400
+
+    r_svg = client.get("/api/v1/logo/NVDA")
+    assert r_svg.status_code == 200
+    assert r_svg.headers["content-type"].startswith("image/svg+xml")
+    assert b"NVDA" in r_svg.content
+    assert "max-age=604800" in r_svg.headers.get("cache-control", "")
+
+    logos_api._clear_logo_cache()
+    monkeypatch.setattr(logos_api, "_fetch_upstream_logo_png", lambda _sym: FAKE_PNG_BYTES)
+    r_png = client.get("/api/v1/logo/AAPL")
+    assert r_png.status_code == 200
+    assert r_png.headers["content-type"] == "image/png"
+    assert r_png.content == FAKE_PNG_BYTES
+
+
+def test_market_wide_earnings_calendar_parser_and_endpoint(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Verify Nasdaq daily calendar parsing, market-cap sorting, caching, and /api/v1/earnings/calendar."""
+    from datetime import date
+
+    from app.api.v1 import earnings as earnings_api
+    from app.db.cache import SQLiteCache
+    from app.main import app as main_app
+    from app.services.earnings_service import EarningsService
+    from app.services.providers import nasdaq_direct
+
+    raw_payload = {
+        "data": {
+            "rows": [
+                {
+                    "symbol": "SMALL",
+                    "name": "Small Co Common Stock",
+                    "time": "time-not-supplied",
+                    "marketCap": "$500,000,000",
+                    "epsForecast": "$0.45",
+                },
+                {
+                    "symbol": "MU",
+                    "name": "Micron Technology, Inc.",
+                    "time": "time-after-hours",
+                    "marketCap": "$837,837,780,000",
+                    "epsForecast": "$38.22",
+                    "eps": "$39.10",
+                },
+                {
+                    "symbol": "ACN",
+                    "name": "Accenture plc",
+                    "time": "time-pre-market",
+                    "marketCap": "$156,948,398,000",
+                    "epsForecast": "$3.90",
+                },
+            ]
+        }
+    }
+    parsed = nasdaq_direct.parse_nasdaq_daily_calendar_payload(raw_payload, report_date=date(2026, 12, 17))
+    assert [r["ticker"] for r in parsed] == ["MU", "ACN", "SMALL"]
+    assert parsed[0]["session"] == "AMC"
+    assert parsed[0]["eps_estimate"] == 38.22
+    assert parsed[0]["eps_actual"] == 39.10
+    assert parsed[1]["session"] == "BMO"
+    assert parsed[2]["session"] == "TBD"
+    assert parsed[2]["company_name"] == "Small Co"
+
+    svc = EarningsService(cache=SQLiteCache(db_path=tmp_path / "cal.db"), stale_while_revalidate=False)
+    monkeypatch.setattr(
+        nasdaq_direct,
+        "fetch_nasdaq_daily_earnings_calendar",
+        lambda d, **kw: parsed if d == date(2026, 12, 17) else [],
+    )
+    main_app.dependency_overrides[earnings_api.get_earnings_service] = lambda: svc
+    try:
+        client = TestClient(main_app)
+        r_bad = client.get("/api/v1/earnings/calendar?start=2026-12-01&end=2027-03-01")
+        assert r_bad.status_code == 400
+
+        r_ok = client.get("/api/v1/earnings/calendar?start=2026-12-16&end=2026-12-18")
+        assert r_ok.status_code == 200
+        body = r_ok.json()
+        assert body["total_count"] == 3
+        assert [it["ticker"] for it in body["items"]] == ["MU", "ACN", "SMALL"]
+        assert body["cached"] is False
+
+        # Second call hits per-day SQLite cache
+        r_cached = client.get("/api/v1/earnings/calendar?start=2026-12-16&end=2026-12-18")
+        assert r_cached.status_code == 200
+        assert r_cached.json()["cached"] is True
+    finally:
+        main_app.dependency_overrides.pop(earnings_api.get_earnings_service, None)
+
 
 
 

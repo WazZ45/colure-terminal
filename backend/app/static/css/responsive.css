@@ -210,7 +210,7 @@
     min-width: 0;
     height: 34px;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 2px;
     border-top: 1px solid var(--border-subtle);
   }

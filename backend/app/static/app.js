@@ -1,5 +1,6 @@
 /* Catalyst Terminal v2 — Modular Vanilla ES Entry Point (Zero Build) */
 
+import { jumpCalendarToday, loadCalendar, setCalendarFilter, setCalendarMinCap, setCalendarMode, stepCalendarRange } from "./js/calendar.js";
 import { closeCardModal, handleCardPngDownload, openCardModal, syncTopbarCardActions } from "./js/cards.js";
 import { VALID_SCREENER_CATS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, isValidCustomMacroAsset, isValidTickerSymbol } from "./js/constants.js";
 import { exportEarningsCsv, exportMacroCsv, exportScreenerCsv } from "./js/csv.js";
@@ -462,6 +463,9 @@ function init() {
     } else if (e.key === "3") {
       e.preventDefault();
       setTab("screener", { historyMode: "push" });
+    } else if (e.key === "4") {
+      e.preventDefault();
+      setTab("calendar", { historyMode: "push" });
     } else if (e.key === "/") {
       e.preventDefault();
       const input = state.activeTab === "screener" ? $("screener-search-input") : $("ticker-input");
@@ -687,6 +691,22 @@ function init() {
   if (screenerGotoEarningsBtn) {
     screenerGotoEarningsBtn.addEventListener("click", () => setTab("earnings", { historyMode: "push" }));
   }
+
+  // Visual Catalyst Calendar Controls
+  $("calendar-prev-btn")?.addEventListener("click", () => stepCalendarRange(-1));
+  $("calendar-next-btn")?.addEventListener("click", () => stepCalendarRange(1));
+  $("calendar-today-btn")?.addEventListener("click", jumpCalendarToday);
+  $("calendar-refresh-btn")?.addEventListener("click", () => loadCalendar(true));
+  $("calendar-retry-btn")?.addEventListener("click", () => loadCalendar(true));
+  document.querySelectorAll("#calendar-mode-group .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setCalendarMode(btn.dataset.calMode));
+  });
+  document.querySelectorAll("#calendar-filter-group .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setCalendarFilter(btn.dataset.calFilter));
+  });
+  document.querySelectorAll("#calendar-cap-group .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setCalendarMinCap(btn.dataset.calCap));
+  });
 
   // Browser Back / Forward Deep-Link Restoration
   window.addEventListener("popstate", () => {

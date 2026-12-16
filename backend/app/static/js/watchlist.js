@@ -6,7 +6,7 @@ import { t } from "./i18n.js";
 import { openEarningsTicker } from "./nav.js";
 import { $, state } from "./state.js";
 import { syncUrlState } from "./url.js";
-import { copyTextToClipboard, escapeHtml, fmtSigned, isFiniteNum, showToast, signClass } from "./utils.js";
+import { copyTextToClipboard, escapeHtml, fmtSigned, isFiniteNum, logoUrl, showToast, signClass } from "./utils.js";
 
 // --- Personal Watchlist (localStorage) ---
 export function loadPinnedTickers() {
@@ -96,9 +96,12 @@ export function renderQuickWatch() {
     const chgStr = hasChg ? fmtSigned(q.change_pct, 2) : "";
     const spark = renderMiniTrendSparkSvg(hasChg ? q.change_pct : 0, sym, 40, 16);
     return `
-      <span class="watch-card-left">
-        <span class="watch-card-sym mono">${escapeHtml(sym)}</span>
-        ${priceStr ? `<span class="watch-card-price mono">${escapeHtml(priceStr)}</span>` : ""}
+      <span class="watch-card-id">
+        <img class="ticker-logo-sm" src="${escapeHtml(logoUrl(sym))}" alt="" width="22" height="22" loading="lazy" />
+        <span class="watch-card-left">
+          <span class="watch-card-sym mono">${escapeHtml(sym)}</span>
+          ${priceStr ? `<span class="watch-card-price mono">${escapeHtml(priceStr)}</span>` : ""}
+        </span>
       </span>
       <span class="watch-card-mid" aria-hidden="true">${spark}</span>
       <span class="watch-card-right">

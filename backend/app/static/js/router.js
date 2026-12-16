@@ -1,5 +1,6 @@
 /* Catalyst Terminal — Tab Switching & Deep-Link State Orchestration */
 
+import { loadCalendar, renderCalendar } from "./calendar.js";
 import { syncTopbarCardActions } from "./cards.js";
 import { VALID_TABS } from "./constants.js";
 import { loadEarningsReport, renderEarningsReport, renderUpcomingList, setProMetricsExpanded } from "./earnings.js";
@@ -60,6 +61,9 @@ export function switchLanguage(nextLang, { persist = true, syncUrl = true } = {}
   } else if (state.screenerLoading) {
     const badge = $("screener-meta-badge");
     if (badge) badge.textContent = t("screener.meta_loading");
+  }
+  if (state.calendarLoadedOnce) {
+    renderCalendar();
   }
   if (syncUrl) {
     syncUrlState("replace");
@@ -141,6 +145,12 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
     } else if (state.screenerMeta.cached_count > 0) {
       renderScreenerTable();
     }
+  } else if (parsed.tab === "calendar") {
+    if (!state.calendarLoadedOnce) {
+      loadCalendar(false);
+    } else {
+      renderCalendar();
+    }
   }
 
   if (historyMode) {
@@ -162,6 +172,7 @@ export function setTab(tab, options = {}) {
   const earningsWs = $("workspace-earnings");
   const macroWs = $("workspace-macro");
   const screenerWs = $("workspace-screener");
+  const calendarWs = $("workspace-calendar");
   if (earningsWs) {
     const active = nextTab === "earnings";
     earningsWs.classList.toggle("active", active);
@@ -177,6 +188,11 @@ export function setTab(tab, options = {}) {
     screenerWs.classList.toggle("active", active);
     screenerWs.hidden = !active;
   }
+  if (calendarWs) {
+    const active = nextTab === "calendar";
+    calendarWs.classList.toggle("active", active);
+    calendarWs.hidden = !active;
+  }
 
   if (autoLoad) {
     if (nextTab === "earnings" && !state.earningsLoadedOnce) {
@@ -187,6 +203,12 @@ export function setTab(tab, options = {}) {
       loadMacroReport();
     } else if (nextTab === "screener") {
       loadScreener(state.quarters);
+    } else if (nextTab === "calendar") {
+      if (!state.calendarLoadedOnce) {
+        loadCalendar(false);
+      } else {
+        renderCalendar();
+      }
     }
   }
 

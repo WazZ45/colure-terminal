@@ -500,3 +500,128 @@ def fetch_nasdaq_market_directory(timeout: float = 20.0) -> dict[str, dict[str, 
     finally:
         resp.close()
 
+
+_NASDAQ_CALENDAR_MAX_PER_DAY = 60
+
+
+def parse_nasdaq_daily_calendar_payload(
+    payload: dict[str, Any],
+    *,
+    report_date: date,
+    max_items: int = _NASDAQ_CALENDAR_MAX_PER_DAY,
+) -> list[dict[str, Any]]:
+    """
+    Parse Nasdaq `/api/calendar/earnings?date=YYYY-MM-DD` payload into normalized
+    per-company calendar rows sorted by Market Cap descending.
+    """
+    data = payload.get("data")
+    if not isinstance(data, dict):
+        return []
+    rows = data.get("rows")
+    if not isinstance(rows, list):
+        return []
+
+    date_iso = report_date.isoformat()
+    parsed: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        raw_sym = str(row.get("symbol") or "").strip().upper()
+        if not raw_sym or raw_sym in seen or not _NASDAQ_TICKER_RE.fullmatch(raw_sym) or ".." in raw_sym:
+            continue
+        seen.add(raw_sym)
+
+        raw_time = str(row.get("time") or "").strip().lower()
+        if "pre-market" in raw_time:
+            session = "BMO"
+        elif "after-hours" in raw_time:
+            session = "AMC"
+        else:
+            session = "TBD"
+
+        raw_name = str(row.get("name") or "").strip()
+        clean_name = (
+            re.sub(
+                r"\s+(?:Common Stock|Ordinary Shares|Class [A-Z] Common Stock)$",
+                "",
+                raw_name,
+                flags=re.I,
+            ).strip()
+            if raw_name
+            else None
+        )
+
+        mc_raw = _parse_num(row.get("marketCap"))
+        mc_musd = round(mc_raw / 1_000_000.0, 2) if (mc_raw is not None and mc_raw > 0) else None
+        eps_est = _parse_signed_num(row.get("epsForecast"))
+        eps_act = _parse_signed_num(row.get("eps"))
+
+        parsed.append(
+            {
+                "ticker": raw_sym,
+                "company_name": clean_name or None,
+                "earnings_date": date_iso,
+                "session": session,
+                "eps_estimate": eps_est,
+                "eps_actual": eps_act,
+                "market_cap_musd": mc_musd,
+                "source": "nasdaq",
+            }
+        )
+
+    parsed.sort(
+        key=lambda item: (
+            -(item["market_cap_musd"] if item["market_cap_musd"] is not None else -1.0),
+            "." in item["ticker"],
+            item["ticker"],
+        )
+    )
+
+    # Deduplicate same-day dual share classes (e.g. LEN + LEN.B, HEI + HEI.A, BF.A + BF.B)
+    deduped: list[dict[str, Any]] = []
+    seen_roots: set[str] = set()
+    for item in parsed:
+        sym = item["ticker"]
+        root = sym.split(".", 1)[0]
+        if "." in sym and root in seen_roots:
+            continue
+        seen_roots.add(root)
+        deduped.append(item)
+
+    return deduped[:max_items] if max_items > 0 else deduped
+
+
+def fetch_nasdaq_daily_earnings_calendar(
+    report_date: date,
+    *,
+    timeout: float = 8.0,
+    max_items: int = _NASDAQ_CALENDAR_MAX_PER_DAY,
+) -> list[dict[str, Any]]:
+    """Fetch all US-listed companies scheduled to report earnings on `report_date`."""
+    sess = _get_thread_session()
+    url = "https://api.nasdaq.com/api/calendar/earnings"
+    params = {"date": report_date.isoformat()}
+    try:
+        resp = sess.get(url, params=params, headers=_NASDAQ_HEADERS, timeout=timeout)
+    except Exception as exc:
+        raise ProviderError(f"Nasdaq earnings calendar GET failed for {report_date}: {exc}") from exc
+
+    try:
+        if resp.status_code == 404:
+            return []
+        if resp.status_code != 200:
+            raise ProviderError(f"Nasdaq earnings calendar HTTP {resp.status_code} for {report_date}")
+        try:
+            payload = resp.json()
+        except ValueError as exc:
+            raise ProviderError(f"Nasdaq earnings calendar invalid JSON for {report_date}: {exc}") from exc
+        return parse_nasdaq_daily_calendar_payload(
+            payload if isinstance(payload, dict) else {},
+            report_date=report_date,
+            max_items=max_items,
+        )
+    finally:
+        resp.close()
+

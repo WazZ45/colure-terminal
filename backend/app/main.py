@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.v1.cards import router as cards_router
 from app.api.v1.earnings import get_earnings_service, router as earnings_router
 from app.api.v1.fundamentals import router as fundamentals_router
+from app.api.v1.logos import router as logos_router
 from app.api.v1.macro import router as macro_router
 from app.api.v1.macro_cards import router as macro_cards_router
 from app.config import settings
@@ -194,6 +195,7 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(earnings_router, prefix="/api/v1")
 app.include_router(cards_router, prefix="/api/v1")
 app.include_router(fundamentals_router, prefix="/api/v1")
+app.include_router(logos_router, prefix="/api/v1")
 app.include_router(macro_router, prefix="/api/v1")
 app.include_router(macro_cards_router, prefix="/api/v1")
 

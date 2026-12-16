@@ -64,6 +64,9 @@
         <button id="tab-screener" class="mode-tab" role="tab" aria-selected="false" data-tab="screener" title="Screener (3)" data-i18n="tab.screener" data-i18n-title="tab.screener_title">
           Screener
         </button>
+        <button id="tab-calendar" class="mode-tab" role="tab" aria-selected="false" data-tab="calendar" title="Catalyst Calendar (4)" data-i18n="tab.calendar" data-i18n-title="tab.calendar_title">
+          Calendar
+        </button>
       </nav>
 
       <div class="topbar-right">
@@ -333,6 +336,7 @@
             <div class="hero-top-row">
               <div class="th-left">
                 <div class="th-identity">
+                  <img id="hero-logo-img" class="ticker-logo-lg hidden" src="" alt="" width="34" height="34" />
                   <h1 id="hero-ticker" class="th-symbol mono">--</h1>
                   <span id="hero-company-name" class="th-company hidden"></span>
                 </div>
@@ -1511,6 +1515,82 @@
               <button type="button" id="screener-next-btn" class="btn btn-ghost btn-xs" disabled data-i18n="screener.next_page">Next</button>
             </div>
           </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VISUAL CATALYST CALENDAR WORKSPACE -->
+    <section id="workspace-calendar" class="workspace workspace-calendar" aria-label="Catalyst Calendar" hidden>
+      <div class="content calendar-content">
+        <div class="calendar-toolbar">
+          <div class="cal-toolbar-left">
+            <h2 id="calendar-range-title" class="cal-range-title">--</h2>
+            <div class="cal-nav-group">
+              <button type="button" id="calendar-prev-btn" class="cal-nav-btn" aria-label="Previous" data-i18n-aria="cal.prev">&lsaquo;</button>
+              <button type="button" id="calendar-today-btn" class="cal-nav-btn cal-nav-today" data-i18n="cal.today">Today</button>
+              <button type="button" id="calendar-next-btn" class="cal-nav-btn" aria-label="Next" data-i18n-aria="cal.next">&rsaquo;</button>
+            </div>
+            <span id="calendar-summary-strip" class="cal-inline-meta mono"></span>
+          </div>
+
+          <div class="cal-toolbar-right">
+            <div id="calendar-filter-group" class="seg-group" role="group">
+              <button type="button" class="seg-btn active" data-cal-filter="all" data-i18n="cal.filter.all">All</button>
+              <button type="button" class="seg-btn" data-cal-filter="earnings" data-i18n="cal.filter.earnings">Earnings</button>
+              <button type="button" class="seg-btn" data-cal-filter="macro" data-i18n="cal.filter.macro">Macro</button>
+              <button type="button" class="seg-btn" data-cal-filter="watchlist" data-i18n="cal.filter.watchlist">Watchlist</button>
+            </div>
+            <div id="calendar-mode-group" class="seg-group" role="group">
+              <button type="button" class="seg-btn active" data-cal-mode="month" data-i18n="cal.view.month">Month</button>
+              <button type="button" class="seg-btn" data-cal-mode="week" data-i18n="cal.view.week">Week</button>
+            </div>
+            <button type="button" id="calendar-refresh-btn" class="btn btn-ghost btn-xs" data-i18n="common.refresh">Refresh</button>
+          </div>
+        </div>
+
+        <div id="calendar-error" class="alert-banner error-panel hidden" role="alert">
+          <div class="error-panel-copy">
+            <div class="error-panel-title" data-i18n="cal.err_title">Unable to Load Calendar</div>
+            <div class="error-panel-desc" data-i18n="cal.err_desc">Could not retrieve upcoming earnings and macro dates right now.</div>
+          </div>
+          <button type="button" id="calendar-retry-btn" class="btn btn-ghost btn-xs error-retry-btn" data-i18n="common.retry">Retry</button>
+        </div>
+
+        <div id="calendar-loading" class="loading-panel hidden" role="status" aria-busy="true">
+          <div class="spinner" aria-hidden="true"></div>
+          <div class="loading-title" data-i18n="cal.loading">Loading upcoming earnings &amp; macro calendar...</div>
+        </div>
+
+        <div id="calendar-board" class="cal-split-layout hidden">
+          <div class="panel cal-main-panel">
+            <div class="cal-legend-bar">
+              <div class="cal-legend-items">
+                <span class="cal-legend-item"><span class="cal-dot dot-bmo"></span><span data-i18n="cal.legend_bmo">Before Open</span></span>
+                <span class="cal-legend-item"><span class="cal-dot dot-amc"></span><span data-i18n="cal.legend_amc">After Close</span></span>
+                <span class="cal-legend-item"><span class="cal-dot dot-macro"></span><span data-i18n="cal.legend_macro">Macro</span></span>
+              </div>
+              <div class="cal-cap-filter">
+                <span class="cal-cap-label" data-i18n="cal.min_cap_label">Size</span>
+                <div id="calendar-cap-group" class="seg-group" role="group">
+                  <button type="button" class="seg-btn" data-cal-cap="25000">$25B+</button>
+                  <button type="button" class="seg-btn active" data-cal-cap="10000">$10B+</button>
+                  <button type="button" class="seg-btn" data-cal-cap="2000">$2B+</button>
+                  <button type="button" class="seg-btn" data-cal-cap="0" data-i18n="cal.cap_all">All</button>
+                </div>
+              </div>
+            </div>
+            <div id="calendar-grid" class="cal-grid-wrap"></div>
+          </div>
+
+          <aside id="calendar-day-detail" class="panel cal-inspector-panel">
+            <div class="panel-head cal-inspector-head">
+              <div class="panel-head-text">
+                <h3 id="calendar-day-detail-title" class="panel-title">Scheduled Catalysts</h3>
+              </div>
+              <span id="calendar-day-detail-badge" class="cal-inspector-count mono hidden"></span>
+            </div>
+            <div id="calendar-day-detail-body" class="cal-inspector-body"></div>
+          </aside>
         </div>
       </div>
     </section>

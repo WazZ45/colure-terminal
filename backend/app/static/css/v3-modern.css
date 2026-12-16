@@ -229,6 +229,13 @@
   color: var(--text-primary);
 }
 
+.watch-card-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
 .watch-card-left {
   display: flex;
   flex-direction: column;
@@ -380,8 +387,55 @@
 
 .th-identity {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
+  gap: 9px;
+}
+
+.ticker-logo-xs,
+.ticker-logo-sm,
+.ticker-logo-md,
+.ticker-logo-lg {
+  object-fit: contain;
+  background-color: #FFFFFF;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+  display: block;
+}
+
+.ticker-logo-xs {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  padding: 1px;
+}
+
+.ticker-logo-sm {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  padding: 1.5px;
+}
+
+.ticker-logo-md {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  padding: 2px;
+}
+
+.ticker-logo-lg {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  padding: 2px;
+  box-shadow: var(--card-shadow);
+}
+
+.screener-ticker-row {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
+  min-width: 0;
 }
 
 .th-symbol {
