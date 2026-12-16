@@ -244,6 +244,7 @@ export function stepCalendarRange(dir) {
   }
   state.calendarDaySearch = "";
   state.calendarDrawerOpen = false;
+  syncUrlState("replace");
   loadCalendar(false);
 }
 
@@ -253,23 +254,27 @@ export function jumpCalendarToday() {
   state.calendarSelectedDate = today;
   state.calendarDaySearch = "";
   state.calendarDrawerOpen = false;
+  syncUrlState("replace");
   loadCalendar(false);
 }
 
 export function setCalendarMode(mode) {
   state.calendarMode = mode === "week" ? "week" : "month";
   state.calendarDrawerOpen = false;
+  syncUrlState("replace");
   loadCalendar(false);
 }
 
 export function setCalendarFilter(filter) {
   state.calendarFilter = ["all", "earnings", "macro", "watchlist"].includes(filter) ? filter : "all";
+  syncUrlState("replace");
   renderCalendar(false);
 }
 
 export function setCalendarMinCap(minCapMusd) {
   const n = Number(minCapMusd);
   state.calendarMinCap = Number.isFinite(n) && n >= 0 ? n : 2000;
+  syncUrlState("replace");
   renderCalendar(false);
 }
 
@@ -277,6 +282,33 @@ function sessionLabel(sess, compact = false) {
   if (sess === "BMO") return t(compact ? "cal.bmo_short" : "cal.bmo");
   if (sess === "AMC") return t(compact ? "cal.amc_short" : "cal.amc");
   return t(compact ? "cal.tbd_short" : "cal.tbd");
+}
+
+function macroAgency(evType) {
+  const key = String(evType || "").toUpperCase();
+  if (key === "FOMC") return "FED";
+  if (key === "CPI" || key === "NFP" || key === "PPI") return "BLS";
+  if (key === "PCE" || key === "GDP") return "BEA";
+  return "US";
+}
+
+function usFlagSvg(size = 22) {
+  // Crisp geometric US flag vector (matches real company logos; zero OS emoji drift)
+  return `<svg class="cal-us-flag" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">
+    <rect width="24" height="24" fill="#FFFFFF" />
+    <rect y="0" width="24" height="2.4" fill="#C81E32" />
+    <rect y="4.8" width="24" height="2.4" fill="#C81E32" />
+    <rect y="9.6" width="24" height="2.4" fill="#C81E32" />
+    <rect y="14.4" width="24" height="2.4" fill="#C81E32" />
+    <rect y="19.2" width="24" height="2.4" fill="#C81E32" />
+    <rect width="11.5" height="12" fill="#1E3A6D" />
+    <g fill="#FFFFFF">
+      <circle cx="2.4" cy="2.4" r="0.8" /><circle cx="5.75" cy="2.4" r="0.8" /><circle cx="9.1" cy="2.4" r="0.8" />
+      <circle cx="4.1" cy="4.8" r="0.8" /><circle cx="7.4" cy="4.8" r="0.8" />
+      <circle cx="2.4" cy="7.2" r="0.8" /><circle cx="5.75" cy="7.2" r="0.8" /><circle cx="9.1" cy="7.2" r="0.8" />
+      <circle cx="4.1" cy="9.6" r="0.8" /><circle cx="7.4" cy="9.6" r="0.8" />
+    </g>
+  </svg>`;
 }
 
 function compareEarningsPriority(a, b) {
@@ -403,7 +435,7 @@ export function renderCalendar(isFetchingRange = false) {
         const tm = m.release_time_et ? m.release_time_et : "";
         return `
           <button type="button" class="cal-event-row is-macro" data-cal-macro="${escapeHtml(evType)}" title="${escapeHtml(m.event_name || evType)}">
-            <span class="cal-event-left"><span class="cal-dot dot-macro"></span><span class="cal-event-sym mono">${escapeHtml(evType)}</span></span>
+            <span class="cal-event-left"><span class="cal-macro-flag">${usFlagSvg(22)}</span><span class="cal-event-sym mono">${escapeHtml(evType)}</span></span>
             ${tm ? `<span class="cal-event-tag mono">${escapeHtml(tm)}</span>` : ""}
           </button>
         `;
@@ -529,10 +561,12 @@ export function renderCalendar(isFetchingRange = false) {
   gridEl.querySelectorAll("[data-cal-cell]").forEach((cell) => {
     cell.addEventListener("click", () => {
       state.calendarSelectedDate = cell.dataset.calCell;
+      state.calendarAnchorDate = cell.dataset.calCell;
       state.calendarDaySearch = "";
       gridEl.querySelectorAll(".cal-cell.is-selected").forEach((c) => c.classList.remove("is-selected"));
       cell.classList.add("is-selected");
       renderCalendarInspector(byDate);
+      syncUrlState("replace");
       if (state.calendarMode === "month") {
         state.calendarDrawerOpen = true;
         syncCalendarDrawerUi();
@@ -567,12 +601,17 @@ function renderCalendarInspector(byDate) {
 
   const renderMacroCard = (m) => {
     const evType = String(m.event_type || m.event || "MACRO").toUpperCase();
+    const agency = macroAgency(evType);
     return `
       <button type="button" class="cal-ins-card is-macro" data-cal-macro="${escapeHtml(evType)}">
-        <span class="cal-ins-avatar is-macro mono">${escapeHtml(evType.slice(0, 3))}</span>
+        <span class="cal-ins-avatar is-macro">${usFlagSvg(34)}</span>
         <span class="cal-ins-copy">
-          <span class="cal-ins-title mono">${escapeHtml(evType)}</span>
-          <span class="cal-ins-sub">${escapeHtml(m.event_name || evType)}${m.release_time_et ? ` · ${escapeHtml(m.release_time_et)} ET` : ""}</span>
+          <span class="cal-ins-top">
+            <span class="cal-ins-title mono">${escapeHtml(evType)}</span>
+            <span class="cal-ins-agency mono">${escapeHtml(agency)}</span>
+            ${m.release_time_et ? `<span class="cal-ins-mcap mono">${escapeHtml(m.release_time_et)} ET</span>` : ""}
+          </span>
+          <span class="cal-ins-sub">${escapeHtml(m.event_name || evType)}</span>
         </span>
         <span class="cal-ins-arrow" aria-hidden="true">›</span>
       </button>

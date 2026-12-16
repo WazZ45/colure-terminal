@@ -127,6 +127,16 @@ export function parseUrlState(search = window.location.search) {
   const rawLang = (params.get("lang") || "").trim().toLowerCase();
   const lang = VALID_LANGS.has(rawLang) ? rawLang : null;
 
+  const rawCalMode = (params.get("cal_mode") || "").trim().toLowerCase();
+  const calMode = rawCalMode === "month" || rawCalMode === "week" ? rawCalMode : "week";
+  const rawCalFilter = (params.get("cal_filter") || "").trim().toLowerCase();
+  const calFilter = ["all", "earnings", "macro", "watchlist"].includes(rawCalFilter) ? rawCalFilter : "all";
+  const rawCalCap = params.get("cal_cap");
+  const parsedCap = rawCalCap !== null && rawCalCap.trim() !== "" ? Number(rawCalCap) : NaN;
+  const calCap = Number.isFinite(parsedCap) && parsedCap >= 0 ? parsedCap : 2000;
+  const rawCalDate = (params.get("cal_date") || "").trim();
+  const calDate = /^\d{4}-\d{2}-\d{2}$/.test(rawCalDate) ? rawCalDate : "";
+
   return {
     tab,
     ticker,
@@ -162,6 +172,10 @@ export function parseUrlState(search = window.location.search) {
     search: searchQ,
     watch,
     lang,
+    calMode,
+    calFilter,
+    calCap,
+    calDate,
   };
 }
 
@@ -217,6 +231,18 @@ export function buildUrlForState() {
     }
   } else if (state.activeTab === "calendar") {
     params.set("tab", "calendar");
+    if (state.calendarMode && state.calendarMode !== "week") {
+      params.set("cal_mode", state.calendarMode);
+    }
+    if (state.calendarFilter && state.calendarFilter !== "all") {
+      params.set("cal_filter", state.calendarFilter);
+    }
+    if (state.calendarMinCap !== 2000 && Number.isFinite(Number(state.calendarMinCap))) {
+      params.set("cal_cap", String(state.calendarMinCap));
+    }
+    if (state.calendarAnchorDate) {
+      params.set("cal_date", state.calendarAnchorDate);
+    }
   } else {
     params.set("tab", "earnings");
     params.set("ticker", state.ticker);

@@ -152,7 +152,11 @@
 .dot-bmo { background-color: var(--amber); }
 .dot-amc { background-color: var(--pos); }
 .dot-tbd { background-color: var(--text-muted); }
-.dot-macro { background-color: #6366F1; }
+.dot-macro { background-color: #2563EB; }
+
+:root:not([data-theme="light"]) .dot-macro {
+  background-color: #60A5FA;
+}
 
 #calendar-grid.is-loading-range {
   opacity: 0.58;
@@ -305,8 +309,31 @@
 }
 
 .cal-event-row.is-macro {
-  background-color: rgba(99, 102, 241, 0.10);
-  border-color: rgba(99, 102, 241, 0.28);
+  background-color: var(--bg-surface-2);
+  border-color: var(--border);
+}
+
+.cal-macro-flag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.cal-cell.is-week-cell .cal-macro-flag {
+  width: 26px;
+  height: 26px;
+}
+
+.cal-us-flag {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .cal-event-row.is-watched {
@@ -444,9 +471,9 @@
 
 .cal-m-macro {
   appearance: none;
-  border: 1px solid rgba(99, 102, 241, 0.30);
-  background-color: rgba(99, 102, 241, 0.12);
-  color: #6366F1;
+  border: 1px solid rgba(37, 99, 235, 0.26);
+  background-color: rgba(37, 99, 235, 0.09);
+  color: #2563EB;
   font-size: 9.5px;
   font-weight: 700;
   padding: 1px 6px;
@@ -457,8 +484,14 @@
 }
 
 .cal-m-macro:hover {
-  background-color: rgba(99, 102, 241, 0.22);
-  border-color: #6366F1;
+  background-color: rgba(37, 99, 235, 0.18);
+  border-color: #2563EB;
+}
+
+:root:not([data-theme="light"]) .cal-m-macro {
+  border-color: rgba(96, 165, 250, 0.30);
+  background-color: rgba(96, 165, 250, 0.12);
+  color: #60A5FA;
 }
 
 .cal-month-chips {
@@ -609,8 +642,12 @@
 }
 
 .cal-ins-card.is-macro {
-  background-color: rgba(99, 102, 241, 0.09);
-  border-color: rgba(99, 102, 241, 0.28);
+  background-color: var(--bg-surface-1);
+  border-color: var(--border);
+}
+
+.cal-ins-card.is-macro:hover {
+  border-color: rgba(37, 99, 235, 0.45);
 }
 
 .cal-ins-avatar {
@@ -629,9 +666,20 @@
 }
 
 .cal-ins-avatar.is-macro {
-  background-color: #6366F1;
-  border-color: transparent;
-  color: #FFFFFF;
+  background-color: transparent;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 0;
+}
+
+.cal-ins-agency {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
 }
 
 .cal-ins-copy {

@@ -109,6 +109,13 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
   state.screenerSortKey = parsed.sort;
   state.screenerSortDir = parsed.dir;
   state.screenerSearch = parsed.search;
+  state.calendarMode = parsed.calMode || "week";
+  state.calendarFilter = parsed.calFilter || "all";
+  state.calendarMinCap = parsed.calCap ?? 2000;
+  if (parsed.calDate) {
+    state.calendarAnchorDate = parsed.calDate;
+    state.calendarSelectedDate = parsed.calDate;
+  }
 
   if ($("ticker-input")) $("ticker-input").value = parsed.ticker;
   setQuartersControl(parsed.quarters);
@@ -150,11 +157,7 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
       renderScreenerTable();
     }
   } else if (parsed.tab === "calendar") {
-    if (!state.calendarLoadedOnce) {
-      loadCalendar(false);
-    } else {
-      renderCalendar();
-    }
+    loadCalendar(false);
   }
 
   if (historyMode) {
