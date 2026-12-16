@@ -29,11 +29,11 @@ export function getTheme() {
 export function getChartPalette() {
   if (getTheme() === "light") {
     return {
-      pos: "#00C805",
-      neg: "#FF5000",
+      pos: "#059669",
+      neg: "#E11D48",
       amber: "#D97706",
       amberBandFill: "#F59E0B",
-      amberBandOpacity: "0.10",
+      amberBandOpacity: "0.08",
       grid: "rgba(15, 23, 42, 0.06)",
       zeroLine: "#CBD5E1",
       axisText: "#64748B",

@@ -57,13 +57,13 @@
   --text-secondary: #475569;
   --text-muted: #64748B;
 
-  --pos: #00A804;
-  --pos-bg: rgba(0, 200, 5, 0.10);
-  --pos-border: rgba(0, 200, 5, 0.30);
+  --pos: #059669;
+  --pos-bg: rgba(5, 150, 105, 0.10);
+  --pos-border: rgba(5, 150, 105, 0.30);
 
-  --neg: #E84900;
-  --neg-bg: rgba(255, 80, 0, 0.10);
-  --neg-border: rgba(255, 80, 0, 0.28);
+  --neg: #E11D48;
+  --neg-bg: rgba(225, 29, 72, 0.10);
+  --neg-border: rgba(225, 29, 72, 0.28);
 
   --amber: #C97A04;
   --amber-bg: rgba(245, 158, 11, 0.12);
