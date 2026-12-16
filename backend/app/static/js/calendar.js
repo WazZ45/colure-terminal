@@ -349,6 +349,8 @@ export function renderCalendar(isFetchingRange = false) {
   document.querySelectorAll("#calendar-cap-group .seg-btn").forEach((btn) => {
     btn.classList.toggle("active", Number(btn.dataset.calCap) === Number(state.calendarMinCap ?? 2000));
   });
+  const hideCapFilter = state.calendarFilter === "macro" || state.calendarFilter === "watchlist";
+  $("calendar-cap-filter")?.classList.toggle("hidden", hideCapFilter);
   syncCalendarDrawerUi();
 
   const lang = getLang();
