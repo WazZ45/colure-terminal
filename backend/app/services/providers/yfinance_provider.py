@@ -229,6 +229,8 @@ def fetch_yahoo_v8_daily_bars(
 
         quote = quote_list[0]
         opens = quote.get("open") or []
+        highs = quote.get("high") or []
+        lows = quote.get("low") or []
         closes = quote.get("close") or []
         adj_list = indicators.get("adjclose") or []
         adjcloses = adj_list[0].get("adjclose") if adj_list and isinstance(adj_list[0], dict) else None
@@ -242,20 +244,31 @@ def fetch_yahoo_v8_daily_bars(
             if raw_open is None or raw_close is None or raw_open <= 0 or raw_close <= 0:
                 continue
 
+            raw_high = _safe_float(highs[i]) if i < len(highs) else None
+            raw_low = _safe_float(lows[i]) if i < len(lows) else None
+
             adj_open = raw_open
             adj_close = raw_close
+            adj_high = raw_high if (raw_high is not None and raw_high > 0) else None
+            adj_low = raw_low if (raw_low is not None and raw_low > 0) else None
             if adjcloses is not None and i < len(adjcloses):
                 raw_adj = _safe_float(adjcloses[i])
                 if raw_adj is not None and raw_adj > 0:
                     factor = raw_adj / raw_close
                     adj_open = raw_open * factor
                     adj_close = raw_adj
+                    if adj_high is not None:
+                        adj_high = adj_high * factor
+                    if adj_low is not None:
+                        adj_low = adj_low * factor
 
             bar_date = datetime.fromtimestamp(int(ts), tz=_NY_TZ).date()
             by_date[bar_date] = DailyBar(
                 trading_date=bar_date,
                 open=float(adj_open),
                 close=float(adj_close),
+                high=float(adj_high) if adj_high is not None else None,
+                low=float(adj_low) if adj_low is not None else None,
             )
 
         return [by_date[d] for d in sorted(by_date)]

@@ -337,8 +337,13 @@
               <div class="th-left">
                 <div class="th-identity">
                   <img id="hero-logo-img" class="ticker-logo-lg hidden" src="" alt="" width="34" height="34" />
-                  <h1 id="hero-ticker" class="th-symbol mono">--</h1>
-                  <span id="hero-company-name" class="th-company hidden"></span>
+                  <div class="th-identity-copy">
+                    <div class="th-identity-top">
+                      <h1 id="hero-ticker" class="th-symbol mono">--</h1>
+                      <span id="hero-company-name" class="th-company hidden"></span>
+                    </div>
+                    <div id="hero-meta-tags" class="hero-meta-tags hidden"></div>
+                  </div>
                 </div>
                 <div class="th-price-cluster">
                   <span id="hero-spot" class="th-price mono">$0.00</span>
@@ -370,6 +375,11 @@
                   Refresh
                 </button>
               </div>
+            </div>
+
+            <div id="hero-context-strip" class="hero-context-strip hidden" aria-label="Company valuation and trading context">
+              <div id="hero-ctx-metrics" class="hero-ctx-metrics"></div>
+              <div id="hero-52w-wrap" class="hero-52w-wrap hidden"></div>
             </div>
 
             <div class="hero-bottom-row">

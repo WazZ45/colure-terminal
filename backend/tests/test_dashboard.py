@@ -1333,6 +1333,96 @@ def test_market_wide_earnings_calendar_parser_and_endpoint(monkeypatch: pytest.M
         main_app.dependency_overrides.pop(earnings_api.get_earnings_service, None)
 
 
+def test_hero_context_strip_sqlite_json_extract_and_52w_range(tmp_path: Path) -> None:
+    """Verify Earnings-first hero context strip hydration, json_extract, 52W range, and UI wiring."""
+    from datetime import date, timedelta
+
+    from app.db.cache import SQLiteCache
+    from app.services.analytics import DailyBar, compute_price_context
+    from app.services.earnings_service import MARKET_DIRECTORY_CACHE_KEY, _hydrate_cached_report
+    from app.services.sec_bulk_frames import SEC_BULK_FUNDAMENTALS_CACHE_KEY
+
+    cache = SQLiteCache(tmp_path / "ctx_test.sqlite3")
+    cache.set(
+        MARKET_DIRECTORY_CACHE_KEY,
+        {
+            "NVDA": {
+                "name": "NVIDIA Corporation",
+                "mc": 3400000.0,
+                "vol": 42800000,
+                "chg": 1.85,
+                "sec": "Technology",
+                "ind": "Semiconductors",
+                "ctry": "United States",
+                "ipo": 1999,
+            },
+            "BRK.B": {"name": "Berkshire Hathaway", "mc": 980000.0, "ctry": "United States"},
+        },
+        ttl_seconds=3600,
+    )
+    cache.set(
+        SEC_BULK_FUNDAMENTALS_CACHE_KEY,
+        {
+            "NVDA": {
+                "ttm_rev": 130000.0,
+                "ttm_ni": 72000.0,
+                "yoy": 62.4,
+                "nm": 55.4,
+                "gm": 75.0,
+                "om": 62.1,
+                "cash": 38500.0,
+            }
+        },
+        ttl_seconds=3600,
+    )
+
+    assert cache.get_json_field(MARKET_DIRECTORY_CACHE_KEY, "BRK.B")["mc"] == 980000.0
+    assert cache.get_json_field(MARKET_DIRECTORY_CACHE_KEY, "NOPE") is None
+
+    # 52W high/low + 1Y return computation from daily bars
+    start = date(2025, 12, 1)
+    bars = [
+        DailyBar(trading_date=start + timedelta(days=i), open=100.0, close=100.0 + i * 0.1, high=102.0 + i * 0.1, low=98.0)
+        for i in range(380)
+    ]
+    bars[200] = DailyBar(trading_date=start + timedelta(days=200), open=140.0, close=145.0, high=150.0, low=139.0)
+    bars[250] = DailyBar(trading_date=start + timedelta(days=250), open=92.0, close=90.0, high=95.0, low=88.0)
+    pctx = compute_price_context(bars)
+    assert pctx["week52_high"] == 150.0
+    assert pctx["week52_low"] == 88.0
+    assert pctx["pct_from_52w_high"] is not None and pctx["pct_from_52w_high"] < 0
+    assert pctx["return_1y_pct"] is not None and pctx["return_1y_pct"] > 0
+
+    # Hydrate a minimal legacy cached earnings report -> enriches context with P/E, P/S, margins, profile
+    legacy_payload = _sample_report("NVDA").model_dump()
+    legacy_payload["context"] = pctx
+    hydrated = _hydrate_cached_report(legacy_payload, cache)
+    assert hydrated.context is not None
+    assert hydrated.context.market_cap_musd == 3400000.0
+    assert hydrated.context.pe_ratio == round(3400000.0 / 72000.0, 2)
+    assert hydrated.context.ps_ratio == round(3400000.0 / 130000.0, 2)
+    assert hydrated.context.revenue_yoy_pct == 62.4
+    assert hydrated.context.net_margin_pct == 55.4
+    assert hydrated.context.gross_margin_pct == 75.0
+    assert hydrated.context.cash_musd == 38500.0
+    assert hydrated.context.ipo_year == 1999
+    assert hydrated.context.week52_high == 150.0
+    assert hydrated.context.week52_low == 88.0
+
+    # Frontend DOM & module wiring
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    styles_css = _read_static_css(static_dir)
+    app_js = _read_static_js(static_dir)
+    for elem_id in ("hero-meta-tags", "hero-context-strip", "hero-ctx-metrics", "hero-52w-wrap"):
+        assert f'id="{elem_id}"' in index_html
+    assert "function renderHeroContextStrip(" in app_js
+    assert "fmtVolumeCompact" in app_js
+    assert ".hero-context-strip" in styles_css
+    assert ".hero-52w-track" in styles_css
+
+
+
 
 
 

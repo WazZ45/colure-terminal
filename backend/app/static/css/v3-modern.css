@@ -388,7 +388,197 @@
 .th-identity {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
+}
+
+.th-identity-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.th-identity-top {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.hero-meta-tags {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  line-height: 1.2;
+}
+
+.hero-meta-tag {
+  white-space: nowrap;
+}
+
+.hero-meta-sep {
+  opacity: 0.55;
+}
+
+.hero-context-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-subtle);
+}
+
+.hero-ctx-metrics {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 0;
+  min-width: 0;
+}
+
+.hero-ctx-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5px;
+  padding: 0 13px;
+  border-left: 1px solid var(--border);
+  text-align: left;
+}
+
+.hero-ctx-item:first-child {
+  padding-left: 0;
+  border-left: none;
+}
+
+.hero-ctx-btn {
+  appearance: none;
+  background: transparent;
+  border-top: none;
+  border-right: none;
+  border-bottom: none;
+  font-family: inherit;
+  cursor: pointer;
+  border-radius: 0;
+  transition: opacity 0.12s ease;
+}
+
+.hero-ctx-btn:hover .hero-ctx-lbl {
+  color: var(--accent-pill-bg);
+}
+
+:root[data-theme="light"] .hero-ctx-btn:hover .hero-ctx-lbl {
+  color: var(--text-primary);
+}
+
+.hero-ctx-lbl {
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  white-space: nowrap;
+  transition: color 0.12s ease;
+}
+
+.hero-ctx-val {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+.hero-ctx-val.pos {
+  color: var(--pos);
+}
+
+.hero-ctx-val.neg {
+  color: var(--neg);
+}
+
+.hero-52w-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 215px;
+  flex: 0 1 250px;
+  margin-left: auto;
+}
+
+.hero-52w-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.hero-52w-dist {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.hero-52w-dist.is-near-high {
+  color: var(--pos);
+}
+
+.hero-52w-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.hero-52w-bound {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.hero-52w-track {
+  position: relative;
+  flex: 1 1 auto;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border);
+}
+
+.hero-52w-fill {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  border-radius: var(--radius-pill);
+  background-color: var(--accent-pill-bg);
+  opacity: 0.72;
+}
+
+.hero-52w-dot {
+  position: absolute;
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: var(--text-primary);
+  border: 2px solid var(--bg-input);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px var(--border-strong);
+}
+
+.fundamentals-panel.is-highlighted {
+  border-color: var(--amber-border);
+  box-shadow: 0 0 0 2px var(--amber-bg), var(--card-shadow);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
 .ticker-logo-xs,
@@ -1131,6 +1321,32 @@
   .th-symbol,
   .th-price {
     font-size: 20px;
+  }
+
+  .hero-context-strip {
+    padding: 9px 10px;
+    gap: 10px;
+  }
+
+  .hero-ctx-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    gap: 8px 10px;
+  }
+
+  .hero-ctx-item {
+    padding: 0;
+    border-left: none;
+  }
+
+  .hero-52w-wrap {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 100%;
+    margin-left: 0;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-subtle);
   }
 
   .sim-tiles-grid {

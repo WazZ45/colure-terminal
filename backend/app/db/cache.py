@@ -86,6 +86,50 @@ class SQLiteCache:
                 return None
             return float(row[0])
 
+    def get_json_field(
+        self,
+        key: str,
+        field: str,
+        *,
+        allow_stale: bool = True,
+    ) -> dict[str, Any] | None:
+        """
+        Read a single top-level dict entry from a large cached JSON object using SQLite
+        ``json_extract`` so callers allocate only ~150 bytes instead of parsing megabytes.
+        """
+        clean_field = str(field or "").strip()
+        if not clean_field or any(ch in clean_field for ch in ('"', "\\", "\x00")):
+            return None
+        json_path = f'$."{clean_field}"'
+        now = time.time()
+        try:
+            with self._connect() as conn:
+                row = conn.execute(
+                    "SELECT json_extract(payload, ?), expires_at FROM api_cache WHERE cache_key = ?",
+                    (json_path, key),
+                ).fetchone()
+        except sqlite3.OperationalError:
+            payload, is_stale = self.get_with_meta(key)
+            if not isinstance(payload, dict) or (is_stale and not allow_stale):
+                return None
+            entry = payload.get(clean_field)
+            return entry if isinstance(entry, dict) else None
+
+        if row is None or row[0] is None:
+            return None
+        raw_entry, expires_at = row
+        if not allow_stale and float(expires_at) < now:
+            return None
+        if isinstance(raw_entry, dict):
+            return raw_entry
+        if not isinstance(raw_entry, str):
+            return None
+        try:
+            parsed = json.loads(raw_entry)
+        except json.JSONDecodeError:
+            return None
+        return parsed if isinstance(parsed, dict) else None
+
     def set(self, key: str, value: dict[str, Any], ttl_seconds: int) -> None:
         now = time.time()
         expires_at = now + max(1, ttl_seconds)

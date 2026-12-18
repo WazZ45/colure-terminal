@@ -13,12 +13,12 @@ import {
 import { PRO_METRICS_STORAGE_KEY, isValidTickerSymbol } from "./constants.js";
 import { loadFundamentals } from "./fundamentals.js";
 import { markApiOnline } from "./health.js";
-import { t, tApiError, tGapBehavior, tOptionsNote, tStyle, tValuation } from "./i18n.js";
+import { t, tApiError, tCountry, tGapBehavior, tOptionsNote, tSector, tStyle, tValuation } from "./i18n.js";
 import { initScenarioSimulator } from "./simulator.js";
 import { $, state } from "./state.js";
 import { getChartPalette } from "./theme.js";
 import { setQuartersControl, syncUrlState } from "./url.js";
-import { escapeHtml, fmtAbsPm, fmtArrowSigned, fmtCountdown, fmtDateShort, fmtDollarSigned, fmtNum, fmtPctInt, fmtSigned, isFiniteNum, logoUrl, shortQuarter, showToast, signClass } from "./utils.js";
+import { escapeHtml, fmtAbsPm, fmtArrowSigned, fmtCountdown, fmtDateShort, fmtDollarSigned, fmtNum, fmtPctFixed, fmtPctInt, fmtSigned, fmtUsdMillionsCompact, fmtVolumeCompact, isFiniteNum, logoUrl, shortQuarter, showToast, signClass } from "./utils.js";
 import { syncActiveWatch } from "./watchlist.js";
 
 // --- Upcoming Earnings Left Rail ---
@@ -155,7 +155,11 @@ export async function loadEarningsReport(rawTicker, quarters = 12, refresh = fal
 
   // Only fetch Quarterly Financials on new ticker or explicit refresh (not when changing Earnings Q window)
   if (!isSameTicker || refresh) {
-    loadFundamentals(ticker, refresh);
+    loadFundamentals(ticker, refresh, () => {
+      if (state.currentReport && state.currentReport.ticker === ticker) {
+        renderHeroContextStrip(state.currentReport);
+      }
+    });
   }
 
   $("earnings-error").classList.add("hidden");
@@ -254,6 +258,163 @@ export function initProMetricsToggle() {
   });
 }
 
+export function renderHeroContextStrip(report) {
+  const metaTagsEl = $("hero-meta-tags");
+  const stripEl = $("hero-context-strip");
+  const metricsEl = $("hero-ctx-metrics");
+  const w52El = $("hero-52w-wrap");
+  if (!stripEl || !metricsEl || !w52El) return;
+
+  const baseCtx = report && report.context && typeof report.context === "object" ? { ...report.context } : {};
+
+  // Overlay freshest individual 8Q SEC fundamentals if already loaded for this ticker
+  const fund =
+    state.currentFundamentals && state.currentFundamentals.ticker === report.ticker
+      ? state.currentFundamentals
+      : null;
+  if (fund && fund.summary) {
+    if (isFiniteNum(fund.summary.latest_revenue_yoy_pct)) {
+      baseCtx.revenue_yoy_pct = Number(fund.summary.latest_revenue_yoy_pct);
+    }
+    if (isFiniteNum(fund.summary.latest_net_margin_pct)) {
+      baseCtx.net_margin_pct = Number(fund.summary.latest_net_margin_pct);
+    }
+    if (isFiniteNum(fund.summary.latest_gross_margin_pct)) {
+      baseCtx.gross_margin_pct = Number(fund.summary.latest_gross_margin_pct);
+    }
+    if (Array.isArray(fund.quarters) && fund.quarters.length) {
+      const latestQ = [...fund.quarters].sort((a, b) =>
+        String(b.period_end || "").localeCompare(String(a.period_end || ""))
+      )[0];
+      if (latestQ && isFiniteNum(latestQ.operating_margin_pct)) {
+        baseCtx.operating_margin_pct = Number(latestQ.operating_margin_pct);
+      }
+    }
+  }
+
+  // Identity metadata line (Sector · Country · IPO YYYY)
+  if (metaTagsEl) {
+    const tags = [];
+    if (baseCtx.sector && baseCtx.sector !== "Other") {
+      tags.push(tSector(baseCtx.sector));
+    } else if (baseCtx.industry) {
+      tags.push(baseCtx.industry);
+    }
+    if (baseCtx.country) {
+      tags.push(tCountry(baseCtx.country));
+    }
+    if (isFiniteNum(baseCtx.ipo_year)) {
+      tags.push(t("earnings.ctx.ipo", { year: Math.trunc(Number(baseCtx.ipo_year)) }));
+    }
+    if (tags.length) {
+      metaTagsEl.innerHTML = tags
+        .map((txt) => `<span class="hero-meta-tag">${escapeHtml(txt)}</span>`)
+        .join('<span class="hero-meta-sep" aria-hidden="true">·</span>');
+      metaTagsEl.classList.remove("hidden");
+    } else {
+      metaTagsEl.innerHTML = "";
+      metaTagsEl.classList.add("hidden");
+    }
+  }
+
+  // Compact hairline valuation & fundamental strip
+  const items = [];
+  if (isFiniteNum(baseCtx.market_cap_musd) && Number(baseCtx.market_cap_musd) > 0) {
+    items.push({ lbl: t("earnings.ctx.mcap"), val: fmtUsdMillionsCompact(baseCtx.market_cap_musd), cls: "", jump: false });
+  }
+  if (isFiniteNum(baseCtx.pe_ratio) && Number(baseCtx.pe_ratio) > 0) {
+    items.push({ lbl: t("earnings.ctx.pe"), val: `${Number(baseCtx.pe_ratio).toFixed(1)}x`, cls: "", jump: false });
+  }
+  if (isFiniteNum(baseCtx.ps_ratio) && Number(baseCtx.ps_ratio) > 0) {
+    items.push({ lbl: t("earnings.ctx.ps"), val: `${Number(baseCtx.ps_ratio).toFixed(1)}x`, cls: "", jump: false });
+  }
+  if (isFiniteNum(baseCtx.revenue_yoy_pct)) {
+    const yoy = Number(baseCtx.revenue_yoy_pct);
+    items.push({ lbl: t("earnings.ctx.rev_yoy"), val: fmtSigned(yoy, 1), cls: signClass(yoy), jump: true });
+  }
+  if (isFiniteNum(baseCtx.net_margin_pct)) {
+    const nm = Number(baseCtx.net_margin_pct);
+    items.push({ lbl: t("earnings.ctx.net_margin"), val: fmtPctFixed(nm, 1), cls: nm < 0 ? "neg" : "", jump: true });
+  }
+  if (isFiniteNum(baseCtx.gross_margin_pct)) {
+    items.push({ lbl: t("earnings.ctx.gross_margin"), val: fmtPctFixed(baseCtx.gross_margin_pct, 1), cls: "", jump: true });
+  }
+  if (isFiniteNum(baseCtx.volume) && Number(baseCtx.volume) > 0) {
+    items.push({ lbl: t("earnings.ctx.vol"), val: fmtVolumeCompact(baseCtx.volume), cls: "", jump: false });
+  }
+  if (isFiniteNum(baseCtx.return_1y_pct)) {
+    const r1y = Number(baseCtx.return_1y_pct);
+    items.push({ lbl: t("earnings.ctx.ret_1y"), val: fmtSigned(r1y, 1), cls: signClass(r1y), jump: false });
+  }
+
+  if (items.length) {
+    const jumpTitle = escapeHtml(t("earnings.ctx.jump_fin"));
+    metricsEl.innerHTML = items
+      .map((it) => {
+        if (it.jump) {
+          return `<button type="button" class="hero-ctx-item hero-ctx-btn" data-jump-fundamentals="1" title="${jumpTitle}">
+            <span class="hero-ctx-lbl">${escapeHtml(it.lbl)}</span>
+            <span class="hero-ctx-val mono ${it.cls}">${escapeHtml(it.val)}</span>
+          </button>`;
+        }
+        return `<div class="hero-ctx-item">
+          <span class="hero-ctx-lbl">${escapeHtml(it.lbl)}</span>
+          <span class="hero-ctx-val mono ${it.cls}">${escapeHtml(it.val)}</span>
+        </div>`;
+      })
+      .join("");
+    metricsEl.querySelectorAll("[data-jump-fundamentals]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const panel = $("fundamentals-panel");
+        if (!panel) return;
+        panel.scrollIntoView({ behavior: "smooth", block: "start" });
+        panel.classList.remove("is-highlighted");
+        void panel.offsetWidth;
+        panel.classList.add("is-highlighted");
+        setTimeout(() => panel.classList.remove("is-highlighted"), 1300);
+      });
+    });
+  } else {
+    metricsEl.innerHTML = "";
+  }
+
+  // Mini 52-week range gauge (context for pre-earnings positioning)
+  const wLow = isFiniteNum(baseCtx.week52_low) ? Number(baseCtx.week52_low) : null;
+  const wHigh = isFiniteNum(baseCtx.week52_high) ? Number(baseCtx.week52_high) : null;
+  const spot = isFiniteNum(report.spot_price) ? Number(report.spot_price) : null;
+  if (wLow !== null && wHigh !== null && wHigh > wLow && spot !== null) {
+    const pctPos = Math.max(0, Math.min(100, ((spot - wLow) / (wHigh - wLow)) * 100));
+    const distHigh = isFiniteNum(baseCtx.pct_from_52w_high)
+      ? Number(baseCtx.pct_from_52w_high)
+      : Math.min(0, ((spot - wHigh) / wHigh) * 100);
+    const distText =
+      distHigh >= -0.5
+        ? t("earnings.ctx.w52_at_high")
+        : t("earnings.ctx.w52_from_high", { pct: distHigh.toFixed(1) });
+    w52El.innerHTML = `
+      <div class="hero-52w-head">
+        <span class="hero-ctx-lbl">${escapeHtml(t("earnings.ctx.w52_label"))}</span>
+        <span class="hero-52w-dist mono ${distHigh >= -5 ? "is-near-high" : ""}">${escapeHtml(distText)}</span>
+      </div>
+      <div class="hero-52w-bar-row">
+        <span class="hero-52w-bound mono">$${wLow.toFixed(2)}</span>
+        <div class="hero-52w-track" aria-hidden="true">
+          <span class="hero-52w-fill" style="width:${pctPos.toFixed(1)}%"></span>
+          <span class="hero-52w-dot" style="left:${pctPos.toFixed(1)}%"></span>
+        </div>
+        <span class="hero-52w-bound mono">$${wHigh.toFixed(2)}</span>
+      </div>
+    `;
+    w52El.classList.remove("hidden");
+  } else {
+    w52El.innerHTML = "";
+    w52El.classList.add("hidden");
+  }
+
+  const showStrip = items.length > 0 || !w52El.classList.contains("hidden");
+  stripEl.classList.toggle("hidden", !showStrip);
+}
+
 export function renderEarningsReport(report) {
   const s = report.summary || {};
   const opt = report.options_implied || null;
@@ -302,15 +463,19 @@ export function renderEarningsReport(report) {
   // v3.0 Hero Countdown Ring + Live Change Badge + Smart Verdict Pill + Expected Price Range Cone
   const chgBadge = $("hero-chg-badge");
   const qInfo = state.tickerQuotes[report.ticker] || null;
+  const ctxChg = report.context && isFiniteNum(report.context.change_pct) ? Number(report.context.change_pct) : null;
+  const liveChg = qInfo && isFiniteNum(qInfo.change_pct) ? Number(qInfo.change_pct) : ctxChg;
   if (chgBadge) {
-    if (qInfo && isFiniteNum(qInfo.change_pct)) {
-      chgBadge.textContent = fmtSigned(qInfo.change_pct, 2);
-      chgBadge.className = `hero-chg-pill mono ${signClass(qInfo.change_pct)}`;
+    if (liveChg !== null) {
+      chgBadge.textContent = fmtSigned(liveChg, 2);
+      chgBadge.className = `hero-chg-pill mono ${signClass(liveChg)}`;
       chgBadge.classList.remove("hidden");
     } else {
       chgBadge.classList.add("hidden");
     }
   }
+
+  renderHeroContextStrip(report);
 
   const ringEl = $("hero-countdown-ring");
   if (ringEl) {

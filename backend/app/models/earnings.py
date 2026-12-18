@@ -96,6 +96,31 @@ class OptionsImpliedMove(BaseModel):
     )
 
 
+class TickerContext(BaseModel):
+    """Lightweight valuation, profitability, profile, and 52W range context for the Earnings hero."""
+
+    sector: str | None = None
+    industry: str | None = None
+    country: str | None = None
+    ipo_year: int | None = None
+    change_pct: float | None = None
+    market_cap_musd: float | None = None
+    volume: int | None = None
+    pe_ratio: float | None = None
+    ps_ratio: float | None = None
+    revenue_yoy_pct: float | None = None
+    net_margin_pct: float | None = None
+    gross_margin_pct: float | None = None
+    operating_margin_pct: float | None = None
+    cash_musd: float | None = None
+    ttm_revenue_musd: float | None = None
+    ttm_net_income_musd: float | None = None
+    week52_high: float | None = None
+    week52_low: float | None = None
+    pct_from_52w_high: float | None = None
+    return_1y_pct: float | None = None
+
+
 class EarningsReportResponse(BaseModel):
     ticker: str
     company_name: str | None = None
@@ -105,6 +130,7 @@ class EarningsReportResponse(BaseModel):
     cached: bool = False
     summary: EarningsSummary
     options_implied: OptionsImpliedMove | None = None
+    context: TickerContext | None = None
     events: list[EarningsEvent]
 
 

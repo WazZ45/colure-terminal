@@ -32,6 +32,7 @@ from app.models.earnings import (
     OptionsImpliedMove,
     ScreenerResponse,
     ScreenerRow,
+    TickerContext,
     UpcomingEarningsItem,
     UpcomingEarningsResponse,
 )
@@ -41,6 +42,7 @@ from app.services.analytics import (
     classify_options_valuation,
     compute_earnings_events,
     compute_earnings_summary,
+    compute_price_context,
     decompose_pure_earnings_move,
     solve_implied_volatility,
 )
@@ -477,11 +479,150 @@ def _compute_atm_greeks(
     )
 
 
+def _read_single_cache_entry(
+    cache: SQLiteCache | None,
+    cache_key: str,
+    sym: str,
+) -> dict[str, Any]:
+    if cache is None:
+        return {}
+    getter = getattr(cache, "get_json_field", None)
+    if callable(getter):
+        entry = getter(cache_key, sym, allow_stale=True)
+        return entry if isinstance(entry, dict) else {}
+    return {}
+
+
+def _lookup_cached_ticker_context(
+    ticker_symbol: str,
+    cache: SQLiteCache | None,
+    *,
+    existing: TickerContext | None = None,
+    price_ctx: dict[str, float | None] | None = None,
+) -> tuple[TickerContext | None, str | None]:
+    """
+    Build a lightweight ``TickerContext`` for a single ticker strictly from local
+    SQLite cache (``json_extract`` ~150 bytes/key — zero multi-MB JSON parse)
+    merged with optional bar-derived 52W range metrics.
+    """
+    sym = ticker_symbol.strip().upper()
+    dir_entry = _read_single_cache_entry(cache, MARKET_DIRECTORY_CACHE_KEY, sym)
+
+    from app.services.sec_bulk_frames import SEC_BULK_FUNDAMENTALS_CACHE_KEY
+
+    bulk_entry = _read_single_cache_entry(cache, SEC_BULK_FUNDAMENTALS_CACHE_KEY, sym)
+
+    # Start with existing / bar-derived values so 52W metrics persist on cached reads
+    base = existing.model_dump() if existing is not None else {}
+    if price_ctx:
+        for k, v in price_ctx.items():
+            if v is not None:
+                base[k] = v
+
+    fallback_name: str | None = None
+    if dir_entry:
+        raw_name = dir_entry.get("name")
+        if isinstance(raw_name, str) and raw_name.strip():
+            fallback_name = raw_name.strip()
+        mc_val = dir_entry.get("mc")
+        if isinstance(mc_val, (int, float)) and mc_val > 0:
+            base["market_cap_musd"] = float(mc_val)
+        vol_val = dir_entry.get("vol")
+        if isinstance(vol_val, (int, float)) and vol_val >= 0:
+            base["volume"] = int(vol_val)
+        chg_val = dir_entry.get("chg")
+        if isinstance(chg_val, (int, float)):
+            base["change_pct"] = float(chg_val)
+        ind_val = dir_entry.get("ind")
+        if isinstance(ind_val, str) and ind_val.strip():
+            base["industry"] = ind_val.strip()
+        ctry_val = dir_entry.get("ctry")
+        if isinstance(ctry_val, str) and ctry_val.strip():
+            base["country"] = ctry_val.strip()
+        ipo_val = dir_entry.get("ipo")
+        if isinstance(ipo_val, int):
+            base["ipo_year"] = ipo_val
+        nasdaq_sec = dir_entry.get("sec") if isinstance(dir_entry.get("sec"), str) else None
+        base["sector"] = get_ticker_sector(sym, fallback_nasdaq_sector=nasdaq_sec)
+    elif sym in WATCHLIST_SECTORS:
+        base["sector"] = WATCHLIST_SECTORS[sym]
+
+    if bulk_entry:
+        if isinstance(bulk_entry.get("ttm_rev"), (int, float)):
+            base["ttm_revenue_musd"] = float(bulk_entry["ttm_rev"])
+        if isinstance(bulk_entry.get("ttm_ni"), (int, float)):
+            base["ttm_net_income_musd"] = float(bulk_entry["ttm_ni"])
+        if isinstance(bulk_entry.get("yoy"), (int, float)):
+            base["revenue_yoy_pct"] = float(bulk_entry["yoy"])
+        if isinstance(bulk_entry.get("nm"), (int, float)):
+            base["net_margin_pct"] = float(bulk_entry["nm"])
+        if isinstance(bulk_entry.get("gm"), (int, float)):
+            base["gross_margin_pct"] = float(bulk_entry["gm"])
+        if isinstance(bulk_entry.get("om"), (int, float)):
+            base["operating_margin_pct"] = float(bulk_entry["om"])
+        if isinstance(bulk_entry.get("cash"), (int, float)) and bulk_entry["cash"] >= 0:
+            base["cash_musd"] = float(bulk_entry["cash"])
+
+    # Overlay fresher individual 8Q SEC fundamentals if already cached for this ticker
+    if cache is not None:
+        fund_payload, _ = cache.get_with_meta(f"sec:fundamentals:{sym}:q8")
+        if isinstance(fund_payload, dict):
+            fsum = fund_payload.get("summary")
+            if isinstance(fsum, dict):
+                if isinstance(fsum.get("latest_revenue_yoy_pct"), (int, float)):
+                    base["revenue_yoy_pct"] = float(fsum["latest_revenue_yoy_pct"])
+                if isinstance(fsum.get("latest_net_margin_pct"), (int, float)):
+                    base["net_margin_pct"] = float(fsum["latest_net_margin_pct"])
+                if isinstance(fsum.get("latest_gross_margin_pct"), (int, float)):
+                    base["gross_margin_pct"] = float(fsum["latest_gross_margin_pct"])
+            fquarters = fund_payload.get("quarters")
+            if isinstance(fquarters, list) and fquarters:
+                latest_fq = max(
+                    (q for q in fquarters if isinstance(q, dict)),
+                    key=lambda q: str(q.get("period_end") or ""),
+                    default=None,
+                )
+                if isinstance(latest_fq, dict) and isinstance(latest_fq.get("operating_margin_pct"), (int, float)):
+                    base["operating_margin_pct"] = float(latest_fq["operating_margin_pct"])
+                if (base.get("ttm_revenue_musd") is None or base.get("ttm_net_income_musd") is None) and len(fquarters) >= 4:
+                    sorted_q = sorted(
+                        (q for q in fquarters if isinstance(q, dict)),
+                        key=lambda q: str(q.get("period_end") or ""),
+                        reverse=True,
+                    )[:4]
+                    q_revs = [q.get("revenue_musd") for q in sorted_q]
+                    if base.get("ttm_revenue_musd") is None and all(isinstance(x, (int, float)) for x in q_revs):
+                        base["ttm_revenue_musd"] = sum(float(x) for x in q_revs)
+                    q_nis = [q.get("net_income_musd") for q in sorted_q]
+                    if base.get("ttm_net_income_musd") is None and all(isinstance(x, (int, float)) for x in q_nis):
+                        base["ttm_net_income_musd"] = sum(float(x) for x in q_nis)
+
+    mc_musd = base.get("market_cap_musd")
+    ttm_ni = base.get("ttm_net_income_musd")
+    ttm_rev = base.get("ttm_revenue_musd")
+    if isinstance(mc_musd, (int, float)) and mc_musd > 0:
+        if isinstance(ttm_ni, (int, float)) and ttm_ni > 0:
+            raw_pe = mc_musd / ttm_ni
+            if 0.1 <= raw_pe <= 999.0:
+                base["pe_ratio"] = round(raw_pe, 2)
+        if isinstance(ttm_rev, (int, float)) and ttm_rev > 0:
+            raw_ps = mc_musd / ttm_rev
+            if 0.01 <= raw_ps <= 500.0:
+                base["ps_ratio"] = round(raw_ps, 2)
+
+    has_any = any(v is not None for v in base.values())
+    if not has_any:
+        return None, fallback_name
+    return TickerContext.model_validate(base), fallback_name
+
+
 def _hydrate_cached_report(
     cached_payload: dict[str, Any],
     cache: SQLiteCache | None = None,
+    *,
+    include_context: bool = True,
 ) -> EarningsReportResponse:
-    """Validate a cached report payload and hydrate missing ATM Greeks & company name locally."""
+    """Validate a cached report payload and hydrate missing ATM Greeks, company name & context locally."""
     payload = dict(cached_payload)
     payload["cached"] = True
     report = EarningsReportResponse.model_validate(payload)
@@ -489,6 +630,12 @@ def _hydrate_cached_report(
         from app.services.providers.sec_earnings_fast import lookup_cached_company_name
 
         report.company_name = lookup_cached_company_name(report.ticker, cache)
+    if include_context and cache is not None:
+        ctx, dir_name = _lookup_cached_ticker_context(report.ticker, cache, existing=report.context)
+        if ctx is not None:
+            report.context = ctx
+        if report.company_name is None and dir_name:
+            report.company_name = dir_name
     oi = report.options_implied
     if oi is not None and oi.atm_greeks is None and oi.post_earnings_atm_iv is not None:
         oi.atm_greeks = _compute_atm_greeks(
@@ -1252,7 +1399,7 @@ class EarningsService:
                     continue
 
                 try:
-                    report = _hydrate_cached_report(cached_payload, self.cache)
+                    report = _hydrate_cached_report(cached_payload, self.cache, include_context=False)
                 except Exception as exc:
                     logger.warning("Skipping invalid cached report for %s in screener: %s", sym, exc)
                     continue
@@ -1657,6 +1804,7 @@ class EarningsService:
 
         events = compute_earnings_events(bars, releases, max_quarters=quarters)
         summary = compute_earnings_summary(events)
+        price_ctx = compute_price_context(bars)
 
         spot_price = round(bars[-1].close, 2)
         options_implied = self._build_options_implied(
@@ -1670,15 +1818,23 @@ class EarningsService:
 
         from app.services.providers.sec_earnings_fast import lookup_cached_company_name
 
+        ticker_ctx, dir_name = _lookup_cached_ticker_context(
+            ticker_symbol,
+            self.cache,
+            price_ctx=price_ctx,
+        )
+        company_name = lookup_cached_company_name(ticker_symbol, self.cache) or dir_name
+
         return EarningsReportResponse(
             ticker=ticker_symbol,
-            company_name=lookup_cached_company_name(ticker_symbol, self.cache),
+            company_name=company_name,
             as_of=bars[-1].trading_date.isoformat(),
             spot_price=spot_price,
             quarters_analyzed=len(events),
             cached=False,
             summary=summary,
             options_implied=options_implied,
+            context=ticker_ctx,
             events=events,
         )
 

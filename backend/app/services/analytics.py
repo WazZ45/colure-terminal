@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal, Sequence
 
 import numpy as np
@@ -32,6 +32,58 @@ class DailyBar:
     trading_date: date
     open: float
     close: float
+    high: float | None = None
+    low: float | None = None
+
+
+def compute_price_context(bars: Sequence[DailyBar]) -> dict[str, float | None]:
+    """Compute trailing 52-week high/low range and 1-year return from daily OHLC bars."""
+    if not bars:
+        return {
+            "week52_high": None,
+            "week52_low": None,
+            "pct_from_52w_high": None,
+            "return_1y_pct": None,
+        }
+
+    latest = bars[-1]
+    spot = latest.close
+    cutoff_52w = latest.trading_date - timedelta(days=365)
+    window = [b for b in bars if b.trading_date >= cutoff_52w]
+    if not window:
+        window = list(bars)
+
+    highs = [
+        b.high if (b.high is not None and math.isfinite(b.high) and b.high > 0) else b.close
+        for b in window
+        if math.isfinite(b.close) and b.close > 0
+    ]
+    lows = [
+        b.low if (b.low is not None and math.isfinite(b.low) and b.low > 0) else b.close
+        for b in window
+        if math.isfinite(b.close) and b.close > 0
+    ]
+
+    w52_high = round(max(highs), 2) if highs else None
+    w52_low = round(min(lows), 2) if lows else None
+    pct_from_high: float | None = None
+    if w52_high is not None and w52_high > 0 and math.isfinite(spot) and spot > 0:
+        # Avoid tiny positive floating noise when spot slightly equals adjusted close
+        raw_dist = (spot - w52_high) / w52_high * 100.0
+        pct_from_high = round(min(0.0, raw_dist), 2)
+
+    return_1y: float | None = None
+    base_candidates = [b for b in bars if b.trading_date <= cutoff_52w and math.isfinite(b.close) and b.close > 0]
+    ref_bar = base_candidates[-1] if base_candidates else (window[0] if len(window) >= 180 else None)
+    if ref_bar is not None and ref_bar.close > 0 and math.isfinite(spot) and spot > 0:
+        return_1y = round((spot - ref_bar.close) / ref_bar.close * 100.0, 2)
+
+    return {
+        "week52_high": w52_high,
+        "week52_low": w52_low,
+        "pct_from_52w_high": pct_from_high,
+        "return_1y_pct": return_1y,
+    }
 
 
 @dataclass(frozen=True)

@@ -96,6 +96,15 @@ export function fmtUsdMillionsCompact(val) {
   return `${sign}$${Math.round(abs)}M`;
 }
 
+export function fmtVolumeCompact(val) {
+  if (!isFiniteNum(val) || Number(val) < 0) return "";
+  const v = Number(val);
+  if (v >= 1_000_000_000) return `${(v / 1_000_000_000).toFixed(2)}B`;
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
+  if (v >= 1_000) return `${Math.round(v / 1_000)}K`;
+  return String(Math.round(v));
+}
+
 export function niceCeiling(val) {
   if (!Number.isFinite(val) || val <= 0) return 100;
   const exp = Math.floor(Math.log10(val));

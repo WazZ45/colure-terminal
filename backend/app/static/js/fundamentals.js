@@ -11,7 +11,7 @@ let fundamentalsAbortController = null;
 
 let fundamentalsRequestSeq = 0;
 
-export async function loadFundamentals(ticker, refresh = false) {
+export async function loadFundamentals(ticker, refresh = false, onLoaded = null) {
   if (fundamentalsAbortController) {
     fundamentalsAbortController.abort();
   }
@@ -51,6 +51,7 @@ export async function loadFundamentals(ticker, refresh = false) {
     if (reqId !== fundamentalsRequestSeq) return;
     state.currentFundamentals = data;
     renderFundamentals(data);
+    if (typeof onLoaded === "function") onLoaded(data);
   } catch (err) {
     if (err && err.name === "AbortError") return;
     if (reqId !== fundamentalsRequestSeq) return;
