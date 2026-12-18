@@ -247,8 +247,8 @@
   position: absolute;
   pointer-events: none;
   z-index: 30;
-  background-color: #13161B;
-  border: 1px solid #323946;
+  background-color: #121418;
+  border: 1px solid #323744;
   border-radius: var(--radius-sm);
   padding: 8px 10px;
   font-size: 11px;

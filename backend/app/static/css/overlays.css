@@ -132,11 +132,11 @@
   gap: 8px;
 }
 
-/* Structured Dark Charcoal Skeleton Shimmer (#161A21 -> #1E242E) */
+/* Structured Pure Carbon Skeleton Shimmer (#16181E -> #1F232B) */
 .skel,
 .skeleton-row,
 .skeleton-table-row > span {
-  background: linear-gradient(90deg, #161A21 25%, #1E242E 50%, #161A21 75%);
+  background: linear-gradient(90deg, #16181E 25%, #1F232B 50%, #16181E 75%);
   background-size: 200% 100%;
   animation: shimmer 1.35s ease-in-out infinite;
 }
@@ -318,8 +318,8 @@
 .toast {
   pointer-events: auto;
   width: 100%;
-  background-color: #13161B;
-  border: 1px solid #323946;
+  background-color: #121418;
+  border: 1px solid #323744;
   border-left: 2px solid var(--amber);
   border-radius: var(--radius-sm);
   padding: 8px 10px;
@@ -393,7 +393,7 @@
 .modal-backdrop {
   position: absolute;
   inset: 0;
-  background-color: rgba(13, 15, 18, 0.82);
+  background-color: rgba(10, 11, 14, 0.80);
 }
 
 .modal-dialog {

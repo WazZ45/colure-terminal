@@ -2,37 +2,37 @@
 
 :root {
   color-scheme: dark;
-  /* Obsidian Craft Dark Surface Stepping (zero pure #000, zero neon glows) */
-  --bg-base: #0D0F12;
-  --bg-surface-1: #13161B;
-  --bg-surface-2: #1A1E25;
-  --bg-zebra: #151920;
-  --bg-input: #0F1216;
-  --border: #252A34;
-  --border-subtle: #1D222B;
-  --border-strong: #323946;
+  /* Pure Carbon Dark Surface Stepping (neutral graphite-black, zero neon glare) */
+  --bg-base: #0A0B0E;
+  --bg-surface-1: #121418;
+  --bg-surface-2: #1A1D23;
+  --bg-zebra: #14171C;
+  --bg-input: #0D0F13;
+  --border: #242830;
+  --border-subtle: #1B1E25;
+  --border-strong: #323744;
 
-  /* High-Contrast Fintech Palette */
-  --text-primary: #F1F3F7;
-  --text-secondary: #8A94A6;
-  --text-muted: #5F6878;
+  /* Refined Institutional Contrast Palette */
+  --text-primary: #F4F5F7;
+  --text-secondary: #9BA3B0;
+  --text-muted: #727B8B;
 
-  --pos: #00DC82;
-  --pos-bg: rgba(0, 220, 130, 0.12);
-  --pos-border: rgba(0, 220, 130, 0.34);
+  --pos: #10B981;
+  --pos-bg: rgba(16, 185, 129, 0.12);
+  --pos-border: rgba(16, 185, 129, 0.30);
 
-  --neg: #FF5470;
-  --neg-bg: rgba(255, 84, 112, 0.12);
-  --neg-border: rgba(255, 84, 112, 0.34);
+  --neg: #F43F5E;
+  --neg-bg: rgba(244, 63, 94, 0.12);
+  --neg-border: rgba(244, 63, 94, 0.30);
 
-  --amber: #F5B841;
-  --amber-bg: rgba(245, 184, 65, 0.11);
-  --amber-border: rgba(245, 184, 65, 0.38);
+  --amber: #F59E0B;
+  --amber-bg: rgba(245, 158, 11, 0.12);
+  --amber-border: rgba(245, 158, 11, 0.32);
 
-  --accent-pill-bg: #00DC82;
-  --accent-pill-text: #06130D;
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.32), 0 8px 24px rgba(0, 0, 0, 0.18);
-  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.055);
+  --accent-pill-bg: #F4F5F7;
+  --accent-pill-text: #0A0B0E;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.42), 0 8px 24px rgba(0, 0, 0, 0.24);
+  --surface-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.045);
   --radius-sm: 7px;
   --radius-md: 12px;
   --radius-lg: 14px;

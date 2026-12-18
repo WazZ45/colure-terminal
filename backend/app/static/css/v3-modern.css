@@ -721,26 +721,26 @@
 }
 
 .chart-tooltip {
-  background-color: #13161B;
-  border: 1px solid #323946;
-  color: #F1F3F7;
+  background-color: #121418;
+  border: 1px solid #323744;
+  color: #F4F5F7;
   border-radius: 10px;
   padding: 10px 12px;
 }
 
 .chart-tooltip .tt-head {
-  color: #F1F3F7;
-  border-bottom-color: #252A34;
+  color: #F4F5F7;
+  border-bottom-color: #242830;
 }
 
 .chart-tooltip .tt-row,
 .chart-tooltip .tt-primary-lbl,
 .chart-tooltip .tt-head-sub {
-  color: #9CA6B8;
+  color: #9BA3B0;
 }
 
 .chart-tooltip .tt-primary {
-  border-bottom-color: #252A34;
+  border-bottom-color: #242830;
 }
 
 /* --- Tactile IV Crush & Straddle Lab (3 P&L Tiles + Visual Breakeven Bar) --- */
@@ -1072,24 +1072,29 @@
   color: #475569;
 }
 
-:root[data-theme="light"] .screener-universe-tabs,
-:root[data-theme="light"] .screener-cat-tabs,
-:root[data-theme="light"] .screener-view-tabs {
+.screener-universe-tabs,
+.screener-cat-tabs,
+.screener-view-tabs {
   border-radius: var(--radius-pill);
   padding: 3px;
 }
 
-:root[data-theme="light"] .screener-univ-tab,
-:root[data-theme="light"] .screener-cat-tab,
-:root[data-theme="light"] .screener-view-tab {
+.screener-univ-tab,
+.screener-cat-tab,
+.screener-view-tab {
   border-radius: var(--radius-pill);
 }
 
-:root[data-theme="light"] .screener-univ-tab.active,
-:root[data-theme="light"] .screener-view-tab.active {
+.screener-univ-tab.active,
+.screener-view-tab.active {
   background-color: var(--accent-pill-bg);
   color: var(--accent-pill-text);
   box-shadow: none;
+}
+
+.screener-univ-tab.active .screener-univ-count {
+  background-color: rgba(10, 11, 14, 0.14);
+  color: var(--accent-pill-text);
 }
 
 :root[data-theme="light"] .screener-univ-tab.active .screener-univ-count {

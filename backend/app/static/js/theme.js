@@ -45,19 +45,19 @@ export function getChartPalette() {
     };
   }
   return {
-    pos: "#00DC82",
-    neg: "#FF5470",
-    amber: "#F5B841",
-    amberBandFill: "#E5A93B",
+    pos: "#10B981",
+    neg: "#F43F5E",
+    amber: "#F59E0B",
+    amberBandFill: "#F59E0B",
     amberBandOpacity: "0.09",
     grid: "rgba(255, 255, 255, 0.055)",
-    zeroLine: "#323946",
-    axisText: "#6B7689",
-    xText: "#8A94A6",
-    valStroke: "#13161B",
-    neutralSpark: "#8A94A6",
-    fundBar: "#F5B841",
-    fundValText: "#F1F3F7",
+    zeroLine: "#323744",
+    axisText: "#727B8B",
+    xText: "#9BA3B0",
+    valStroke: "#121418",
+    neutralSpark: "#9BA3B0",
+    fundBar: "#F59E0B",
+    fundValText: "#F4F5F7",
   };
 }
 
