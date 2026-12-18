@@ -247,15 +247,15 @@
   position: absolute;
   pointer-events: none;
   z-index: 30;
-  background-color: #121418;
-  border: 1px solid #323744;
+  background-color: #111827;
+  border: 1px solid #32435F;
   border-radius: var(--radius-sm);
   padding: 8px 10px;
   font-size: 11px;
   color: var(--text-primary);
   min-width: 196px;
   max-width: 248px;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.78);
+  box-shadow: 0 10px 24px rgba(2, 6, 23, 0.78);
 }
 
 .tt-head {

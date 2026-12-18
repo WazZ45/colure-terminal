@@ -50,14 +50,14 @@ export function getChartPalette() {
     amber: "#F59E0B",
     amberBandFill: "#F59E0B",
     amberBandOpacity: "0.09",
-    grid: "rgba(255, 255, 255, 0.055)",
-    zeroLine: "#323744",
-    axisText: "#727B8B",
-    xText: "#9BA3B0",
-    valStroke: "#121418",
-    neutralSpark: "#9BA3B0",
-    fundBar: "#F59E0B",
-    fundValText: "#F4F5F7",
+    grid: "rgba(148, 163, 184, 0.08)",
+    zeroLine: "#32435F",
+    axisText: "#7C8FA8",
+    xText: "#94A3B8",
+    valStroke: "#111827",
+    neutralSpark: "#94A3B8",
+    fundBar: "#3B82F6",
+    fundValText: "#F1F5F9",
   };
 }
 

@@ -721,26 +721,26 @@
 }
 
 .chart-tooltip {
-  background-color: #121418;
-  border: 1px solid #323744;
-  color: #F4F5F7;
+  background-color: #111827;
+  border: 1px solid #32435F;
+  color: #F1F5F9;
   border-radius: 10px;
   padding: 10px 12px;
 }
 
 .chart-tooltip .tt-head {
-  color: #F4F5F7;
-  border-bottom-color: #242830;
+  color: #F1F5F9;
+  border-bottom-color: #233046;
 }
 
 .chart-tooltip .tt-row,
 .chart-tooltip .tt-primary-lbl,
 .chart-tooltip .tt-head-sub {
-  color: #9BA3B0;
+  color: #94A3B8;
 }
 
 .chart-tooltip .tt-primary {
-  border-bottom-color: #242830;
+  border-bottom-color: #233046;
 }
 
 /* --- Tactile IV Crush & Straddle Lab (3 P&L Tiles + Visual Breakeven Bar) --- */
@@ -1093,12 +1093,7 @@
 }
 
 .screener-univ-tab.active .screener-univ-count {
-  background-color: rgba(10, 11, 14, 0.14);
-  color: var(--accent-pill-text);
-}
-
-:root[data-theme="light"] .screener-univ-tab.active .screener-univ-count {
-  background-color: rgba(255, 255, 255, 0.2);
+  background-color: rgba(255, 255, 255, 0.22);
   color: #FFFFFF;
 }
 

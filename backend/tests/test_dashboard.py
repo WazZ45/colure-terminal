@@ -408,10 +408,10 @@ def test_static_dashboard_assets_present_and_wired() -> None:
     assert "Greeks unavailable for this expiry" in app_js
     assert "AbortController" in app_js
     assert "--bg-base" in styles_css
-    assert "#0A0B0E" in styles_css
-    assert "#121418" in styles_css
-    assert "#1A1D23" in styles_css
-    assert "#242830" in styles_css
+    assert "#0B101B" in styles_css
+    assert "#111827" in styles_css
+    assert "#1A2334" in styles_css
+    assert "#233046" in styles_css
     assert "radial-gradient" not in styles_css
 
 
@@ -580,8 +580,8 @@ def test_static_dashboard_v4_skeletons_tooltips_responsive_toasts_and_no_jargon(
     assert 'id="macro-loading" class="skeleton-stack' in index_html
     assert 'id="fundamentals-loading" class="fundamentals-skeleton' in index_html
     assert 'id="screener-loading" class="panel table-panel skeleton-screener' in index_html
-    assert "#16181E" in styles_css
-    assert "#1F232B" in styles_css
+    assert "#151E30" in styles_css
+    assert "#1F2B42" in styles_css
     assert ".skeleton-chart-stage" in styles_css
     assert ".skeleton-bars" in styles_css
     assert ".skeleton-rev-bars" in styles_css
@@ -594,8 +594,8 @@ def test_static_dashboard_v4_skeletons_tooltips_responsive_toasts_and_no_jargon(
     assert 'tabindex="0"' in app_js
     assert ".bar-hit.is-active" in styles_css
     assert ".bar-slot-hit" in styles_css
-    assert "background-color: #121418;" in styles_css
-    assert "border: 1px solid #323744;" in styles_css
+    assert "background-color: #111827;" in styles_css
+    assert "border: 1px solid #32435F;" in styles_css
 
     # 3. Responsive tablet (<=1024px) & mobile (<=768px) layout + sticky first column + collapsible rails
     assert "@media (max-width: 1024px)" in styles_css
