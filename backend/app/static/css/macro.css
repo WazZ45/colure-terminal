@@ -23,6 +23,13 @@
   flex-wrap: wrap;
 }
 
+.macro-toolbar-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .seg-btn-custom {
   color: var(--amber);
 }

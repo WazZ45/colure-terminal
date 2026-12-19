@@ -1,0 +1,357 @@
+/* Catalyst Terminal — Cookie-Session Auth Modal, User Menu & Live Sync */
+
+import { t } from "./i18n.js";
+import { $, state } from "./state.js";
+import { showToast } from "./utils.js";
+
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+let authMode = "login";
+let authSubmitting = false;
+let watchlistSyncTimer = null;
+let authCallbacks = {
+  onSessionApplied: null,
+  onSessionCleared: null,
+};
+
+function getInitials(user) {
+  const source = String(user?.display_name || user?.email || "?").trim();
+  if (!source) return "?";
+  const parts = source.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+  return source.slice(0, 2).toUpperCase();
+}
+
+function setFormError(message) {
+  const errEl = $("auth-form-error");
+  if (!errEl) return;
+  if (!message) {
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+    return;
+  }
+  errEl.textContent = message;
+  errEl.classList.remove("hidden");
+}
+
+function setSubmitting(next) {
+  authSubmitting = Boolean(next);
+  const submitBtn = $("auth-submit-btn");
+  if (!submitBtn) return;
+  submitBtn.disabled = authSubmitting;
+  if (authSubmitting) {
+    submitBtn.textContent = t("auth.submitting");
+  } else {
+    submitBtn.textContent = authMode === "register" ? t("auth.create_account") : t("auth.sign_in");
+  }
+}
+
+function closeUserMenu() {
+  const menu = $("auth-user-menu");
+  const btn = $("auth-user-btn");
+  if (menu) menu.classList.add("hidden");
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+
+function applyAuthMode(nextMode) {
+  authMode = nextMode === "register" ? "register" : "login";
+  const isReg = authMode === "register";
+
+  const titleEl = $("auth-modal-title");
+  if (titleEl) {
+    titleEl.textContent = isReg ? t("auth.modal_title_register") : t("auth.modal_title_login");
+  }
+
+  const loginTab = $("auth-tab-login");
+  const regTab = $("auth-tab-register");
+  if (loginTab) {
+    loginTab.classList.toggle("active", !isReg);
+    loginTab.setAttribute("aria-pressed", !isReg ? "true" : "false");
+  }
+  if (regTab) {
+    regTab.classList.toggle("active", isReg);
+    regTab.setAttribute("aria-pressed", isReg ? "true" : "false");
+  }
+
+  const nameGroup = $("auth-name-group");
+  if (nameGroup) nameGroup.classList.toggle("hidden", !isReg);
+
+  const pwdInput = $("auth-password-input");
+  if (pwdInput) pwdInput.setAttribute("autocomplete", isReg ? "new-password" : "current-password");
+
+  const pwdHint = $("auth-password-hint");
+  if (pwdHint) pwdHint.classList.toggle("hidden", !isReg);
+
+  setSubmitting(authSubmitting);
+  setFormError("");
+}
+
+export function refreshAuthUi() {
+  const triggerBtn = $("auth-trigger-btn");
+  const signupBtn = $("auth-signup-btn");
+  const userWrap = $("auth-user-wrap");
+  const avatarEl = $("auth-user-avatar");
+  const nameEl = $("auth-user-name");
+  const menuNameEl = $("auth-menu-name");
+  const menuEmailEl = $("auth-menu-email");
+  const signedIn = Boolean(state.authUser);
+
+  if (triggerBtn) triggerBtn.classList.toggle("hidden", signedIn);
+  if (signupBtn) signupBtn.classList.toggle("hidden", signedIn);
+  if (userWrap) userWrap.classList.toggle("hidden", !signedIn);
+
+  if (signedIn && state.authUser) {
+    const displayName = state.authUser.display_name || state.authUser.email || "";
+    if (avatarEl) avatarEl.textContent = getInitials(state.authUser);
+    if (nameEl) nameEl.textContent = displayName;
+    if (menuNameEl) menuNameEl.textContent = displayName;
+    if (menuEmailEl) menuEmailEl.textContent = state.authUser.email || "";
+  } else {
+    closeUserMenu();
+  }
+
+  const hintKey = signedIn ? "rail.watch_hint_synced" : "rail.watch_hint";
+  const hintText = t(hintKey);
+  const hintBtn = $("watch-storage-hint");
+  const hintPopover = $("watch-storage-popover");
+  if (hintBtn) {
+    hintBtn.title = hintText;
+    hintBtn.setAttribute("aria-label", hintText);
+  }
+  if (hintPopover) {
+    hintPopover.textContent = hintText;
+  }
+
+  applyAuthMode(authMode);
+}
+
+export function isAuthModalOpen() {
+  const modal = $("auth-modal");
+  return Boolean(modal && !modal.classList.contains("hidden"));
+}
+
+export function openAuthModal(mode = "login") {
+  const modal = $("auth-modal");
+  if (!modal) return;
+  closeUserMenu();
+  applyAuthMode(mode);
+  modal.classList.remove("hidden");
+  const targetInput =
+    mode === "register" ? $("auth-name-input") || $("auth-email-input") : $("auth-email-input");
+  if (targetInput) {
+    setTimeout(() => targetInput.focus(), 20);
+  }
+}
+
+export function closeAuthModal() {
+  const modal = $("auth-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  setFormError("");
+  setSubmitting(false);
+}
+
+async function handleAuthSubmit(evt) {
+  evt.preventDefault();
+  if (authSubmitting) return;
+
+  const email = String($("auth-email-input")?.value || "").trim().toLowerCase();
+  const password = String($("auth-password-input")?.value || "");
+  const displayName = String($("auth-name-input")?.value || "").trim();
+
+  if (!email || !EMAIL_RE.test(email)) {
+    setFormError(t("auth.err_email"));
+    $("auth-email-input")?.focus();
+    return;
+  }
+  if (password.length < 8) {
+    setFormError(t("auth.err_password_short"));
+    $("auth-password-input")?.focus();
+    return;
+  }
+
+  setFormError("");
+  setSubmitting(true);
+
+  const isReg = authMode === "register";
+  const endpoint = isReg ? "/api/v1/auth/register" : "/api/v1/auth/login";
+  const payload = isReg
+    ? {
+        email,
+        password,
+        display_name: displayName,
+        guest_tickers: Array.isArray(state.pinnedTickers) ? state.pinnedTickers : [],
+        lang: state.lang === "tr" ? "tr" : "en",
+        theme: state.theme === "dark" ? "dark" : "light",
+      }
+    : {
+        email,
+        password,
+        guest_tickers: Array.isArray(state.pinnedTickers) ? state.pinnedTickers : [],
+      };
+
+  try {
+    const resp = await fetch(endpoint, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+
+    let data = null;
+    try {
+      data = await resp.json();
+    } catch {
+      data = null;
+    }
+
+    if (!resp.ok) {
+      const msg = (data && typeof data.detail === "string" && data.detail) || t("auth.err_generic");
+      setFormError(msg);
+      return;
+    }
+
+    if (data && data.authenticated && data.user) {
+      state.authUser = data.user;
+      state.authLoaded = true;
+      if ($("auth-password-input")) $("auth-password-input").value = "";
+      refreshAuthUi();
+      closeAuthModal();
+      const name = data.user.display_name || data.user.email;
+      showToast(
+        isReg ? t("auth.toast_registered", { name }) : t("auth.toast_signed_in", { name }),
+        "success"
+      );
+      if (typeof authCallbacks.onSessionApplied === "function") {
+        authCallbacks.onSessionApplied(data, { isExplicitAuth: true });
+      }
+    } else {
+      setFormError(t("auth.err_generic"));
+    }
+  } catch {
+    setFormError(t("auth.err_network"));
+  } finally {
+    setSubmitting(false);
+  }
+}
+
+async function handleLogout() {
+  closeUserMenu();
+  try {
+    await fetch("/api/v1/auth/logout", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+  } catch {
+    // Still clear local session view if network drops
+  }
+  if (watchlistSyncTimer) {
+    clearTimeout(watchlistSyncTimer);
+    watchlistSyncTimer = null;
+  }
+  state.authUser = null;
+  state.authLoaded = true;
+  refreshAuthUi();
+  showToast(t("auth.toast_signed_out"), "info");
+  if (typeof authCallbacks.onSessionCleared === "function") {
+    authCallbacks.onSessionCleared();
+  }
+}
+
+async function bootstrapSession() {
+  try {
+    const resp = await fetch("/api/v1/auth/me", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!resp.ok) {
+      state.authUser = null;
+      state.authLoaded = true;
+      refreshAuthUi();
+      return;
+    }
+    const data = await resp.json();
+    if (data && data.authenticated && data.user) {
+      state.authUser = data.user;
+      state.authLoaded = true;
+      refreshAuthUi();
+      if (typeof authCallbacks.onSessionApplied === "function") {
+        authCallbacks.onSessionApplied(data, { isExplicitAuth: false });
+      }
+    } else {
+      state.authUser = null;
+      state.authLoaded = true;
+      refreshAuthUi();
+    }
+  } catch {
+    state.authUser = null;
+    state.authLoaded = true;
+    refreshAuthUi();
+  }
+}
+
+export function syncAccountWatchlist(tickers) {
+  if (!state.authUser) return;
+  const snapshot = Array.isArray(tickers) ? tickers.slice(0, 50) : [];
+  if (watchlistSyncTimer) clearTimeout(watchlistSyncTimer);
+  watchlistSyncTimer = setTimeout(() => {
+    watchlistSyncTimer = null;
+    if (!state.authUser) return;
+    fetch("/api/v1/auth/watchlist", {
+      method: "PUT",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tickers: snapshot }),
+    }).catch(() => {
+      // Non-blocking background sync
+    });
+  }, 250);
+}
+
+export function syncAccountPreferences(patch) {
+  if (!state.authUser || !patch || typeof patch !== "object") return;
+  fetch("/api/v1/auth/preferences", {
+    method: "PUT",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(patch),
+  }).catch(() => {
+    // Non-blocking background sync
+  });
+}
+
+export function initAuth({ onSessionApplied = null, onSessionCleared = null } = {}) {
+  authCallbacks = { onSessionApplied, onSessionCleared };
+
+  $("auth-trigger-btn")?.addEventListener("click", () => openAuthModal("login"));
+  $("auth-signup-btn")?.addEventListener("click", () => openAuthModal("register"));
+  $("auth-modal-close-btn")?.addEventListener("click", closeAuthModal);
+  $("auth-modal-backdrop")?.addEventListener("click", closeAuthModal);
+  $("auth-tab-login")?.addEventListener("click", () => applyAuthMode("login"));
+  $("auth-tab-register")?.addEventListener("click", () => applyAuthMode("register"));
+  $("auth-form")?.addEventListener("submit", handleAuthSubmit);
+  $("auth-logout-btn")?.addEventListener("click", handleLogout);
+
+  $("auth-user-btn")?.addEventListener("click", (evt) => {
+    evt.stopPropagation();
+    const menu = $("auth-user-menu");
+    const btn = $("auth-user-btn");
+    if (!menu || !btn) return;
+    const isHidden = menu.classList.contains("hidden");
+    menu.classList.toggle("hidden", !isHidden);
+    btn.setAttribute("aria-expanded", isHidden ? "true" : "false");
+  });
+
+  document.addEventListener("click", (evt) => {
+    const wrap = $("auth-user-wrap");
+    if (wrap && !wrap.contains(evt.target)) {
+      closeUserMenu();
+    }
+  });
+
+  refreshAuthUi();
+  bootstrapSession();
+}

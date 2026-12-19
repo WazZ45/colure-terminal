@@ -21,52 +21,60 @@ export function buildMacroCardUrl(download = false) {
 
 export function syncTopbarCardActions() {
   const dlBtn = $("download-card-btn");
+  const macroDlBtn = $("macro-download-card-btn");
   const prevBtn = $("preview-card-btn");
 
-  if (state.activeTab === "screener" || state.activeTab === "calendar") {
-    dlBtn.setAttribute("href", "#");
-    dlBtn.removeAttribute("download");
-    dlBtn.setAttribute("tabindex", "-1");
-    dlBtn.classList.add("disabled");
-    dlBtn.setAttribute("aria-disabled", "true");
-    dlBtn.title = t("topbar.screener_png_disabled");
-    dlBtn.setAttribute("aria-label", t("topbar.screener_png_disabled"));
-    prevBtn.disabled = true;
-    prevBtn.title = t("topbar.screener_preview_disabled");
-    return;
-  }
-
-  if (state.activeTab === "macro") {
-    const enabled = Boolean(state.currentMacroReport) && !state.macroLoading;
-    const dlUrl = buildMacroCardUrl(true);
-    dlBtn.href = dlUrl;
-    dlBtn.setAttribute("download", `${state.macroEvent}_${state.macroAsset}_macro_card.png`);
-    const dlTitle = t("topbar.macro_png_title", { event: state.macroEvent, asset: state.macroAsset });
-    dlBtn.title = dlTitle;
-    dlBtn.setAttribute("aria-label", dlTitle);
+  if (dlBtn) {
+    const ticker = (state.currentReport && state.currentReport.ticker) || state.ticker;
+    const enabled = Boolean(state.currentReport) && !state.earningsLoading;
+    const safeTicker = encodeURIComponent(ticker);
+    const dlUrl = `/api/v1/earnings/${safeTicker}/card.png?download=true&quarters=${encodeURIComponent(state.quarters)}`;
+    if (enabled) {
+      dlBtn.href = dlUrl;
+      dlBtn.setAttribute("download", `${ticker}_earnings_card.png`);
+      dlBtn.removeAttribute("tabindex");
+    } else {
+      dlBtn.setAttribute("href", "#");
+      dlBtn.removeAttribute("download");
+      dlBtn.setAttribute("tabindex", "-1");
+    }
+    dlBtn.title = t("topbar.download_png_title");
+    dlBtn.setAttribute("aria-label", t("topbar.download_png_title"));
     dlBtn.classList.toggle("disabled", !enabled);
     dlBtn.setAttribute("aria-disabled", enabled ? "false" : "true");
-    if (enabled) dlBtn.removeAttribute("tabindex");
-    else dlBtn.setAttribute("tabindex", "-1");
-    prevBtn.disabled = !enabled;
-    prevBtn.title = t("topbar.macro_preview_title", { event: state.macroEvent, asset: state.macroAsset });
-    return;
   }
 
-  const ticker = (state.currentReport && state.currentReport.ticker) || state.ticker;
-  const enabled = Boolean(state.currentReport) && !state.earningsLoading;
-  const safeTicker = encodeURIComponent(ticker);
-  const dlUrl = `/api/v1/earnings/${safeTicker}/card.png?download=true&quarters=${encodeURIComponent(state.quarters)}`;
-  dlBtn.href = dlUrl;
-  dlBtn.setAttribute("download", `${ticker}_earnings_card.png`);
-  dlBtn.title = t("topbar.download_png_title");
-  dlBtn.setAttribute("aria-label", t("topbar.download_png_title"));
-  dlBtn.classList.toggle("disabled", !enabled);
-  dlBtn.setAttribute("aria-disabled", enabled ? "false" : "true");
-  if (enabled) dlBtn.removeAttribute("tabindex");
-  else dlBtn.setAttribute("tabindex", "-1");
-  prevBtn.disabled = !enabled;
-  prevBtn.title = t("topbar.preview_earnings_title");
+  if (macroDlBtn) {
+    const enabled = Boolean(state.currentMacroReport) && !state.macroLoading;
+    const dlUrl = buildMacroCardUrl(true);
+    if (enabled) {
+      macroDlBtn.href = dlUrl;
+      macroDlBtn.setAttribute("download", `${state.macroEvent}_${state.macroAsset}_macro_card.png`);
+      macroDlBtn.removeAttribute("tabindex");
+    } else {
+      macroDlBtn.setAttribute("href", "#");
+      macroDlBtn.removeAttribute("download");
+      macroDlBtn.setAttribute("tabindex", "-1");
+    }
+    const dlTitle = t("topbar.macro_png_title", { event: state.macroEvent, asset: state.macroAsset });
+    macroDlBtn.title = dlTitle;
+    macroDlBtn.setAttribute("aria-label", dlTitle);
+    macroDlBtn.classList.toggle("disabled", !enabled);
+    macroDlBtn.setAttribute("aria-disabled", enabled ? "false" : "true");
+  }
+
+  if (prevBtn) {
+    if (state.activeTab === "screener" || state.activeTab === "calendar") {
+      prevBtn.disabled = true;
+      prevBtn.title = t("topbar.screener_preview_disabled");
+    } else if (state.activeTab === "macro") {
+      prevBtn.disabled = !(Boolean(state.currentMacroReport) && !state.macroLoading);
+      prevBtn.title = t("topbar.macro_preview_title", { event: state.macroEvent, asset: state.macroAsset });
+    } else {
+      prevBtn.disabled = !(Boolean(state.currentReport) && !state.earningsLoading);
+      prevBtn.title = t("topbar.preview_earnings_title");
+    }
+  }
 }
 
 // --- Reliable Card PNG Fetch + Blob Download ---
@@ -86,11 +94,14 @@ export async function handleCardPngDownload(e, btnEl) {
   let url = btnEl.getAttribute("href") || "";
   let filename = btnEl.getAttribute("download") || "";
 
-  if (state.activeTab === "macro") {
+  const isMacroBtn = btnEl.id === "macro-download-card-btn";
+  const isEarningsBtn = btnEl.id === "download-card-btn";
+
+  if (isMacroBtn || (!isEarningsBtn && state.activeTab === "macro")) {
     if (!state.currentMacroReport) return;
     url = buildMacroCardUrl(true);
     filename = `${state.macroEvent}_${state.macroAsset}_macro_card.png`;
-  } else if (state.activeTab === "earnings") {
+  } else if (isEarningsBtn || state.activeTab === "earnings") {
     if (!state.currentReport) return;
     const ticker = String(state.currentReport.ticker || state.ticker).replace(/[^A-Za-z0-9._-]/g, "");
     url = `/api/v1/earnings/${encodeURIComponent(ticker)}/card.png?download=true&quarters=${encodeURIComponent(

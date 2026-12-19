@@ -14,6 +14,10 @@ services:
     envVars:
       - key: CACHE_DB_PATH
         value: /app/data/cache.sqlite3
+      # Optional: set DATABASE_URL (Neon Postgres URI) in Render Environment
+      # for persistent accounts & watchlists across redeploys.
+      - key: USER_DB_PATH
+        value: /app/data/users.sqlite3
       - key: EARNINGS_CACHE_TTL_SECONDS
         value: "14400"
       - key: CORS_ORIGINS

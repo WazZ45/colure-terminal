@@ -1,5 +1,6 @@
 /* Catalyst Terminal — Personal Watchlist, Quick Watch Strip & Portable ?watch= Sync */
 
+import { syncAccountWatchlist } from "./auth.js";
 import { renderMiniTrendSparkSvg } from "./charts.js";
 import { DEFAULT_WATCH_SET, DEFAULT_WATCH_TICKERS, PINNED_STORAGE_KEY, isValidCustomMacroAsset, isValidStrictTicker } from "./constants.js";
 import { t } from "./i18n.js";
@@ -164,11 +165,13 @@ export function toggleWatchTicker(rawSym) {
   if (idx >= 0) {
     state.pinnedTickers.splice(idx, 1);
     savePinnedTickers();
+    syncAccountWatchlist(state.pinnedTickers);
     renderQuickWatch();
     showToast(t("toast.watch_removed", { sym }), "info");
   } else {
     state.pinnedTickers.push(sym);
     savePinnedTickers();
+    syncAccountWatchlist(state.pinnedTickers);
     renderQuickWatch();
     showToast(t("toast.watch_pinned", { sym }), "success");
   }
@@ -180,6 +183,7 @@ export function unpinWatchTicker(rawSym) {
   if (idx < 0) return;
   state.pinnedTickers.splice(idx, 1);
   savePinnedTickers();
+  syncAccountWatchlist(state.pinnedTickers);
   renderQuickWatch();
   showToast(t("toast.watch_removed", { sym }), "info");
 }
@@ -197,6 +201,7 @@ export function syncWatchlistFromUrl(watchTickers) {
   }
   state.pinnedTickers = merged;
   savePinnedTickers();
+  syncAccountWatchlist(state.pinnedTickers);
   renderQuickWatch();
   const count = watchTickers.length;
   showToast(

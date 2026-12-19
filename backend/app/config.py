@@ -40,6 +40,14 @@ class Settings:
     cache_db_path: Path = Path(
         os.getenv("CACHE_DB_PATH", "").strip() or str(BASE_DIR / "data" / "cache.sqlite3")
     )
+    database_url: str = os.getenv("DATABASE_URL", "").strip()
+    user_db_path: Path = Path(
+        os.getenv("USER_DB_PATH", "").strip() or str(BASE_DIR / "data" / "users.sqlite3")
+    )
+    session_ttl_days: int = _int_env("SESSION_TTL_DAYS", 30)
+    session_cookie_name: str = (
+        os.getenv("SESSION_COOKIE_NAME", "catalyst_session").strip() or "catalyst_session"
+    )
     earnings_cache_ttl_seconds: int = _int_env("EARNINGS_CACHE_TTL_SECONDS", 14400)
     cors_origins: tuple[str, ...] = _parse_cors_origins()
 

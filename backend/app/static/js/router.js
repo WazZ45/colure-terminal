@@ -1,5 +1,6 @@
 /* Catalyst Terminal — Tab Switching & Deep-Link State Orchestration */
 
+import { refreshAuthUi, syncAccountPreferences } from "./auth.js";
 import { loadCalendar, renderCalendar } from "./calendar.js";
 import { syncTopbarCardActions } from "./cards.js";
 import { VALID_TABS } from "./constants.js";
@@ -15,8 +16,11 @@ import { applyTheme, syncThemeToggleButton } from "./theme.js";
 import { setQuartersControl, syncUrlState } from "./url.js";
 import { renderQuickWatch, syncActiveWatch, syncWatchlistFromUrl } from "./watchlist.js";
 
-export function switchTheme(nextTheme, { persist = true } = {}) {
+export function switchTheme(nextTheme, { persist = true, syncAccount = true } = {}) {
   applyTheme(nextTheme, { persist });
+  if (persist && syncAccount && state.authUser) {
+    syncAccountPreferences({ theme: state.theme });
+  }
   renderQuickWatch();
   if (state.currentReport) {
     renderEarningsReport(state.currentReport);
@@ -29,9 +33,13 @@ export function switchTheme(nextTheme, { persist = true } = {}) {
   }
 }
 
-export function switchLanguage(nextLang, { persist = true, syncUrl = true } = {}) {
+export function switchLanguage(nextLang, { persist = true, syncUrl = true, syncAccount = true } = {}) {
   setLang(nextLang, { persist });
   syncThemeToggleButton();
+  refreshAuthUi();
+  if (persist && syncAccount && state.authUser) {
+    syncAccountPreferences({ lang: state.lang });
+  }
   renderMarketStatusClock();
   syncTopbarCardActions();
   renderQuickWatch();

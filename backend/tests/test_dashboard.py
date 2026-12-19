@@ -517,11 +517,13 @@ def test_static_dashboard_v2_2_screener_and_deep_linking() -> None:
     ):
         assert f">{col}<" in index_html
 
-    # Copy Link button removed from top command bar (leaving Preview Card, Export PNG, ET clock)
+    # Topbar decluttered: Copy Link, Go, and Preview Card removed; Export PNG moved into Earnings & Macro workspaces
     assert 'id="copy-link-btn"' not in index_html
     assert "Copy Link" not in index_html
-    assert 'id="preview-card-btn"' in index_html
+    assert 'id="analyze-btn"' not in index_html
+    assert 'id="preview-card-btn"' not in index_html
     assert 'id="download-card-btn"' in index_html
+    assert 'id="macro-download-card-btn"' in index_html
 
     # Screener JS API contract, sorting, filtering, row navigation, and AbortController
     assert "/api/v1/earnings/screener?quarters=" in app_js
@@ -917,11 +919,13 @@ def test_modular_frontend_assets_graph_and_http_serving() -> None:
         resp = client.get(f"/static/{rel_clean}")
         assert resp.status_code == 200
         assert "text/css" in resp.headers.get("content-type", "")
+        assert "no-cache" in resp.headers.get("cache-control", "")
 
     for js_path in js_files:
         rel_js = js_path.relative_to(static_dir).as_posix()
         resp = client.get(f"/static/{rel_js}")
         assert resp.status_code == 200
+        assert "no-cache" in resp.headers.get("cache-control", "")
         assert "javascript" in resp.headers.get("content-type", "")
 
 

@@ -2,13 +2,43 @@
    10. CATALYST TERMINAL v3.0 — NEO-BROKER DAYLIGHT × OBSIDIAN CRAFT
    ============================================================ */
 
-/* --- Elevated Topbar & Pill Navigation --- */
+/* --- Elevated Two-Row Institutional Header --- */
 .topbar {
-  min-height: 52px;
-  padding: 0 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  min-height: 86px;
+  padding: 0;
   background-color: var(--bg-surface-1);
   border-bottom: 1px solid var(--border);
   box-shadow: 0 1px 0 rgba(15, 23, 42, 0.03);
+}
+
+.topbar-primary {
+  min-height: 48px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  background-color: var(--bg-surface-1);
+}
+
+.topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .brand-mark {
@@ -28,9 +58,20 @@
   letter-spacing: 0.08em;
 }
 
+.universal-search {
+  flex: 0 1 320px;
+  min-width: 180px;
+}
+
+.search-box-wrap {
+  width: 100%;
+}
+
 .search-box {
+  width: 100%;
+  max-width: 320px;
   height: 34px;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   padding: 0 10px 0 12px;
   background-color: var(--bg-input);
   border: 1px solid var(--border);
@@ -44,7 +85,9 @@
 }
 
 .search-box input {
-  width: 156px;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
   font-size: 12px;
 }
 
@@ -63,34 +106,60 @@
   border-color: var(--border-strong);
 }
 
+.topbar-subnav {
+  height: 38px;
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--bg-base);
+}
+
 .mode-tabs {
-  height: 36px;
-  padding: 3px;
-  gap: 3px;
-  border-radius: var(--radius-pill);
-  background-color: var(--bg-input);
-  border: 1px solid var(--border);
+  height: 100%;
+  padding: 0;
+  gap: 4px;
+  border-radius: 0;
+  background-color: transparent;
+  border: none;
 }
 
 .mode-tab {
-  height: 28px;
-  padding: 0 15px;
-  border-radius: var(--radius-pill);
-  font-size: 12px;
+  position: relative;
+  height: 100%;
+  padding: 0 12px;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--text-secondary);
+  font-size: 12.5px;
   font-weight: 600;
 }
 
 .mode-tab:hover {
-  background-color: var(--bg-surface-2);
+  background-color: transparent;
   color: var(--text-primary);
 }
 
 .mode-tab.active,
 .mode-tab.active:hover {
-  background-color: var(--accent-pill-bg);
-  color: var(--accent-pill-text);
+  background-color: transparent;
+  color: var(--text-primary);
   border-color: transparent;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+  box-shadow: none;
+}
+
+.mode-tab.active::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background-color: var(--accent-pill-bg);
 }
 
 .theme-toggle-btn {
@@ -154,7 +223,8 @@
 }
 
 .status-cluster {
-  padding: 5px 11px;
+  padding: 3px 10px;
+  font-size: 11px;
   border-left: none;
   border: 1px solid var(--pos-border);
   background-color: var(--pos-bg);
@@ -172,8 +242,8 @@
 }
 
 .left-rail {
-  top: 52px;
-  height: calc(100vh - 52px - 32px);
+  top: 86px;
+  height: calc(100vh - 86px - 32px);
   background-color: var(--bg-surface-1);
   border-right: 1px solid var(--border);
 }

@@ -1,5 +1,6 @@
 /* Catalyst Terminal v2 — Modular Vanilla ES Entry Point (Zero Build) */
 
+import { closeAuthModal, initAuth, isAuthModalOpen } from "./js/auth.js";
 import { closeCalendarDrawer, jumpCalendarToday, loadCalendar, setCalendarFilter, setCalendarMinCap, setCalendarMode, stepCalendarRange } from "./js/calendar.js";
 import { closeCardModal, handleCardPngDownload, openCardModal, syncTopbarCardActions } from "./js/cards.js";
 import { VALID_SCREENER_CATS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, isValidCustomMacroAsset, isValidTickerSymbol } from "./js/constants.js";
@@ -18,7 +19,7 @@ import { $, state } from "./js/state.js";
 import { applyTheme, getTheme, loadSavedTheme } from "./js/theme.js";
 import { parseUrlState, syncUrlState } from "./js/url.js";
 import { escapeHtml, showToast } from "./js/utils.js";
-import { loadPinnedTickers, renderQuickWatch, shareWatchlistLink, toggleWatchTicker } from "./js/watchlist.js";
+import { loadPinnedTickers, renderQuickWatch, savePinnedTickers, shareWatchlistLink, toggleWatchTicker } from "./js/watchlist.js";
 
 // --- Event Binding & Keyboard Shortcuts ---
 function init() {
@@ -70,6 +71,10 @@ function init() {
   const downloadCardBtn = $("download-card-btn");
   if (downloadCardBtn) {
     downloadCardBtn.addEventListener("click", (e) => handleCardPngDownload(e, downloadCardBtn));
+  }
+  const macroDownloadCardBtn = $("macro-download-card-btn");
+  if (macroDownloadCardBtn) {
+    macroDownloadCardBtn.addEventListener("click", (e) => handleCardPngDownload(e, macroDownloadCardBtn));
   }
   const modalDownloadLink = $("modal-download-link");
   if (modalDownloadLink) {
@@ -359,9 +364,9 @@ function init() {
   });
 
   // Card Preview Modal
-  $("preview-card-btn").addEventListener("click", openCardModal);
-  $("modal-close-btn").addEventListener("click", closeCardModal);
-  $("modal-backdrop").addEventListener("click", closeCardModal);
+  $("preview-card-btn")?.addEventListener("click", openCardModal);
+  $("modal-close-btn")?.addEventListener("click", closeCardModal);
+  $("modal-backdrop")?.addEventListener("click", closeCardModal);
   const modalRetryBtn = $("modal-retry-btn");
   if (modalRetryBtn) {
     modalRetryBtn.addEventListener("click", openCardModal);
@@ -420,10 +425,15 @@ function init() {
     }
 
     const modalOpen = !$("card-modal").classList.contains("hidden");
+    const authOpen = isAuthModalOpen();
     const cmdOpen = isCommandPaletteOpen();
     if (e.key === "Escape") {
       if (cmdOpen) {
         closeCommandPalette();
+        return;
+      }
+      if (authOpen) {
+        closeAuthModal();
         return;
       }
       if (modalOpen) {
@@ -447,7 +457,7 @@ function init() {
       return;
     }
 
-    if (e.ctrlKey || e.metaKey || e.altKey || modalOpen || cmdOpen) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || modalOpen || authOpen || cmdOpen) return;
 
     const active = document.activeElement;
     const isTyping =
@@ -750,6 +760,30 @@ function init() {
   loadUpcomingEarnings(60);
   const initialState = parseUrlState(window.location.search);
   applyUrlState(initialState, { historyMode: "replace" });
+
+  // Account & Cross-Device Sync (non-blocking guest-first bootstrap)
+  initAuth({
+    onSessionApplied: (data) => {
+      if (Array.isArray(data?.pinned_tickers)) {
+        state.pinnedTickers = data.pinned_tickers.slice(0, 50);
+        savePinnedTickers();
+        renderQuickWatch();
+      }
+      const prefs = data?.preferences;
+      if (prefs) {
+        if (prefs.theme && prefs.theme !== state.theme) {
+          switchTheme(prefs.theme, { persist: true, syncAccount: false });
+        }
+        const urlHasLang = new URLSearchParams(window.location.search).has("lang");
+        if (prefs.lang && prefs.lang !== state.lang && !urlHasLang) {
+          switchLanguage(prefs.lang, { persist: true, syncUrl: false, syncAccount: false });
+        }
+      }
+    },
+    onSessionCleared: () => {
+      renderQuickWatch();
+    },
+  });
 }
 
 if (document.readyState === "loading") {

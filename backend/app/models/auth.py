@@ -1,0 +1,56 @@
+"""Pydantic models for authentication, user preferences, and synced watchlists."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+
+class AuthUserPublic(BaseModel):
+    id: str
+    email: str
+    display_name: str
+    created_at: str
+
+
+class UserPreferencesPublic(BaseModel):
+    theme: Literal["light", "dark"] = "light"
+    lang: Literal["en", "tr"] = "en"
+    default_quarters: int = Field(default=12, ge=1, le=20)
+
+
+class AuthSessionResponse(BaseModel):
+    authenticated: bool
+    user: AuthUserPublic | None = None
+    preferences: UserPreferencesPublic | None = None
+    pinned_tickers: list[str] = Field(default_factory=list)
+
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str
+    display_name: str = ""
+    guest_tickers: list[str] = Field(default_factory=list)
+    lang: Literal["en", "tr"] = "en"
+    theme: Literal["light", "dark"] = "light"
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+    guest_tickers: list[str] = Field(default_factory=list)
+
+
+class UpdatePreferencesRequest(BaseModel):
+    theme: Literal["light", "dark"] | None = None
+    lang: Literal["en", "tr"] | None = None
+    default_quarters: int | None = Field(default=None, ge=1, le=20)
+
+
+class UpdateWatchlistRequest(BaseModel):
+    tickers: list[str] = Field(default_factory=list)
+
+
+class WatchlistSyncResponse(BaseModel):
+    pinned_tickers: list[str]

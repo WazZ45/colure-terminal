@@ -3,6 +3,8 @@
 export const state = {
   lang: "en",
   theme: "light",
+  authUser: null,
+  authLoaded: false,
   activeTab: "earnings",
   ticker: "NVDA",
   tickerQuotes: {},

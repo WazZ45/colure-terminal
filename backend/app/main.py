@@ -14,9 +14,10 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
+from app.api.v1.auth import router as auth_router
 from app.api.v1.cards import router as cards_router
 from app.api.v1.earnings import get_earnings_service, router as earnings_router
 from app.api.v1.fundamentals import router as fundamentals_router
@@ -192,6 +193,7 @@ app.add_middleware(
 )
 app.add_middleware(SecurityHeadersMiddleware)
 
+app.include_router(auth_router, prefix="/api/v1")
 app.include_router(earnings_router, prefix="/api/v1")
 app.include_router(cards_router, prefix="/api/v1")
 app.include_router(fundamentals_router, prefix="/api/v1")
@@ -199,7 +201,17 @@ app.include_router(logos_router, prefix="/api/v1")
 app.include_router(macro_router, prefix="/api/v1")
 app.include_router(macro_cards_router, prefix="/api/v1")
 
-app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+class RevalidatingStaticFiles(StaticFiles):
+    """Force browsers to revalidate JS/CSS assets via ETag instead of heuristic caching."""
+
+    async def get_response(self, path: str, scope: dict) -> Response:
+        response = await super().get_response(path, scope)
+        if path.lower().endswith((".js", ".css")):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/static", RevalidatingStaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 @app.get("/", include_in_schema=False)
@@ -224,7 +236,7 @@ def serve_dashboard(
         rendered = index_html.replace("</head>", f"{meta_tags}\n</head>", 1)
     else:
         rendered = f"{meta_tags}\n{index_html}"
-    return HTMLResponse(content=rendered)
+    return HTMLResponse(content=rendered, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/health", response_model=HealthResponse, tags=["System"])

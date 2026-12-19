@@ -19,98 +19,134 @@
 </head>
 <body>
   <div class="app-shell">
-    <!-- Thin Institutional Top Command Bar (44px) -->
+    <!-- Two-Row Institutional Command Header -->
     <header class="topbar">
-      <div class="topbar-left">
-        <div class="brand-block">
-          <div class="brand-mark mono" aria-hidden="true">CT</div>
-          <span class="brand-name">CATALYST TERMINAL</span>
+      <div class="topbar-primary">
+        <div class="topbar-left">
+          <div class="brand-block">
+            <div class="brand-mark mono" aria-hidden="true">CT</div>
+            <span class="brand-name">CATALYST TERMINAL</span>
+          </div>
+
+          <form id="ticker-form" class="universal-search" autocomplete="off">
+            <div class="search-box-wrap">
+              <div class="search-box">
+                <span class="search-prefix mono" aria-hidden="true">$</span>
+                <input
+                  id="ticker-input"
+                  type="text"
+                  placeholder="Ticker or company..."
+                  data-i18n-placeholder="search.placeholder"
+                  data-i18n-aria="search.aria"
+                  value="NVDA"
+                  maxlength="24"
+                  spellcheck="false"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="ticker-suggest-menu"
+                  aria-label="Universal ticker search"
+                />
+                <button type="button" id="cmd-palette-trigger" class="kbd-hint kbd-trigger mono" title="Press / to focus search or Ctrl+K for Command Palette" data-i18n-title="search.kbd_title">⌘K</button>
+              </div>
+              <div id="ticker-suggest-menu" class="suggest-menu hidden" role="listbox" aria-label="Ticker suggestions"></div>
+            </div>
+          </form>
         </div>
 
-        <form id="ticker-form" class="universal-search" autocomplete="off">
-          <div class="search-box-wrap">
-            <div class="search-box">
-              <span class="search-prefix mono" aria-hidden="true">$</span>
-              <input
-                id="ticker-input"
-                type="text"
-                placeholder="Ticker or company..."
-                data-i18n-placeholder="search.placeholder"
-                data-i18n-aria="search.aria"
-                value="NVDA"
-                maxlength="24"
-                spellcheck="false"
-                role="combobox"
-                aria-autocomplete="list"
-                aria-expanded="false"
-                aria-controls="ticker-suggest-menu"
-                aria-label="Universal ticker search"
-              />
-              <button type="button" id="cmd-palette-trigger" class="kbd-hint kbd-trigger mono" title="Press / to focus search or Ctrl+K for Command Palette" data-i18n-title="search.kbd_title">⌘K</button>
+        <div class="topbar-right">
+          <div class="export-actions">
+            <button
+              type="button"
+              id="theme-toggle-btn"
+              class="theme-toggle-btn"
+              aria-pressed="false"
+              aria-label="Toggle color theme"
+              data-i18n-aria="theme.aria"
+              title="Switch to Obsidian Dark theme"
+            >
+              <svg id="theme-icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+              </svg>
+              <svg id="theme-icon-sun" class="hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="5"/>
+                <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+                <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+                <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+                <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+              </svg>
+            </button>
+            <div id="lang-toggle" class="lang-toggle" role="group" aria-label="Language switcher" data-i18n-aria="lang.toggle_aria">
+              <button type="button" id="lang-btn-en" class="lang-btn active" data-lang="en" aria-pressed="true" title="Switch interface to English">EN</button>
+              <button type="button" id="lang-btn-tr" class="lang-btn" data-lang="tr" aria-pressed="false" title="Arayüzü Türkçeye çevir">TR</button>
             </div>
-            <div id="ticker-suggest-menu" class="suggest-menu hidden" role="listbox" aria-label="Ticker suggestions"></div>
           </div>
-          <button type="submit" class="btn btn-primary btn-xs" id="analyze-btn" data-i18n="search.go">Go</button>
-        </form>
+
+          <div id="auth-slot" class="auth-slot">
+            <button
+              type="button"
+              id="auth-trigger-btn"
+              class="btn btn-ghost btn-xs auth-trigger-btn"
+              data-i18n="auth.sign_in"
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              id="auth-signup-btn"
+              class="btn btn-primary btn-xs auth-signup-btn"
+              data-i18n="auth.create_account"
+            >
+              Create Account
+            </button>
+            <div id="auth-user-wrap" class="auth-user-wrap hidden">
+              <button
+                type="button"
+                id="auth-user-btn"
+                class="auth-user-btn"
+                aria-haspopup="menu"
+                aria-expanded="false"
+                aria-controls="auth-user-menu"
+              >
+                <span id="auth-user-avatar" class="auth-avatar mono" aria-hidden="true"></span>
+                <span id="auth-user-name" class="auth-user-name"></span>
+              </button>
+              <div id="auth-user-menu" class="auth-user-menu hidden" role="menu">
+                <div class="auth-menu-head">
+                  <div id="auth-menu-name" class="auth-menu-name"></div>
+                  <div id="auth-menu-email" class="auth-menu-email"></div>
+                  <span class="auth-sync-badge mono" data-i18n="auth.synced_badge">Synced</span>
+                </div>
+                <button
+                  type="button"
+                  id="auth-logout-btn"
+                  class="auth-menu-item auth-logout-btn"
+                  role="menuitem"
+                  data-i18n="auth.sign_out"
+                >
+                  Sign Out
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <nav class="mode-tabs" role="tablist" aria-label="Analytics Workspace" data-i18n-aria="nav.aria">
-        <button id="tab-earnings" class="mode-tab active" role="tab" aria-selected="true" data-tab="earnings" title="Earnings Memory (1)" data-i18n="tab.earnings" data-i18n-title="tab.earnings_title">
-          Earnings Memory
-        </button>
-        <button id="tab-macro" class="mode-tab" role="tab" aria-selected="false" data-tab="macro" title="Macro Catalysts (2)" data-i18n="tab.macro" data-i18n-title="tab.macro_title">
-          Macro Catalysts
-        </button>
-        <button id="tab-screener" class="mode-tab" role="tab" aria-selected="false" data-tab="screener" title="Screener (3)" data-i18n="tab.screener" data-i18n-title="tab.screener_title">
-          Screener
-        </button>
-        <button id="tab-calendar" class="mode-tab" role="tab" aria-selected="false" data-tab="calendar" title="Catalyst Calendar (4)" data-i18n="tab.calendar" data-i18n-title="tab.calendar_title">
-          Calendar
-        </button>
-      </nav>
-
-      <div class="topbar-right">
-        <div class="export-actions">
-          <button
-            type="button"
-            id="theme-toggle-btn"
-            class="theme-toggle-btn"
-            aria-pressed="false"
-            aria-label="Toggle color theme"
-            data-i18n-aria="theme.aria"
-            title="Switch to Obsidian Dark theme"
-          >
-            <svg id="theme-icon-moon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-            </svg>
-            <svg id="theme-icon-sun" class="hidden" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="5"/>
-              <line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
-              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
-              <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
-              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
-            </svg>
+      <div class="topbar-subnav">
+        <nav class="mode-tabs" role="tablist" aria-label="Analytics Workspace" data-i18n-aria="nav.aria">
+          <button id="tab-earnings" class="mode-tab active" role="tab" aria-selected="true" data-tab="earnings" title="Earnings Memory (1)" data-i18n="tab.earnings" data-i18n-title="tab.earnings_title">
+            Earnings Memory
           </button>
-          <div id="lang-toggle" class="lang-toggle" role="group" aria-label="Language switcher" data-i18n-aria="lang.toggle_aria">
-            <button type="button" id="lang-btn-en" class="lang-btn active" data-lang="en" aria-pressed="true" title="Switch interface to English">EN</button>
-            <button type="button" id="lang-btn-tr" class="lang-btn" data-lang="tr" aria-pressed="false" title="Arayüzü Türkçeye çevir">TR</button>
-          </div>
-          <button type="button" class="btn btn-ghost btn-xs" id="preview-card-btn" data-i18n="topbar.preview_card" disabled>
-            Preview Card
+          <button id="tab-macro" class="mode-tab" role="tab" aria-selected="false" data-tab="macro" title="Macro Catalysts (2)" data-i18n="tab.macro" data-i18n-title="tab.macro_title">
+            Macro Catalysts
           </button>
-          <a
-            id="download-card-btn"
-            class="btn btn-amber btn-xs disabled"
-            href="/api/v1/earnings/NVDA/card.png?download=true&quarters=12"
-            download="NVDA_earnings_card.png"
-            title="Download PNG Card"
-            aria-label="Download PNG Card"
-            aria-disabled="true"
-            data-i18n="topbar.export_png"
-          >
-            Export PNG
-          </a>
-        </div>
+          <button id="tab-screener" class="mode-tab" role="tab" aria-selected="false" data-tab="screener" title="Screener (3)" data-i18n="tab.screener" data-i18n-title="tab.screener_title">
+            Screener
+          </button>
+          <button id="tab-calendar" class="mode-tab" role="tab" aria-selected="false" data-tab="calendar" title="Catalyst Calendar (4)" data-i18n="tab.calendar" data-i18n-title="tab.calendar_title">
+            Calendar
+          </button>
+        </nav>
 
         <div id="market-status-cluster" class="status-cluster">
           <span id="api-status-dot" class="status-dot status-closed"></span>
@@ -374,6 +410,18 @@
                 <button type="button" class="btn btn-ghost btn-xs" id="refresh-btn" title="Bypass cache and fetch fresh data" data-i18n="common.refresh" data-i18n-title="common.refresh_title">
                   Refresh
                 </button>
+                <a
+                  id="download-card-btn"
+                  class="btn btn-amber btn-xs disabled"
+                  href="/api/v1/earnings/NVDA/card.png?download=true&quarters=12"
+                  download="NVDA_earnings_card.png"
+                  title="Download PNG Card"
+                  aria-label="Download PNG Card"
+                  aria-disabled="true"
+                  data-i18n="topbar.export_png"
+                >
+                  Export PNG
+                </a>
               </div>
             </div>
 
@@ -922,6 +970,21 @@
               </div>
               <button type="submit" id="macro-custom-asset-apply" class="btn btn-ghost btn-xs" data-i18n="common.apply">Apply</button>
             </form>
+          </div>
+
+          <div class="macro-toolbar-actions">
+            <a
+              id="macro-download-card-btn"
+              class="btn btn-amber btn-xs disabled"
+              href="/api/v1/macro/FOMC/card.png?asset=SPY&download=true"
+              download="FOMC_SPY_macro_card.png"
+              title="Download Macro PNG Card"
+              aria-label="Download Macro PNG Card"
+              aria-disabled="true"
+              data-i18n="topbar.export_png"
+            >
+              Export PNG
+            </a>
           </div>
         </div>
 
@@ -1677,6 +1740,87 @@
           <button type="button" id="modal-retry-btn" class="btn btn-ghost btn-xs error-retry-btn" data-i18n="common.retry">Retry</button>
         </div>
         <img id="modal-img" class="modal-card-img hidden" alt="Rendered Earnings Memory PNG Card" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Account Sign In / Create Account Modal -->
+  <div id="auth-modal" class="modal auth-modal hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-backdrop" id="auth-modal-backdrop"></div>
+    <div class="modal-dialog auth-modal-dialog">
+      <div class="modal-header">
+        <h3 id="auth-modal-title" class="panel-title" data-i18n="auth.modal_title_login">Sign In to Catalyst Terminal</h3>
+        <button
+          type="button"
+          id="auth-modal-close-btn"
+          class="btn btn-ghost btn-xs"
+          aria-label="Close"
+          data-i18n-aria="common.close"
+          data-i18n="common.close"
+        >
+          Close
+        </button>
+      </div>
+      <div class="auth-modal-body">
+        <div class="seg-group auth-mode-tabs" role="group">
+          <button type="button" id="auth-tab-login" class="seg-btn active" data-auth-mode="login" aria-pressed="true" data-i18n="auth.sign_in">Sign In</button>
+          <button type="button" id="auth-tab-register" class="seg-btn" data-auth-mode="register" aria-pressed="false" data-i18n="auth.create_account">Create Account</button>
+        </div>
+
+        <form id="auth-form" class="auth-form" novalidate>
+          <div id="auth-name-group" class="auth-field hidden">
+            <label for="auth-name-input" class="auth-label" data-i18n="auth.name_label">Display Name</label>
+            <input
+              id="auth-name-input"
+              type="text"
+              class="auth-input"
+              maxlength="48"
+              autocomplete="name"
+              placeholder="Optional"
+              data-i18n-placeholder="auth.name_placeholder"
+            />
+          </div>
+
+          <div class="auth-field">
+            <label for="auth-email-input" class="auth-label" data-i18n="auth.email_label">Email</label>
+            <input
+              id="auth-email-input"
+              type="email"
+              class="auth-input"
+              maxlength="254"
+              autocomplete="email"
+              required
+              placeholder="you@example.com"
+              data-i18n-placeholder="auth.email_placeholder"
+            />
+          </div>
+
+          <div class="auth-field">
+            <label for="auth-password-input" class="auth-label" data-i18n="auth.password_label">Password</label>
+            <input
+              id="auth-password-input"
+              type="password"
+              class="auth-input"
+              minlength="8"
+              maxlength="128"
+              autocomplete="current-password"
+              required
+              placeholder="Enter password"
+              data-i18n-placeholder="auth.password_placeholder"
+            />
+            <span id="auth-password-hint" class="auth-field-hint hidden" data-i18n="auth.password_hint">Use at least 8 characters.</span>
+          </div>
+
+          <div id="auth-form-error" class="auth-form-error hidden" role="alert"></div>
+
+          <button type="submit" id="auth-submit-btn" class="btn btn-primary auth-submit-btn" data-i18n="auth.sign_in">
+            Sign In
+          </button>
+        </form>
+
+        <p class="auth-sync-note" data-i18n="auth.sync_note">
+          Your Quick Watch pins, theme, and language automatically sync across devices.
+        </p>
       </div>
     </div>
   </div>
