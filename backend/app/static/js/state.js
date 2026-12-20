@@ -91,6 +91,15 @@ export const state = {
   calendarAnchorDate: "",
   calendarSelectedDate: "",
   calendarDrawerOpen: false,
+  watchlistLists: [],
+  activeWatchlistId: null,
+  requestedWatchlistId: null,
+  watchlistSummary: null,
+  watchlistLoading: false,
+  watchlistLoadedOnce: false,
+  watchlistSortKey: "position",
+  watchlistSortDir: "asc",
+  watchlistFilterQuery: "",
 };
 
 export const $ = (id) => document.getElementById(id);

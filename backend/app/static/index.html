@@ -146,6 +146,9 @@
           <button id="tab-calendar" class="mode-tab" role="tab" aria-selected="false" data-tab="calendar" title="Catalyst Calendar (4)" data-i18n="tab.calendar" data-i18n-title="tab.calendar_title">
             Calendar
           </button>
+          <button id="tab-watchlist" class="mode-tab" role="tab" aria-selected="false" data-tab="watchlist" title="Watchlist (5)" data-i18n="tab.watchlist" data-i18n-title="tab.watchlist_title">
+            Watchlist
+          </button>
         </nav>
 
         <div id="market-status-cluster" class="status-cluster">
@@ -1702,6 +1705,231 @@
             </div>
             <div id="calendar-day-detail-body" class="cal-inspector-body"></div>
           </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- WATCHLIST WORKSPACE (5th Tab) -->
+    <section id="workspace-watchlist" class="workspace workspace-watchlist" aria-label="Watchlist" data-i18n-aria="tab.watchlist" hidden>
+      <div class="content watchlist-content">
+        <!-- Multi-Watchlist Header & Selector Bar -->
+        <div class="wl-header-bar">
+          <div class="wl-header-row">
+            <div class="wl-header-left">
+              <div id="wl-list-tabs" class="wl-list-tabs" role="tablist" aria-label="Watchlist" data-i18n-aria="tab.watchlist"></div>
+              <div id="wl-list-manage" class="wl-list-manage">
+                <button type="button" id="wl-new-list-btn" class="btn btn-ghost btn-xs hidden" data-i18n="wl.new_list">
+                  + New List
+                </button>
+                <button type="button" id="wl-rename-list-btn" class="btn btn-ghost btn-xs hidden" data-i18n="wl.rename" data-i18n-title="wl.rename_title" title="Rename active watchlist">
+                  Rename
+                </button>
+                <button type="button" id="wl-delete-list-btn" class="btn btn-ghost btn-xs wl-danger-btn hidden" data-i18n="wl.delete" data-i18n-title="wl.delete_title" title="Delete active watchlist">
+                  Delete
+                </button>
+              </div>
+            </div>
+            <div class="wl-header-right">
+              <div id="wl-upcoming-cluster" class="wl-upcoming-cluster">
+                <span id="wl-upcoming-30d-pill" class="wl-upcoming-pill mono">30D Earnings: 0</span>
+                <button type="button" id="wl-next-catalyst-btn" class="wl-next-chip mono hidden"></button>
+              </div>
+              <span id="wl-meta-badge" class="wl-meta-badge mono">12Q Study</span>
+              <button type="button" id="wl-refresh-btn" class="btn btn-ghost btn-xs" data-i18n="common.refresh" data-i18n-title="wl.refresh_title" title="Refresh watchlist metrics">
+                Refresh
+              </button>
+              <button type="button" id="export-watchlist-csv-btn" class="btn btn-ghost btn-xs export-csv-btn" data-i18n="common.export_csv" data-i18n-title="wl.csv_title" title="Download active watchlist as CSV">
+                Export CSV
+              </button>
+            </div>
+          </div>
+
+          <!-- Inline Create Watchlist Form -->
+          <div id="wl-create-bar" class="wl-inline-bar hidden">
+            <form id="wl-create-form" class="wl-inline-form" autocomplete="off">
+              <input
+                id="wl-create-name-input"
+                type="text"
+                class="wl-inline-input"
+                maxlength="48"
+                placeholder="List name (e.g. Semis, Q3 Ideas)..."
+                data-i18n-placeholder="wl.new_list_placeholder"
+              />
+              <div class="wl-inline-actions">
+                <button type="submit" id="wl-create-submit-btn" class="btn btn-primary btn-xs" data-i18n="wl.create">Create</button>
+                <button type="button" id="wl-create-cancel-btn" class="btn btn-ghost btn-xs" data-i18n="wl.cancel">Cancel</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Inline Rename Watchlist Form -->
+          <div id="wl-rename-bar" class="wl-inline-bar hidden">
+            <form id="wl-rename-form" class="wl-inline-form" autocomplete="off">
+              <input
+                id="wl-rename-name-input"
+                type="text"
+                class="wl-inline-input"
+                maxlength="48"
+                placeholder="New list name..."
+                data-i18n-placeholder="wl.rename_placeholder"
+              />
+              <div class="wl-inline-actions">
+                <button type="submit" id="wl-rename-submit-btn" class="btn btn-primary btn-xs" data-i18n="wl.save">Save</button>
+                <button type="button" id="wl-rename-cancel-btn" class="btn btn-ghost btn-xs" data-i18n="wl.cancel">Cancel</button>
+              </div>
+            </form>
+          </div>
+
+          <!-- Inline Delete Watchlist Confirmation -->
+          <div id="wl-delete-bar" class="wl-inline-bar is-danger hidden" role="alert">
+            <span id="wl-delete-confirm-msg" class="wl-inline-msg"></span>
+            <div class="wl-inline-actions">
+              <button type="button" id="wl-delete-confirm-btn" class="btn btn-danger btn-xs" data-i18n="wl.delete_confirm_btn">Delete List</button>
+              <button type="button" id="wl-delete-cancel-btn" class="btn btn-ghost btn-xs" data-i18n="wl.cancel">Cancel</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtle Guest Sign-In Banner -->
+        <div id="wl-guest-banner" class="wl-guest-banner hidden">
+          <div class="wl-guest-copy">
+            <span class="wl-guest-badge mono" data-i18n="wl.guest_banner_title">Local Quick Watch</span>
+            <span class="wl-guest-text" data-i18n="wl.guest_banner_desc">
+              Sign in to create multiple custom watchlists, save thesis notes, and sync across devices.
+            </span>
+          </div>
+          <div class="wl-guest-actions">
+            <button type="button" id="wl-guest-login-btn" class="btn btn-ghost btn-xs" data-i18n="wl.guest_cta_login">Sign In</button>
+            <button type="button" id="wl-guest-signin-btn" class="btn btn-primary btn-xs" data-i18n="wl.guest_cta_register">Create Free Account</button>
+          </div>
+        </div>
+
+        <!-- Quick Add Ticker + Filter Controls -->
+        <div class="wl-action-bar">
+          <form id="wl-add-form" class="wl-add-form" autocomplete="off">
+            <div class="wl-add-wrap">
+              <div class="wl-add-box">
+                <span class="search-prefix mono" aria-hidden="true">$</span>
+                <input
+                  id="wl-add-ticker-input"
+                  type="text"
+                  maxlength="24"
+                  spellcheck="false"
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded="false"
+                  aria-controls="wl-suggest-menu"
+                  placeholder="Add ticker (e.g. NVDA, AMD)..."
+                  aria-label="Add ticker to watchlist"
+                  data-i18n-placeholder="wl.add_placeholder"
+                  data-i18n-aria="wl.add_aria"
+                />
+              </div>
+              <div id="wl-suggest-menu" class="suggest-menu wl-suggest-menu hidden" role="listbox" aria-label="Ticker suggestions"></div>
+            </div>
+            <button type="submit" id="wl-add-ticker-btn" class="btn btn-primary btn-xs" data-i18n="wl.add_btn">+ Add</button>
+          </form>
+
+          <div class="wl-filter-cluster">
+            <div class="wl-filter-box">
+              <svg class="wl-filter-icon" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <circle cx="7" cy="7" r="4.8" stroke="currentColor" stroke-width="1.6" />
+                <path d="M10.7 10.7L14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+              </svg>
+              <input
+                id="wl-filter-input"
+                type="text"
+                maxlength="48"
+                spellcheck="false"
+                placeholder="Filter ticker, company, or note..."
+                aria-label="Filter watchlist rows"
+                data-i18n-placeholder="wl.filter_placeholder"
+                data-i18n-aria="wl.filter_aria"
+              />
+              <button type="button" id="wl-filter-clear-btn" class="wl-filter-clear hidden" aria-label="Clear filter" data-i18n-aria="wl.filter_clear">&times;</button>
+            </div>
+            <button
+              type="button"
+              id="wl-sort-custom-btn"
+              class="btn btn-ghost btn-xs hidden"
+              data-i18n="wl.custom_order_btn"
+              data-i18n-title="wl.custom_order_title"
+              title="Return to manual watchlist order"
+            >
+              Custom Order
+            </button>
+          </div>
+        </div>
+
+        <!-- Watchlist Error Banner -->
+        <div id="wl-error" class="alert-banner error-panel hidden" role="alert">
+          <div class="error-panel-copy">
+            <div class="error-panel-title" data-i18n="wl.err_title">Unable to Load Watchlist</div>
+            <div id="wl-error-text" class="error-panel-desc" data-i18n="wl.err_desc">Could not retrieve watchlist analytics right now. Please try again.</div>
+          </div>
+          <button type="button" id="wl-retry-btn" class="btn btn-ghost btn-xs error-retry-btn" data-i18n="common.retry">Retry</button>
+        </div>
+
+        <!-- Watchlist Skeleton Loading State -->
+        <div id="wl-loading" class="panel table-panel hidden" role="status" aria-busy="true" aria-live="polite">
+          <span class="sr-only" data-i18n="wl.loading_sr">Loading watchlist analytics</span>
+          <div class="panel-head" aria-hidden="true">
+            <div class="panel-head-text">
+              <span class="skel skel-h-sm skel-w-md"></span>
+              <span class="skel skel-sub skel-w-xl"></span>
+            </div>
+          </div>
+          <div class="skeleton-table-body" aria-hidden="true">
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+            <div class="skeleton-table-row skel-cols-6"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+          </div>
+        </div>
+
+        <!-- Watchlist Empty State -->
+        <div id="wl-empty" class="empty-state-panel wl-empty-panel hidden">
+          <h3 data-i18n="wl.empty_title">This Watchlist Is Empty</h3>
+          <p data-i18n="wl.empty_desc">
+            Add stocks above to monitor upcoming earnings dates, options-implied vs realized moves, beat rates, and thesis notes.
+          </p>
+          <div class="wl-quick-add-row">
+            <span class="wl-quick-add-lbl" data-i18n="wl.empty_quick_add">Quick add:</span>
+            <button type="button" class="wl-quick-chip mono" data-wl-quick-add="NVDA">+ NVDA</button>
+            <button type="button" class="wl-quick-chip mono" data-wl-quick-add="AAPL">+ AAPL</button>
+            <button type="button" class="wl-quick-chip mono" data-wl-quick-add="MSFT">+ MSFT</button>
+            <button type="button" class="wl-quick-chip mono" data-wl-quick-add="AMD">+ AMD</button>
+            <button type="button" class="wl-quick-chip mono" data-wl-quick-add="META">+ META</button>
+          </div>
+        </div>
+
+        <!-- Sortable Earnings-Focused Watchlist Table -->
+        <div id="wl-table-panel" class="panel table-panel hidden">
+          <div class="panel-head">
+            <div class="panel-head-text">
+              <h2 id="wl-table-title" class="panel-title">Quick Watch</h2>
+              <span id="wl-table-meta" class="panel-meta mono"></span>
+            </div>
+          </div>
+          <div class="table-scroll">
+            <table id="wl-table" class="data-table wl-table sortable-table">
+              <thead>
+                <tr>
+                  <th class="sortable" data-sort="ticker" data-i18n-lead="wl.th.ticker" tabindex="0" aria-sort="none">TICKER<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="spot_price" data-i18n-lead="wl.th.spot" tabindex="0" aria-sort="none">SPOT / CHG<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="market_cap_musd" data-i18n-lead="wl.th.mcap" tabindex="0" aria-sort="none">M.CAP<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable" data-sort="days_until_earnings" data-i18n-lead="wl.th.next_earn" tabindex="0" aria-sort="none">NEXT EARNINGS<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="implied_move_pct" data-i18n-lead="wl.th.implied_realized" tabindex="0" aria-sort="none">IMPLIED / REALIZED<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="beat_rate_pct" data-i18n-lead="wl.th.beat" tabindex="0" aria-sort="none">BEAT %<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable num" data-sort="avg_drift_5d_pct" data-i18n-lead="wl.th.drift5" tabindex="0" aria-sort="none">5D DRIFT<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable" data-sort="note" data-i18n-lead="wl.th.note" tabindex="0" aria-sort="none">THESIS NOTE<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="num" data-i18n="wl.th.actions">ACTIONS</th>
+                </tr>
+              </thead>
+              <tbody id="wl-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
     </section>

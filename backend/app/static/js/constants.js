@@ -1,6 +1,6 @@
 /* Catalyst Terminal — Domain Constants & Symbol Validators */
 
-export const VALID_TABS = new Set(["earnings", "macro", "screener", "calendar"]);
+export const VALID_TABS = new Set(["earnings", "macro", "screener", "calendar", "watchlist"]);
 
 export const VALID_LANGS = new Set(["en", "tr"]);
 

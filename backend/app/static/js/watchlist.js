@@ -164,12 +164,14 @@ export function toggleWatchTicker(rawSym) {
   const idx = state.pinnedTickers.indexOf(sym);
   if (idx >= 0) {
     state.pinnedTickers.splice(idx, 1);
+    state.watchlistLoadedOnce = false;
     savePinnedTickers();
     syncAccountWatchlist(state.pinnedTickers);
     renderQuickWatch();
     showToast(t("toast.watch_removed", { sym }), "info");
   } else {
     state.pinnedTickers.push(sym);
+    state.watchlistLoadedOnce = false;
     savePinnedTickers();
     syncAccountWatchlist(state.pinnedTickers);
     renderQuickWatch();
@@ -182,6 +184,7 @@ export function unpinWatchTicker(rawSym) {
   const idx = state.pinnedTickers.indexOf(sym);
   if (idx < 0) return;
   state.pinnedTickers.splice(idx, 1);
+  state.watchlistLoadedOnce = false;
   savePinnedTickers();
   syncAccountWatchlist(state.pinnedTickers);
   renderQuickWatch();
@@ -200,6 +203,7 @@ export function syncWatchlistFromUrl(watchTickers) {
     }
   }
   state.pinnedTickers = merged;
+  state.watchlistLoadedOnce = false;
   savePinnedTickers();
   syncAccountWatchlist(state.pinnedTickers);
   renderQuickWatch();

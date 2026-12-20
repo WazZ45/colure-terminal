@@ -19,6 +19,14 @@ class DuplicateEmailError(Exception):
     """Raised when attempting to register an email address that already exists."""
 
 
+class WatchlistLimitError(Exception):
+    """Raised when a user exceeds the maximum allowed watchlists or watchlist items."""
+
+
+class DefaultWatchlistDeleteError(Exception):
+    """Raised when attempting to delete the user's default watchlist."""
+
+
 _SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
     CREATE TABLE IF NOT EXISTS users (
@@ -585,3 +593,461 @@ class UserStore:
                         }
                     )
             return results
+
+    def _get_watchlist_items_in_tx(self, conn: Any, watchlist_id: str) -> list[dict[str, Any]]:
+        cur = self._exec(
+            conn,
+            """
+            SELECT id, ticker, note, position, added_at
+            FROM watchlist_items
+            WHERE watchlist_id = ?
+            ORDER BY position ASC, added_at ASC
+            """,
+            (watchlist_id,),
+        )
+        items: list[dict[str, Any]] = []
+        for row in cur.fetchall():
+            d = self._row_to_dict(row)
+            if d and d.get("ticker"):
+                items.append(
+                    {
+                        "id": str(d["id"]),
+                        "ticker": str(d["ticker"]),
+                        "note": str(d.get("note") or ""),
+                        "position": int(d["position"]),
+                        "added_at": str(d["added_at"]),
+                    }
+                )
+        return items
+
+    def list_watchlists_with_tickers(self, user_id: str, now_iso: str) -> list[dict[str, Any]]:
+        """List all watchlists for a user including ordered tickers, auto-ensuring a default list."""
+        with self._connect() as conn:
+            self._ensure_default_watchlist_in_tx(conn, user_id, now_iso)
+            wl_cur = self._exec(
+                conn,
+                """
+                SELECT id, name, is_default, position, created_at, updated_at
+                FROM watchlists
+                WHERE user_id = ?
+                ORDER BY is_default DESC, position ASC, created_at ASC
+                """,
+                (user_id,),
+            )
+            wl_rows = [d for row in wl_cur.fetchall() if (d := self._row_to_dict(row))]
+
+            items_cur = self._exec(
+                conn,
+                """
+                SELECT i.watchlist_id, i.ticker
+                FROM watchlist_items i
+                JOIN watchlists w ON w.id = i.watchlist_id
+                WHERE w.user_id = ?
+                ORDER BY i.position ASC, i.added_at ASC
+                """,
+                (user_id,),
+            )
+            tickers_by_wl: dict[str, list[str]] = {}
+            for row in items_cur.fetchall():
+                d = self._row_to_dict(row)
+                if d and d.get("watchlist_id") and d.get("ticker"):
+                    tickers_by_wl.setdefault(str(d["watchlist_id"]), []).append(str(d["ticker"]))
+
+            results: list[dict[str, Any]] = []
+            for d in wl_rows:
+                wl_id = str(d["id"])
+                tickers = tickers_by_wl.get(wl_id, [])
+                results.append(
+                    {
+                        "id": wl_id,
+                        "name": str(d["name"]),
+                        "is_default": bool(d["is_default"]),
+                        "position": int(d["position"]),
+                        "item_count": len(tickers),
+                        "created_at": str(d["created_at"]),
+                        "updated_at": str(d["updated_at"]),
+                        "tickers": tickers,
+                    }
+                )
+            return results
+
+    def get_watchlist(self, user_id: str, watchlist_id: str) -> dict[str, Any] | None:
+        """Fetch a single owned watchlist with its ordered items and ticker list."""
+        with self._connect() as conn:
+            cur = self._exec(
+                conn,
+                """
+                SELECT id, name, is_default, position, created_at, updated_at
+                FROM watchlists
+                WHERE id = ? AND user_id = ?
+                """,
+                (watchlist_id, user_id),
+            )
+            d = self._row_to_dict(cur.fetchone())
+            if not d:
+                return None
+            items = self._get_watchlist_items_in_tx(conn, watchlist_id)
+            tickers = [it["ticker"] for it in items]
+            return {
+                "id": str(d["id"]),
+                "name": str(d["name"]),
+                "is_default": bool(d["is_default"]),
+                "position": int(d["position"]),
+                "item_count": len(items),
+                "created_at": str(d["created_at"]),
+                "updated_at": str(d["updated_at"]),
+                "tickers": tickers,
+                "items": items,
+            }
+
+    def create_watchlist(
+        self,
+        *,
+        user_id: str,
+        name: str,
+        now_iso: str,
+        max_watchlists: int = 10,
+    ) -> dict[str, Any]:
+        """Create a new custom watchlist for a user (enforcing max_watchlists limit)."""
+        with self._connect() as conn:
+            self._ensure_default_watchlist_in_tx(conn, user_id, now_iso)
+            cur = self._exec(
+                conn,
+                """
+                SELECT COUNT(*) AS cnt, MAX(position) AS max_pos
+                FROM watchlists
+                WHERE user_id = ?
+                """,
+                (user_id,),
+            )
+            stats = self._row_to_dict(cur.fetchone()) or {}
+            cnt = int(stats.get("cnt") or 0)
+            if cnt >= max_watchlists:
+                raise WatchlistLimitError(f"Maximum of {max_watchlists} watchlists allowed per account.")
+            max_pos = stats.get("max_pos")
+            next_pos = (int(max_pos) + 1) if max_pos is not None else 0
+
+            wl_id = str(uuid.uuid4())
+            self._exec(
+                conn,
+                """
+                INSERT INTO watchlists (id, user_id, name, is_default, position, created_at, updated_at)
+                VALUES (?, ?, ?, 0, ?, ?, ?)
+                """,
+                (wl_id, user_id, name, next_pos, now_iso, now_iso),
+            )
+        return {
+            "id": wl_id,
+            "name": name,
+            "is_default": False,
+            "position": next_pos,
+            "item_count": 0,
+            "created_at": now_iso,
+            "updated_at": now_iso,
+            "tickers": [],
+        }
+
+    def rename_watchlist(
+        self,
+        *,
+        user_id: str,
+        watchlist_id: str,
+        name: str,
+        now_iso: str,
+    ) -> dict[str, Any] | None:
+        """Rename an owned watchlist; returns None if not found or not owned."""
+        with self._connect() as conn:
+            cur = self._exec(
+                conn,
+                """
+                SELECT id, is_default, position, created_at
+                FROM watchlists
+                WHERE id = ? AND user_id = ?
+                """,
+                (watchlist_id, user_id),
+            )
+            existing = self._row_to_dict(cur.fetchone())
+            if not existing:
+                return None
+            self._exec(
+                conn,
+                "UPDATE watchlists SET name = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                (name, now_iso, watchlist_id, user_id),
+            )
+            tickers = self._get_watchlist_tickers_in_tx(conn, watchlist_id)
+        return {
+            "id": str(existing["id"]),
+            "name": name,
+            "is_default": bool(existing["is_default"]),
+            "position": int(existing["position"]),
+            "item_count": len(tickers),
+            "created_at": str(existing["created_at"]),
+            "updated_at": now_iso,
+            "tickers": tickers,
+        }
+
+    def delete_watchlist(self, *, user_id: str, watchlist_id: str) -> bool:
+        """Delete a non-default owned watchlist; returns False if not found/owned."""
+        with self._connect() as conn:
+            cur = self._exec(
+                conn,
+                "SELECT id, is_default FROM watchlists WHERE id = ? AND user_id = ?",
+                (watchlist_id, user_id),
+            )
+            existing = self._row_to_dict(cur.fetchone())
+            if not existing:
+                return False
+            if bool(existing["is_default"]):
+                raise DefaultWatchlistDeleteError("Default watchlist cannot be deleted.")
+            self._exec(
+                conn,
+                "DELETE FROM watchlists WHERE id = ? AND user_id = ?",
+                (watchlist_id, user_id),
+            )
+            return True
+
+    def add_watchlist_item(
+        self,
+        *,
+        user_id: str,
+        watchlist_id: str,
+        ticker: str,
+        note: str,
+        now_iso: str,
+        update_note_if_exists: bool = False,
+        max_items: int = 50,
+    ) -> tuple[dict[str, Any], list[str]] | None:
+        """Add a ticker to an owned watchlist (or update note idempotently if already present)."""
+        with self._connect() as conn:
+            wl_cur = self._exec(
+                conn,
+                "SELECT id FROM watchlists WHERE id = ? AND user_id = ?",
+                (watchlist_id, user_id),
+            )
+            if self._row_to_dict(wl_cur.fetchone()) is None:
+                return None
+
+            existing_cur = self._exec(
+                conn,
+                """
+                SELECT id, ticker, note, position, added_at
+                FROM watchlist_items
+                WHERE watchlist_id = ? AND ticker = ?
+                """,
+                (watchlist_id, ticker),
+            )
+            existing = self._row_to_dict(existing_cur.fetchone())
+            if existing is not None:
+                final_note = note if update_note_if_exists else str(existing.get("note") or "")
+                if update_note_if_exists and final_note != str(existing.get("note") or ""):
+                    self._exec(
+                        conn,
+                        "UPDATE watchlist_items SET note = ? WHERE id = ?",
+                        (final_note, str(existing["id"])),
+                    )
+                    self._exec(
+                        conn,
+                        "UPDATE watchlists SET updated_at = ? WHERE id = ?",
+                        (now_iso, watchlist_id),
+                    )
+                tickers = self._get_watchlist_tickers_in_tx(conn, watchlist_id)
+                return (
+                    {
+                        "id": str(existing["id"]),
+                        "ticker": str(existing["ticker"]),
+                        "note": final_note,
+                        "position": int(existing["position"]),
+                        "added_at": str(existing["added_at"]),
+                    },
+                    tickers,
+                )
+
+            stats_cur = self._exec(
+                conn,
+                """
+                SELECT COUNT(*) AS cnt, MAX(position) AS max_pos
+                FROM watchlist_items
+                WHERE watchlist_id = ?
+                """,
+                (watchlist_id,),
+            )
+            stats = self._row_to_dict(stats_cur.fetchone()) or {}
+            cnt = int(stats.get("cnt") or 0)
+            if cnt >= max_items:
+                raise WatchlistLimitError(f"Watchlist cannot exceed {max_items} tickers.")
+            max_pos = stats.get("max_pos")
+            next_pos = (int(max_pos) + 1) if max_pos is not None else 0
+
+            item_id = str(uuid.uuid4())
+            self._exec(
+                conn,
+                """
+                INSERT INTO watchlist_items (id, watchlist_id, ticker, note, position, added_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (item_id, watchlist_id, ticker, note, next_pos, now_iso),
+            )
+            self._exec(
+                conn,
+                "UPDATE watchlists SET updated_at = ? WHERE id = ?",
+                (now_iso, watchlist_id),
+            )
+            tickers = self._get_watchlist_tickers_in_tx(conn, watchlist_id)
+            return (
+                {
+                    "id": item_id,
+                    "ticker": ticker,
+                    "note": note,
+                    "position": next_pos,
+                    "added_at": now_iso,
+                },
+                tickers,
+            )
+
+    def update_watchlist_item(
+        self,
+        *,
+        user_id: str,
+        watchlist_id: str,
+        ticker: str,
+        note: str | None,
+        position: int | None,
+        now_iso: str,
+    ) -> dict[str, Any] | None:
+        """Update note and/or position of a ticker in an owned watchlist."""
+        with self._connect() as conn:
+            wl_cur = self._exec(
+                conn,
+                "SELECT id FROM watchlists WHERE id = ? AND user_id = ?",
+                (watchlist_id, user_id),
+            )
+            if self._row_to_dict(wl_cur.fetchone()) is None:
+                return None
+
+            items = self._get_watchlist_items_in_tx(conn, watchlist_id)
+            target_idx = next((idx for idx, it in enumerate(items) if it["ticker"] == ticker), None)
+            if target_idx is None:
+                return None
+
+            target = dict(items[target_idx])
+            if note is not None:
+                target["note"] = note
+                self._exec(
+                    conn,
+                    "UPDATE watchlist_items SET note = ? WHERE id = ?",
+                    (note, target["id"]),
+                )
+
+            if position is not None:
+                reordered = [it for idx, it in enumerate(items) if idx != target_idx]
+                clamped_pos = max(0, min(int(position), len(reordered)))
+                reordered.insert(clamped_pos, target)
+                for idx, it in enumerate(reordered):
+                    self._exec(
+                        conn,
+                        "UPDATE watchlist_items SET position = ? WHERE id = ?",
+                        (idx, it["id"]),
+                    )
+                target["position"] = clamped_pos
+
+            self._exec(
+                conn,
+                "UPDATE watchlists SET updated_at = ? WHERE id = ?",
+                (now_iso, watchlist_id),
+            )
+            return target
+
+    def delete_watchlist_item(
+        self,
+        *,
+        user_id: str,
+        watchlist_id: str,
+        ticker: str,
+        now_iso: str,
+    ) -> list[str] | None:
+        """Remove a ticker from an owned watchlist and compact item positions."""
+        with self._connect() as conn:
+            wl_cur = self._exec(
+                conn,
+                "SELECT id FROM watchlists WHERE id = ? AND user_id = ?",
+                (watchlist_id, user_id),
+            )
+            if self._row_to_dict(wl_cur.fetchone()) is None:
+                return None
+
+            item_cur = self._exec(
+                conn,
+                "SELECT id FROM watchlist_items WHERE watchlist_id = ? AND ticker = ?",
+                (watchlist_id, ticker),
+            )
+            if self._row_to_dict(item_cur.fetchone()) is None:
+                return None
+
+            self._exec(
+                conn,
+                "DELETE FROM watchlist_items WHERE watchlist_id = ? AND ticker = ?",
+                (watchlist_id, ticker),
+            )
+
+            remaining = self._get_watchlist_items_in_tx(conn, watchlist_id)
+            for idx, it in enumerate(remaining):
+                if it["position"] != idx:
+                    self._exec(
+                        conn,
+                        "UPDATE watchlist_items SET position = ? WHERE id = ?",
+                        (idx, it["id"]),
+                    )
+
+            self._exec(
+                conn,
+                "UPDATE watchlists SET updated_at = ? WHERE id = ?",
+                (now_iso, watchlist_id),
+            )
+            return [it["ticker"] for it in remaining]
+
+    def reorder_watchlist_items(
+        self,
+        *,
+        user_id: str,
+        watchlist_id: str,
+        ordered_tickers: list[str],
+        now_iso: str,
+    ) -> list[str] | None:
+        """Reorder existing items in an owned watchlist, preserving unlisted items at the end."""
+        with self._connect() as conn:
+            wl_cur = self._exec(
+                conn,
+                "SELECT id FROM watchlists WHERE id = ? AND user_id = ?",
+                (watchlist_id, user_id),
+            )
+            if self._row_to_dict(wl_cur.fetchone()) is None:
+                return None
+
+            current = self._get_watchlist_tickers_in_tx(conn, watchlist_id)
+            current_set = set(current)
+
+            final_order: list[str] = []
+            seen: set[str] = set()
+            for raw in ordered_tickers:
+                sym = str(raw or "").strip().upper()
+                if sym in current_set and sym not in seen:
+                    seen.add(sym)
+                    final_order.append(sym)
+            for sym in current:
+                if sym not in seen:
+                    seen.add(sym)
+                    final_order.append(sym)
+
+            for idx, sym in enumerate(final_order):
+                self._exec(
+                    conn,
+                    "UPDATE watchlist_items SET position = ? WHERE watchlist_id = ? AND ticker = ?",
+                    (idx, watchlist_id, sym),
+                )
+
+            self._exec(
+                conn,
+                "UPDATE watchlists SET updated_at = ? WHERE id = ?",
+                (now_iso, watchlist_id),
+            )
+            return final_order

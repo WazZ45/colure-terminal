@@ -215,3 +215,59 @@ export function exportScreenerCsv() {
     "success"
   );
 }
+
+export function exportWatchlistCsv() {
+  const summary = state.watchlistSummary;
+  const items = summary && Array.isArray(summary.items) ? summary.items : [];
+  if (!items.length) {
+    showToast(t("toast.csv_watchlist_empty"), "info");
+    return;
+  }
+  const headers = [
+    "Ticker",
+    "Company",
+    "Sector",
+    "Spot Price",
+    "1D Change %",
+    "Market Cap ($M)",
+    "Next Earnings",
+    "Session",
+    "Days Until",
+    "Implied Move %",
+    "Avg Realized %",
+    "Median Realized %",
+    "Implied/Realized Ratio",
+    "Beat Rate %",
+    "5D Drift %",
+    "Thesis Note",
+  ];
+  const rows = items.map((item) => [
+    item.ticker ?? "",
+    item.company_name ?? "",
+    item.sector ?? "",
+    isFiniteNum(item.spot_price) ? Number(item.spot_price) : "",
+    isFiniteNum(item.change_pct) ? Number(item.change_pct) : "",
+    isFiniteNum(item.market_cap_musd) ? Number(item.market_cap_musd) : "",
+    item.next_earnings_date ?? "",
+    item.next_earnings_session ?? "",
+    isFiniteNum(item.days_until_earnings) ? Number(item.days_until_earnings) : "",
+    isFiniteNum(item.implied_move_pct) ? Number(item.implied_move_pct) : "",
+    isFiniteNum(item.avg_realized_move_pct) ? Number(item.avg_realized_move_pct) : "",
+    isFiniteNum(item.median_realized_move_pct) ? Number(item.median_realized_move_pct) : "",
+    isFiniteNum(item.implied_vs_realized_ratio) ? Number(item.implied_vs_realized_ratio) : "",
+    isFiniteNum(item.beat_rate_pct) ? Number(item.beat_rate_pct) : "",
+    isFiniteNum(item.avg_drift_5d_pct) ? Number(item.avg_drift_5d_pct) : "",
+    item.note ?? "",
+  ]);
+  const rawName = (summary.watchlist && summary.watchlist.name) || "quick_watch";
+  const slug = String(rawName)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 40) || "watchlist";
+  downloadCsv(`catalyst_watchlist_${slug}.csv`, headers, rows);
+  showToast(
+    rows.length === 1 ? t("toast.csv_watchlist_ok_one") : t("toast.csv_watchlist_ok", { count: rows.length }),
+    "success"
+  );
+}

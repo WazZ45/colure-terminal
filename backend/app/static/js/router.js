@@ -7,7 +7,7 @@ import { VALID_TABS } from "./constants.js";
 import { loadEarningsReport, renderEarningsReport, renderUpcomingList, setProMetricsExpanded } from "./earnings.js";
 import { renderFundamentals } from "./fundamentals.js";
 import { renderMarketStatusClock } from "./health.js";
-import { setLang } from "./i18n.js";
+import { setLang, t } from "./i18n.js";
 import { loadMacroReport, loadMacroUpcoming, renderMacroReport, renderMacroUpcomingFromCache, syncMacroControls } from "./macro.js";
 import { registerNavHandlers } from "./nav.js";
 import { applyScreenerPreset, loadScreener, renderScreenerTable, syncScreenerControls, updateScreenerUniverseCounts } from "./screener.js";
@@ -15,6 +15,7 @@ import { $, state } from "./state.js";
 import { applyTheme, syncThemeToggleButton } from "./theme.js";
 import { setQuartersControl, syncUrlState } from "./url.js";
 import { renderQuickWatch, syncActiveWatch, syncWatchlistFromUrl } from "./watchlist.js";
+import { loadWatchlistWorkspace, renderWatchlistWorkspace } from "./watchlist_workspace.js";
 
 export function switchTheme(nextTheme, { persist = true, syncAccount = true } = {}) {
   applyTheme(nextTheme, { persist });
@@ -73,6 +74,9 @@ export function switchLanguage(nextLang, { persist = true, syncUrl = true, syncA
   if (state.calendarLoadedOnce) {
     renderCalendar();
   }
+  if (state.watchlistLoadedOnce || state.watchlistSummary) {
+    renderWatchlistWorkspace();
+  }
   if (syncUrl) {
     syncUrlState("replace");
   }
@@ -124,6 +128,10 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
     state.calendarAnchorDate = parsed.calDate;
     state.calendarSelectedDate = parsed.calDate;
   }
+  state.requestedWatchlistId = parsed.wlId || null;
+  if (parsed.wlId) {
+    state.activeWatchlistId = parsed.wlId;
+  }
 
   if ($("ticker-input")) $("ticker-input").value = parsed.ticker;
   setQuartersControl(parsed.quarters);
@@ -166,6 +174,8 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
     }
   } else if (parsed.tab === "calendar") {
     loadCalendar(false);
+  } else if (parsed.tab === "watchlist") {
+    loadWatchlistWorkspace(false, { silent: true });
   }
 
   if (historyMode) {
@@ -188,6 +198,7 @@ export function setTab(tab, options = {}) {
   const macroWs = $("workspace-macro");
   const screenerWs = $("workspace-screener");
   const calendarWs = $("workspace-calendar");
+  const watchlistWs = $("workspace-watchlist");
   if (earningsWs) {
     const active = nextTab === "earnings";
     earningsWs.classList.toggle("active", active);
@@ -208,6 +219,11 @@ export function setTab(tab, options = {}) {
     calendarWs.classList.toggle("active", active);
     calendarWs.hidden = !active;
   }
+  if (watchlistWs) {
+    const active = nextTab === "watchlist";
+    watchlistWs.classList.toggle("active", active);
+    watchlistWs.hidden = !active;
+  }
 
   if (autoLoad) {
     if (nextTab === "earnings" && !state.earningsLoadedOnce) {
@@ -223,6 +239,12 @@ export function setTab(tab, options = {}) {
         loadCalendar(false);
       } else {
         renderCalendar();
+      }
+    } else if (nextTab === "watchlist") {
+      if (!state.watchlistLoadedOnce) {
+        loadWatchlistWorkspace(false, { silent: true });
+      } else {
+        renderWatchlistWorkspace();
       }
     }
   }

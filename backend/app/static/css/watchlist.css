@@ -1,0 +1,837 @@
+/* ============================================================
+   7D. EARNINGS-FOCUSED WATCHLIST WORKSPACE (5th Tab)
+   ============================================================ */
+.workspace-watchlist.active {
+  display: block;
+}
+
+.watchlist-content {
+  width: 100%;
+  max-width: 1580px;
+  margin: 0 auto;
+}
+
+/* --- Multi-Watchlist Header & Selector Bar --- */
+.wl-header-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 14px;
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow), var(--surface-highlight);
+}
+
+.wl-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+
+.wl-header-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.wl-header-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.wl-list-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  background-color: var(--bg-base);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 3px;
+}
+
+.wl-list-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.wl-list-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.wl-list-pill:hover {
+  color: var(--text-primary);
+  background-color: var(--bg-surface-2);
+}
+
+.wl-list-pill.active {
+  background-color: var(--accent-pill-bg);
+  color: var(--accent-pill-text);
+  box-shadow: 0 1px 2px rgba(2, 6, 23, 0.18);
+}
+
+.wl-list-star {
+  font-size: 11px;
+  color: var(--amber);
+  line-height: 1;
+}
+
+.wl-list-pill.active .wl-list-star {
+  color: var(--amber);
+}
+
+.wl-list-count {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 6px;
+  height: 17px;
+  line-height: 17px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+}
+
+.wl-list-pill.active .wl-list-count {
+  background-color: rgba(255, 255, 255, 0.18);
+  color: var(--accent-pill-text);
+}
+
+.wl-list-manage {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.wl-danger-btn {
+  color: var(--neg);
+  border-color: var(--neg-border);
+}
+
+.wl-danger-btn:hover {
+  background-color: var(--neg-bg);
+  color: var(--neg);
+  border-color: var(--neg);
+}
+
+.wl-meta-badge {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  padding: 3px 10px;
+  white-space: nowrap;
+}
+
+/* Inline Create / Rename / Delete Confirm Bars */
+.wl-inline-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 8px 11px;
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border-strong);
+}
+
+.wl-inline-bar.is-danger {
+  background-color: var(--neg-bg);
+  border-color: var(--neg-border);
+}
+
+.wl-inline-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
+.wl-inline-input {
+  flex: 1 1 220px;
+  max-width: 320px;
+  height: 28px;
+  padding: 0 10px;
+  background-color: var(--bg-surface-1);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  outline: none;
+  transition: border-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.wl-inline-input:focus {
+  border-color: var(--accent-pill-bg);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16);
+}
+
+:root[data-theme="light"] .wl-inline-input:focus {
+  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.12);
+}
+
+.wl-inline-input::placeholder {
+  color: var(--text-muted);
+}
+
+.wl-inline-msg {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.wl-inline-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.btn-danger {
+  background-color: var(--neg);
+  border-color: transparent;
+  color: #FFFFFF;
+}
+
+.btn-danger:hover {
+  opacity: 0.9;
+  background-color: var(--neg);
+  color: #FFFFFF;
+  border-color: transparent;
+}
+
+/* --- Subtle Guest Account Sync Banner --- */
+.wl-guest-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-pill-bg);
+  box-shadow: var(--card-shadow);
+}
+
+.wl-guest-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.wl-guest-badge {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: var(--radius-pill);
+  background-color: var(--amber-bg);
+  border: 1px solid var(--amber-border);
+  color: var(--amber);
+  white-space: nowrap;
+}
+
+.wl-guest-text {
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+.wl-guest-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+/* --- Compact Inline Upcoming 30D Badge & Next Catalyst Chip --- */
+.wl-upcoming-cluster {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wl-upcoming-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.wl-upcoming-pill.is-near {
+  background-color: var(--amber-bg);
+  border-color: var(--amber-border);
+  color: var(--amber);
+}
+
+.wl-upcoming-pill.is-urgent {
+  background-color: var(--neg-bg);
+  border-color: var(--neg-border);
+  color: var(--neg);
+}
+
+.wl-next-chip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-2);
+  border: 1px solid var(--border-strong);
+  color: var(--text-primary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.wl-next-chip:hover {
+  border-color: var(--amber-border);
+  background-color: var(--amber-bg);
+  color: var(--amber);
+}
+
+.wl-next-chip.is-urgent {
+  border-color: var(--neg-border);
+  background-color: var(--neg-bg);
+  color: var(--neg);
+}
+
+.wl-next-chip.is-urgent:hover {
+  border-color: var(--neg);
+}
+
+.wl-next-chip-arrow {
+  font-size: 10px;
+  opacity: 0.75;
+}
+
+/* --- Quick Add Ticker + Filter Action Bar --- */
+.wl-action-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--card-shadow), var(--surface-highlight);
+}
+
+.wl-add-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 320px;
+  max-width: 440px;
+  min-width: 220px;
+}
+
+.wl-add-wrap {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.wl-add-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.wl-add-box:focus-within {
+  border-color: var(--pos);
+  background-color: var(--bg-surface-1);
+  box-shadow: 0 0 0 2px var(--pos-bg);
+}
+
+.wl-add-box input {
+  flex: 1 1 auto;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.wl-add-box input::placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.wl-suggest-menu {
+  top: calc(100% + 5px);
+  left: 0;
+  right: 0;
+  min-width: 260px;
+  z-index: 45;
+}
+
+.wl-filter-cluster {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wl-filter-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 9px;
+  background-color: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  transition: border-color 0.12s ease;
+}
+
+.wl-filter-box:focus-within {
+  border-color: var(--amber);
+}
+
+.wl-filter-icon {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.wl-filter-box input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12px;
+  width: 205px;
+}
+
+.wl-filter-box input::placeholder {
+  color: var(--text-muted);
+}
+
+.wl-filter-clear {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.wl-filter-clear:hover {
+  color: var(--text-primary);
+}
+
+/* --- Watchlist Empty State --- */
+.wl-empty-panel {
+  padding: 36px 24px;
+  text-align: center;
+}
+
+.wl-quick-add-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.wl-quick-add-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-right: 2px;
+}
+
+.wl-quick-chip {
+  appearance: none;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.wl-quick-chip:hover {
+  border-color: var(--pos-border);
+  background-color: var(--pos-bg);
+  color: var(--pos);
+}
+
+/* --- Sortable Watchlist Data Table --- */
+.wl-table th,
+.wl-table td {
+  padding: 8px 10px;
+  vertical-align: middle;
+}
+
+.wl-row {
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+
+.wl-row:hover td {
+  background-color: var(--bg-surface-2);
+}
+
+.wl-row:hover td:first-child {
+  background-color: var(--bg-surface-2);
+  box-shadow: inset 2px 0 0 var(--amber), inset -1px 0 0 var(--border);
+}
+
+.wl-ticker-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 170px;
+  max-width: 245px;
+}
+
+.wl-ticker-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wl-ticker-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wl-ticker-sym {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: 0.02em;
+}
+
+.wl-ticker-name {
+  font-size: 11px;
+  color: var(--text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 170px;
+}
+
+.wl-spot-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.wl-spot-px {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.wl-chg-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+}
+
+.wl-chg-pill.pos {
+  background-color: var(--pos-bg);
+  color: var(--pos);
+}
+
+.wl-chg-pill.neg {
+  background-color: var(--neg-bg);
+  color: var(--neg);
+}
+
+.wl-earn-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.wl-earn-date {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.wl-dday-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-surface-2);
+  color: var(--text-secondary);
+}
+
+.wl-dday-pill.dday-urgent {
+  background-color: var(--neg-bg);
+  color: var(--neg);
+}
+
+.wl-dday-pill.dday-near {
+  background-color: var(--amber-bg);
+  color: var(--amber);
+}
+
+.wl-vol-cell {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.wl-vol-top {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.wl-imp-val {
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.wl-real-sub {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.wl-val-tag {
+  font-size: 9px;
+  padding: 0 5px;
+  line-height: 15px;
+}
+
+/* Inline Thesis Note Cell */
+.wl-note-td {
+  min-width: 195px;
+  max-width: 280px;
+  white-space: normal;
+}
+
+.wl-note-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wl-note-input {
+  flex: 1 1 auto;
+  min-width: 130px;
+  height: 27px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  outline: none;
+  transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
+}
+
+.wl-note-input::placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.wl-note-input:hover {
+  border-color: var(--border);
+  background-color: var(--bg-input);
+}
+
+.wl-note-input:focus {
+  border-color: var(--accent-pill-bg);
+  background-color: var(--bg-surface-1);
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
+}
+
+:root[data-theme="light"] .wl-note-input:focus {
+  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.1);
+}
+
+.wl-note-status {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--pos);
+  white-space: nowrap;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.wl-note-status.is-saving {
+  color: var(--text-muted);
+}
+
+.wl-note-guest-btn {
+  appearance: none;
+  border: 1px dashed var(--border);
+  background-color: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 9px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
+}
+
+.wl-note-guest-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+  background-color: var(--bg-input);
+}
+
+/* Row Actions */
+.wl-actions-td {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.wl-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.wl-icon-btn {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 0.12s ease, border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.wl-icon-btn:hover:not(:disabled) {
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface-1);
+}
+
+.wl-icon-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.wl-open-btn:hover:not(:disabled) {
+  color: var(--pos);
+  border-color: var(--pos-border);
+  background-color: var(--pos-bg);
+}
+
+.wl-remove-btn:hover:not(:disabled) {
+  color: var(--neg);
+  border-color: var(--neg-border);
+  background-color: var(--neg-bg);
+}
+
+@media (max-width: 768px) {
+  .wl-header-bar,
+  .wl-action-bar {
+    padding: 10px 11px;
+  }
+
+  .wl-add-form {
+    max-width: none;
+    flex: 1 1 100%;
+  }
+
+  .wl-filter-cluster {
+    width: 100%;
+  }
+
+  .wl-filter-box {
+    flex: 1 1 auto;
+  }
+
+  .wl-filter-box input {
+    width: 100%;
+  }
+}

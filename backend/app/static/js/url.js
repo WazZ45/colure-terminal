@@ -136,6 +136,8 @@ export function parseUrlState(search = window.location.search) {
   const calCap = Number.isFinite(parsedCap) && parsedCap >= 0 ? parsedCap : 2000;
   const rawCalDate = (params.get("cal_date") || "").trim();
   const calDate = /^\d{4}-\d{2}-\d{2}$/.test(rawCalDate) ? rawCalDate : "";
+  const rawWl = (params.get("wl") || "").trim();
+  const wlId = /^[A-Za-z0-9_-]{1,64}$/.test(rawWl) ? rawWl : null;
 
   return {
     tab,
@@ -176,6 +178,7 @@ export function parseUrlState(search = window.location.search) {
     calFilter,
     calCap,
     calDate,
+    wlId,
   };
 }
 
@@ -242,6 +245,14 @@ export function buildUrlForState() {
     }
     if (state.calendarAnchorDate) {
       params.set("cal_date", state.calendarAnchorDate);
+    }
+  } else if (state.activeTab === "watchlist") {
+    params.set("tab", "watchlist");
+    if (state.authUser && state.activeWatchlistId) {
+      params.set("wl", String(state.activeWatchlistId));
+    }
+    if (state.quarters !== 12) {
+      params.set("quarters", String(state.quarters));
     }
   } else {
     params.set("tab", "earnings");

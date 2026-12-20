@@ -20,6 +20,7 @@ import { applyTheme, getTheme, loadSavedTheme } from "./js/theme.js";
 import { parseUrlState, syncUrlState } from "./js/url.js";
 import { escapeHtml, showToast } from "./js/utils.js";
 import { loadPinnedTickers, renderQuickWatch, savePinnedTickers, shareWatchlistLink, toggleWatchTicker } from "./js/watchlist.js";
+import { handleWatchlistAuthChanged, initWatchlistWorkspace } from "./js/watchlist_workspace.js";
 
 // --- Event Binding & Keyboard Shortcuts ---
 function init() {
@@ -480,9 +481,17 @@ function init() {
     } else if (e.key === "4") {
       e.preventDefault();
       setTab("calendar", { historyMode: "push" });
+    } else if (e.key === "5") {
+      e.preventDefault();
+      setTab("watchlist", { historyMode: "push" });
     } else if (e.key === "/") {
       e.preventDefault();
-      const input = state.activeTab === "screener" ? $("screener-search-input") : $("ticker-input");
+      const input =
+        state.activeTab === "screener"
+          ? $("screener-search-input")
+          : state.activeTab === "watchlist"
+          ? $("wl-add-ticker-input")
+          : $("ticker-input");
       if (input) {
         input.focus();
         input.select();
@@ -749,6 +758,7 @@ function init() {
   });
 
   // Initial load from URL deep-link state
+  initWatchlistWorkspace();
   bindEarningsTableSort();
   bindFundamentalsTableSort();
   bindMacroTableSort();
@@ -779,9 +789,11 @@ function init() {
           switchLanguage(prefs.lang, { persist: true, syncUrl: false, syncAccount: false });
         }
       }
+      handleWatchlistAuthChanged();
     },
     onSessionCleared: () => {
       renderQuickWatch();
+      handleWatchlistAuthChanged();
     },
   });
 }
