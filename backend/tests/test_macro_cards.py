@@ -292,7 +292,7 @@ def test_render_macro_card_html_full_report() -> None:
     assert "▲ +1.45%" in html_out
     assert "▼ -0.82%" in html_out
     assert "Official Fed/BLS Calendar" in html_out
-    assert "CATALYST TERMINAL" in html_out
+    assert "colure." in html_out
     # Unfiltered report should not emit a VIX filter pill in header
     assert 'class="vix-pill' not in html_out
 

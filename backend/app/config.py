@@ -57,7 +57,7 @@ def _parse_cors_origins() -> tuple[str, ...]:
 
 @dataclass(frozen=True)
 class Settings:
-    app_name: str = "Catalyst & Earnings Backtest Terminal API"
+    app_name: str = "Colure — Earnings & Macro Analytics API"
     app_version: str = "0.1.0"
     host: str = os.getenv("HOST", "0.0.0.0").strip() or "0.0.0.0"
     port: int = _int_env("PORT", 8000)

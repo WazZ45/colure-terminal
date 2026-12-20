@@ -873,13 +873,13 @@ def render_card_html(report: Mapping[str, Any] | Any) -> str:
       color: #9AA3B2;
       letter-spacing: 0.08em;
     }}
-    .brand-mark {{
-      background: #1A1E25;
-      border: 1px solid #2F3643;
-      color: #E5A93B;
-      padding: 1px 5px;
-      border-radius: 2px;
-      font-size: 10.5px;
+    .brand-wordmark {{
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      color: #F8FAFC;
+      text-transform: none;
     }}
   </style>
 </head>
@@ -951,7 +951,7 @@ def render_card_html(report: Mapping[str, Any] | Any) -> str:
 
     <div class="footer">
       <div>Source: Market OHLCV &amp; Options Chain · Black-Scholes IV &amp; Greeks · Not financial advice</div>
-      <div class="brand"><span class="brand-mark mono">CT</span><span>CATALYST TERMINAL</span></div>
+      <div class="brand"><span class="brand-wordmark">colure.</span></div>
     </div>
   </div>
 </body>

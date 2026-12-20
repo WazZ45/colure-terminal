@@ -176,7 +176,7 @@ def test_render_card_html_full_report() -> None:
     assert "<svg" in html_out
     assert "2026-09-03" in html_out
     assert "2026-06-04" in html_out
-    assert "CATALYST TERMINAL" in html_out
+    assert "colure." in html_out
 
 
 def test_render_card_html_handles_missing_options_and_none_summary() -> None:
@@ -391,7 +391,7 @@ def test_static_dashboard_assets_present_and_wired() -> None:
     styles_css = _read_static_css(static_dir)
     app_js = _read_static_js(static_dir)
 
-    assert "CATALYST TERMINAL" in index_html
+    assert "COLURE" in index_html
     assert "Download PNG Card" in index_html
     assert "Export PNG" in index_html
     assert "Macro Catalysts" in index_html

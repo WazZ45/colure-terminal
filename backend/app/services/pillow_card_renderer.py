@@ -313,31 +313,14 @@ def _draw_brand_badge(
     badge_h: int = 44,
     ct_size: int = 23,
     title_size: int = 22,
-    title_color: RGB = TEXT_SECONDARY,
+    title_color: RGB = TEXT_PRIMARY,
 ) -> float:
-    """Draw [CT] amber badge + CATALYST TERMINAL label; returns right x."""
-    font_ct = _get_font("mono_bold", ct_size)
-    font_brand = _get_font("sans_bold", title_size)
-    draw.rounded_rectangle(
-        [x, y, x + badge_w, y + badge_h],
-        radius=8,
-        fill=_blend(AMBER, BG_ELEVATED, 0.14),
-        outline=AMBER,
-        width=2,
-    )
-    _draw_text_vcenter(
-        draw,
-        x + badge_w / 2.0,
-        y + badge_h / 2.0,
-        "CT",
-        font_ct,
-        AMBER,
-        anchor_x="m",
-    )
-    label_x = x + badge_w + 14
-    label_text = "CATALYST TERMINAL"
-    _draw_text_vcenter(draw, label_x, y + badge_h / 2.0, label_text, font_brand, title_color, anchor_x="l")
-    return label_x + draw.textlength(label_text, font=font_brand)
+    """Draw clean typographic 'colure.' wordmark; returns right x."""
+    _ = (badge_w, ct_size)
+    font_brand = _get_font("sans_bold", max(title_size + 10, 30))
+    label_text = "colure."
+    _draw_text_vcenter(draw, x, y + badge_h / 2.0, label_text, font_brand, title_color, anchor_x="l")
+    return x + draw.textlength(label_text, font=font_brand)
 
 
 def _draw_footer(draw: ImageDraw.ImageDraw, left_note: str) -> None:
@@ -349,32 +332,10 @@ def _draw_footer(draw: ImageDraw.ImageDraw, left_note: str) -> None:
     font_left = _get_font("sans_reg", 21)
     _draw_text_vcenter(draw, pad_x, cy, left_note, font_left, TEXT_DIM, anchor_x="l")
 
-    # Right-aligned brand mark
-    font_brand = _get_font("sans_bold", 21)
-    brand_txt = "CATALYST TERMINAL"
-    brand_w = draw.textlength(brand_txt, font=font_brand)
-    badge_w, badge_h = 44, 32
-    total_w = badge_w + 12 + brand_w
-    bx = CARD_WIDTH - pad_x - total_w
-    by = cy - badge_h / 2.0
-
-    draw.rounded_rectangle(
-        [bx, by, bx + badge_w, by + badge_h],
-        radius=6,
-        fill=BG_ELEVATED,
-        outline=BORDER_STRONG,
-        width=2,
-    )
-    _draw_text_vcenter(
-        draw,
-        bx + badge_w / 2.0,
-        cy,
-        "CT",
-        _get_font("mono_bold", 18),
-        AMBER,
-        anchor_x="m",
-    )
-    _draw_text_vcenter(draw, bx + badge_w + 12, cy, brand_txt, font_brand, TEXT_MUTED, anchor_x="l")
+    # Right-aligned clean typographic wordmark
+    font_brand = _get_font("sans_bold", 26)
+    brand_txt = "colure."
+    _draw_text_vcenter(draw, CARD_WIDTH - pad_x, cy, brand_txt, font_brand, TEXT_MUTED, anchor_x="r")
 
 
 def _encode_png(img: Image.Image) -> bytes:

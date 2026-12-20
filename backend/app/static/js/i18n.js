@@ -10,7 +10,7 @@ const MONTHS = {
 
 export const MESSAGES = {
   en: {
-    "page.title": "Catalyst Terminal — Institutional Earnings & Macro Analytics",
+    "page.title": "Colure — Institutional Earnings & Macro Analytics",
 
     // Topbar & Search
     "search.placeholder": "Ticker or company...",
@@ -141,7 +141,7 @@ export const MESSAGES = {
     "auth.sign_in": "Sign In",
     "auth.create_account": "Create Account",
     "auth.sign_out": "Sign Out",
-    "auth.modal_title_login": "Sign In to Catalyst Terminal",
+    "auth.modal_title_login": "Sign In to Colure",
     "auth.modal_title_register": "Create Your Account",
     "auth.name_label": "Display Name",
     "auth.name_placeholder": "Optional",
@@ -744,7 +744,7 @@ export const MESSAGES = {
   },
 
   tr: {
-    "page.title": "Catalyst Terminal — Bilanço ve Makro Analiz Platformu",
+    "page.title": "Colure — Bilanço ve Makro Analiz Platformu",
 
     // Topbar & Search
     "search.placeholder": "Hisse veya şirket ara...",
@@ -875,7 +875,7 @@ export const MESSAGES = {
     "auth.sign_in": "Giriş Yap",
     "auth.create_account": "Hesap Oluştur",
     "auth.sign_out": "Çıkış Yap",
-    "auth.modal_title_login": "Catalyst Terminal'e Giriş Yap",
+    "auth.modal_title_login": "Colure'a Giriş Yap",
     "auth.modal_title_register": "Hesabınızı Oluşturun",
     "auth.name_label": "Görünen Ad",
     "auth.name_placeholder": "İsteğe bağlı",

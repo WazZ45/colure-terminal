@@ -783,7 +783,7 @@ def test_dashboard_dynamic_open_graph_and_twitter_meta_tags() -> None:
     assert "text/html" in r_ticker.headers["content-type"]
     html_nvda = r_ticker.text
     assert '<meta property="og:type" content="website" />' in html_nvda
-    assert '<meta property="og:title" content="NVDA Earnings Memory — Catalyst Terminal" />' in html_nvda
+    assert '<meta property="og:title" content="NVDA Earnings Memory — Colure" />' in html_nvda
     assert (
         '<meta property="og:image" content="http://testserver/api/v1/earnings/NVDA/card.png?quarters=8" />'
         in html_nvda
@@ -797,7 +797,7 @@ def test_dashboard_dynamic_open_graph_and_twitter_meta_tags() -> None:
     )
     assert r_macro.status_code == 200
     html_macro = r_macro.text
-    assert '<meta property="og:title" content="CPI × NVDA Macro Study — Catalyst Terminal" />' in html_macro
+    assert '<meta property="og:title" content="CPI × NVDA Macro Study — Colure" />' in html_macro
     assert (
         '<meta property="og:image" content="https://testserver/api/v1/macro/CPI/card.png?asset=NVDA" />'
         in html_macro
@@ -810,7 +810,7 @@ def test_dashboard_dynamic_open_graph_and_twitter_meta_tags() -> None:
     assert "<script>alert(1)</script>" not in html_xss
     assert "<img src=x>" not in html_xss
     assert (
-        '<meta property="og:title" content="Catalyst Terminal — Institutional Earnings &amp; Macro Analytics" />'
+        '<meta property="og:title" content="Colure — Institutional Earnings &amp; Macro Analytics" />'
         in html_xss
     )
 
@@ -818,7 +818,7 @@ def test_dashboard_dynamic_open_graph_and_twitter_meta_tags() -> None:
     assert r_macro_xss.status_code == 200
     assert "<script>alert(2)</script>" not in r_macro_xss.text
     assert (
-        '<meta property="og:title" content="Catalyst Terminal — Institutional Earnings &amp; Macro Analytics" />'
+        '<meta property="og:title" content="Colure — Institutional Earnings &amp; Macro Analytics" />'
         in r_macro_xss.text
     )
 

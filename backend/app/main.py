@@ -36,7 +36,7 @@ logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 _OG_TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")
-_DEFAULT_OG_TITLE = "Catalyst Terminal — Institutional Earnings & Macro Analytics"
+_DEFAULT_OG_TITLE = "Colure — Institutional Earnings & Macro Analytics"
 _DEFAULT_OG_DESC = (
     "Event-driven historical earnings memory, Black-Scholes options implied move "
     "decomposition, and macroeconomic catalyst backtests for US equities."
@@ -127,7 +127,7 @@ def _build_og_meta_tags(
         if ev_valid and asset_valid:
             ev = raw_ev or "FOMC"
             ast = raw_asset or "SPY"
-            og_title = f"{ev} × {ast} Macro Study — Catalyst Terminal"
+            og_title = f"{ev} × {ast} Macro Study — Colure"
             og_description = (
                 f"Historical {ev} macro catalyst reactions, Day-1 moves, 5D drift, "
                 f"and prior-close VIX regime breakdown for {ast}."
@@ -136,7 +136,7 @@ def _build_og_meta_tags(
     elif ticker is not None and ticker.strip():
         norm_ticker = ticker.strip().upper()
         if _OG_TICKER_RE.fullmatch(norm_ticker) and ".." not in norm_ticker:
-            og_title = f"{norm_ticker} Earnings Memory — Catalyst Terminal"
+            og_title = f"{norm_ticker} Earnings Memory — Colure"
             og_description = (
                 f"Historical {norm_ticker} earnings reactions, options implied move vs realized "
                 f"volatility, gap-and-fade rates, and ATM Greeks over {q} quarters."
