@@ -11,8 +11,39 @@ from __future__ import annotations
 from contextlib import contextmanager
 from pathlib import Path
 import sqlite3
+import time
 from typing import Any, Iterator, Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import uuid
+
+
+_EXPECTED_TABLES: tuple[str, ...] = (
+    "users",
+    "sessions",
+    "user_preferences",
+    "watchlists",
+    "watchlist_items",
+)
+
+
+def _normalize_postgres_url(url: str) -> str:
+    """Normalize `postgres://` scheme and ensure `sslmode=require` for non-local hosts (e.g. Neon)."""
+    cleaned = (url or "").strip()
+    if not cleaned:
+        return ""
+    parsed = urlsplit(cleaned)
+    scheme = parsed.scheme.lower()
+    if scheme == "postgres":
+        scheme = "postgresql"
+    if scheme != "postgresql":
+        return cleaned
+
+    host = (parsed.hostname or "").lower()
+    query_pairs = parse_qsl(parsed.query, keep_blank_values=True)
+    has_sslmode = any(k.lower() == "sslmode" for k, _ in query_pairs)
+    if not has_sslmode and host and host not in ("localhost", "127.0.0.1", "::1"):
+        query_pairs.append(("sslmode", "require"))
+    return urlunsplit((scheme, parsed.netloc, parsed.path, urlencode(query_pairs), parsed.fragment))
 
 
 class DuplicateEmailError(Exception):
@@ -95,8 +126,8 @@ class UserStore:
         sqlite_path: Path | str | None = None,
     ) -> None:
         cleaned_url = (database_url or "").strip()
-        self.database_url = cleaned_url
         self._is_postgres = cleaned_url.lower().startswith(("postgres://", "postgresql://"))
+        self.database_url = _normalize_postgres_url(cleaned_url) if self._is_postgres else cleaned_url
         self.sqlite_path = Path(sqlite_path) if sqlite_path is not None else Path("data/users.sqlite3")
         self.init_schema()
 
@@ -124,11 +155,20 @@ class UserStore:
             import psycopg  # Lazy import so local SQLite deployments do not need psycopg installed
             from psycopg.rows import dict_row
 
-            conn = psycopg.connect(
-                self.database_url,
-                connect_timeout=10,
-                row_factory=dict_row,
-            )
+            try:
+                conn = psycopg.connect(
+                    self.database_url,
+                    connect_timeout=15,
+                    row_factory=dict_row,
+                )
+            except psycopg.OperationalError:
+                # Single retry for transient Neon free-tier compute wake-up from auto-suspend
+                time.sleep(0.6)
+                conn = psycopg.connect(
+                    self.database_url,
+                    connect_timeout=15,
+                    row_factory=dict_row,
+                )
             try:
                 yield conn
                 conn.commit()
@@ -173,6 +213,39 @@ class UserStore:
         with self._connect() as conn:
             for stmt in _SCHEMA_STATEMENTS:
                 self._exec(conn, stmt)
+
+    def ping(self) -> dict[str, Any]:
+        """Verify live connectivity and presence of all expected user/watchlist tables."""
+        with self._connect() as conn:
+            self._exec(conn, "SELECT 1")
+            if self._is_postgres:
+                cur = self._exec(
+                    conn,
+                    """
+                    SELECT table_name AS name
+                    FROM information_schema.tables
+                    WHERE table_schema = 'public'
+                    """,
+                )
+            else:
+                cur = self._exec(
+                    conn,
+                    "SELECT name FROM sqlite_master WHERE type = 'table'",
+                )
+            found = {
+                str(d["name"])
+                for row in cur.fetchall()
+                if (d := self._row_to_dict(row)) and d.get("name")
+            }
+        present = [t for t in _EXPECTED_TABLES if t in found]
+        missing = [t for t in _EXPECTED_TABLES if t not in found]
+        if missing:
+            raise RuntimeError(f"Missing required tables: {', '.join(missing)}")
+        return {
+            "backend": self.backend_name,
+            "ok": True,
+            "tables": present,
+        }
 
     def create_user(
         self,

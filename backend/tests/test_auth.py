@@ -253,3 +253,64 @@ def test_auth_login_rate_limit_burst(auth_client: tuple[TestClient, UserStore]) 
     )
     assert blocked.status_code == 429
     assert int(blocked.headers["retry-after"]) >= 1
+
+
+def test_load_dotenv_and_neon_url_normalization(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.config import _load_dotenv
+    from app.db.user_store import _normalize_postgres_url
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "\n".join(
+            [
+                "# comment line",
+                "",
+                'CATALYST_TEST_QUOTED="hello world"',
+                "CATALYST_TEST_SINGLE='single-val'",
+                "CATALYST_TEST_EXISTING=from_file",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("CATALYST_TEST_QUOTED", raising=False)
+    monkeypatch.delenv("CATALYST_TEST_SINGLE", raising=False)
+    monkeypatch.setenv("CATALYST_TEST_EXISTING", "from_os")
+
+    _load_dotenv(env_file)
+
+    import os
+
+    assert os.environ["CATALYST_TEST_QUOTED"] == "hello world"
+    assert os.environ["CATALYST_TEST_SINGLE"] == "single-val"
+    assert os.environ["CATALYST_TEST_EXISTING"] == "from_os"
+
+    # Neon host gets postgresql:// and sslmode=require
+    assert (
+        _normalize_postgres_url("postgres://u:p@ep-cool.us-east-2.aws.neon.tech/neondb")
+        == "postgresql://u:p@ep-cool.us-east-2.aws.neon.tech/neondb?sslmode=require"
+    )
+    # Existing sslmode & channel_binding preserved
+    full_url = "postgresql://u:p@ep-cool.aws.neon.tech/neondb?sslmode=require&channel_binding=require"
+    assert _normalize_postgres_url(full_url) == full_url
+    # Localhost left untouched
+    assert (
+        _normalize_postgres_url("postgresql://u:p@localhost:5432/catalyst")
+        == "postgresql://u:p@localhost:5432/catalyst"
+    )
+
+
+def test_user_store_ping_sqlite(tmp_path: Path) -> None:
+    store = UserStore(sqlite_path=tmp_path / "ping.sqlite3")
+    res = store.ping()
+    assert res["backend"] == "sqlite"
+    assert res["ok"] is True
+    assert set(res["tables"]) == {
+        "users",
+        "sessions",
+        "user_preferences",
+        "watchlists",
+        "watchlist_items",
+    }
