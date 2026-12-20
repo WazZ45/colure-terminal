@@ -1,6 +1,6 @@
 /* Catalyst Terminal v2 — Modular Vanilla ES Entry Point (Zero Build) */
 
-import { closeAuthModal, initAuth, isAuthModalOpen } from "./js/auth.js";
+import { closeAuthModal, closeDeleteAccountModal, initAuth, isAuthModalOpen, isDeleteAccountModalOpen } from "./js/auth.js";
 import { closeCalendarDrawer, jumpCalendarToday, loadCalendar, setCalendarFilter, setCalendarMinCap, setCalendarMode, stepCalendarRange } from "./js/calendar.js";
 import { closeCardModal, handleCardPngDownload, openCardModal, syncTopbarCardActions } from "./js/cards.js";
 import { VALID_SCREENER_CATS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, isValidCustomMacroAsset, isValidTickerSymbol } from "./js/constants.js";
@@ -9,6 +9,7 @@ import { bindEarningsTableSort, initProMetricsToggle, loadEarningsReport, loadUp
 import { bindFundamentalsTableSort, loadFundamentals } from "./js/fundamentals.js";
 import { checkHealth, renderMarketStatusClock } from "./js/health.js";
 import { loadSavedLang, setLang, t } from "./js/i18n.js";
+import { closeLegalModal, initLegalModal, isLegalModalOpen } from "./js/legal.js";
 import { bindMacroTableSort, loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./js/macro.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./js/palette.js";
 import { hydrateLeaderQuotes } from "./js/ribbon.js";
@@ -433,6 +434,14 @@ function init() {
         closeCommandPalette();
         return;
       }
+      if (isLegalModalOpen()) {
+        closeLegalModal();
+        return;
+      }
+      if (isDeleteAccountModalOpen()) {
+        closeDeleteAccountModal();
+        return;
+      }
       if (authOpen) {
         closeAuthModal();
         return;
@@ -758,6 +767,7 @@ function init() {
   });
 
   // Initial load from URL deep-link state
+  initLegalModal();
   initWatchlistWorkspace();
   bindEarningsTableSort();
   bindFundamentalsTableSort();

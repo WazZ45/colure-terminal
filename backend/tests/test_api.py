@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 import math
 from pathlib import Path
 import sqlite3
@@ -444,7 +444,7 @@ def test_earnings_screener_empty_cache_zero_network(tmp_path: Path) -> None:
         resp = client.get("/api/v1/earnings/screener?quarters=12")
         assert resp.status_code == 200
         data = resp.json()
-        assert data["as_of"] == date.today().isoformat()
+        assert data["as_of"] == datetime.now(timezone.utc).date().isoformat()
         assert data["quarters"] == 12
         assert data["watchlist_size"] == len(DEFAULT_WATCHLIST)
         assert data["cached_count"] == 0

@@ -1,6 +1,7 @@
 /* Catalyst Terminal — Cookie-Session Auth Modal, User Menu & Live Sync */
 
 import { t } from "./i18n.js";
+import { openLegalModal } from "./legal.js";
 import { $, state } from "./state.js";
 import { showToast } from "./utils.js";
 
@@ -8,6 +9,7 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 let authMode = "login";
 let authSubmitting = false;
+let deleteSubmitting = false;
 let watchlistSyncTimer = null;
 let authCallbacks = {
   onSessionApplied: null,
@@ -55,6 +57,46 @@ function closeUserMenu() {
   if (btn) btn.setAttribute("aria-expanded", "false");
 }
 
+function resetPasswordVisibility() {
+  const pwdInput = $("auth-password-input");
+  const toggleBtn = $("auth-pwd-toggle");
+  if (pwdInput) pwdInput.type = "password";
+  if (toggleBtn) {
+    toggleBtn.setAttribute("aria-pressed", "false");
+    toggleBtn.textContent = t("auth.show_pwd");
+  }
+}
+
+function togglePasswordVisibility() {
+  const pwdInput = $("auth-password-input");
+  const toggleBtn = $("auth-pwd-toggle");
+  if (!pwdInput || !toggleBtn) return;
+  const show = pwdInput.type === "password";
+  pwdInput.type = show ? "text" : "password";
+  toggleBtn.setAttribute("aria-pressed", show ? "true" : "false");
+  toggleBtn.textContent = show ? t("auth.hide_pwd") : t("auth.show_pwd");
+}
+
+function setDeleteError(message) {
+  const errEl = $("delete-account-error");
+  if (!errEl) return;
+  if (!message) {
+    errEl.textContent = "";
+    errEl.classList.add("hidden");
+    return;
+  }
+  errEl.textContent = message;
+  errEl.classList.remove("hidden");
+}
+
+function setDeleteSubmitting(next) {
+  deleteSubmitting = Boolean(next);
+  const btn = $("delete-account-confirm-btn");
+  if (!btn) return;
+  btn.disabled = deleteSubmitting;
+  btn.textContent = deleteSubmitting ? t("auth.submitting") : t("auth.delete_confirm_btn");
+}
+
 function applyAuthMode(nextMode) {
   authMode = nextMode === "register" ? "register" : "login";
   const isReg = authMode === "register";
@@ -84,6 +126,10 @@ function applyAuthMode(nextMode) {
   const pwdHint = $("auth-password-hint");
   if (pwdHint) pwdHint.classList.toggle("hidden", !isReg);
 
+  const legalNotice = $("auth-legal-notice");
+  if (legalNotice) legalNotice.classList.toggle("hidden", !isReg);
+
+  resetPasswordVisibility();
   setSubmitting(authSubmitting);
   setFormError("");
 }
@@ -149,8 +195,111 @@ export function closeAuthModal() {
   const modal = $("auth-modal");
   if (!modal) return;
   modal.classList.add("hidden");
+  resetPasswordVisibility();
   setFormError("");
   setSubmitting(false);
+}
+
+export function isDeleteAccountModalOpen() {
+  const modal = $("delete-account-modal");
+  return Boolean(modal && !modal.classList.contains("hidden"));
+}
+
+export function openDeleteAccountModal() {
+  const modal = $("delete-account-modal");
+  if (!modal || !state.authUser) return;
+  closeUserMenu();
+  const pwdInput = $("delete-account-password");
+  if (pwdInput) pwdInput.value = "";
+  setDeleteError("");
+  setDeleteSubmitting(false);
+  modal.classList.remove("hidden");
+  setTimeout(() => pwdInput?.focus(), 20);
+}
+
+export function closeDeleteAccountModal() {
+  const modal = $("delete-account-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  const pwdInput = $("delete-account-password");
+  if (pwdInput) pwdInput.value = "";
+  setDeleteError("");
+  setDeleteSubmitting(false);
+}
+
+async function handleExportAccountData() {
+  closeUserMenu();
+  if (!state.authUser) return;
+  try {
+    const resp = await fetch("/api/v1/auth/export", {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+    });
+    if (!resp.ok) {
+      showToast(t("auth.toast_export_err"), "error");
+      return;
+    }
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "colure-account-data.json";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(t("auth.toast_exported"), "success");
+  } catch {
+    showToast(t("auth.toast_export_err"), "error");
+  }
+}
+
+async function handleDeleteAccountSubmit(evt) {
+  evt.preventDefault();
+  if (deleteSubmitting) return;
+  const pwd = String($("delete-account-password")?.value || "");
+  if (!pwd) {
+    setDeleteError(t("auth.delete_err_pwd"));
+    $("delete-account-password")?.focus();
+    return;
+  }
+  setDeleteError("");
+  setDeleteSubmitting(true);
+  try {
+    const resp = await fetch("/api/v1/auth/delete-account", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ password: pwd }),
+    });
+    let data = null;
+    try {
+      data = await resp.json();
+    } catch {
+      data = null;
+    }
+    if (!resp.ok) {
+      setDeleteError((data && typeof data.detail === "string" && data.detail) || t("auth.err_generic"));
+      return;
+    }
+    if (watchlistSyncTimer) {
+      clearTimeout(watchlistSyncTimer);
+      watchlistSyncTimer = null;
+    }
+    state.authUser = null;
+    state.authLoaded = true;
+    closeDeleteAccountModal();
+    refreshAuthUi();
+    showToast(t("auth.toast_deleted"), "info");
+    if (typeof authCallbacks.onSessionCleared === "function") {
+      authCallbacks.onSessionCleared();
+    }
+  } catch {
+    setDeleteError(t("auth.err_network"));
+  } finally {
+    setDeleteSubmitting(false);
+  }
 }
 
 async function handleAuthSubmit(evt) {
@@ -333,6 +482,15 @@ export function initAuth({ onSessionApplied = null, onSessionCleared = null } = 
   $("auth-tab-login")?.addEventListener("click", () => applyAuthMode("login"));
   $("auth-tab-register")?.addEventListener("click", () => applyAuthMode("register"));
   $("auth-form")?.addEventListener("submit", handleAuthSubmit);
+  $("auth-pwd-toggle")?.addEventListener("click", togglePasswordVisibility);
+  $("auth-open-terms-btn")?.addEventListener("click", () => openLegalModal("terms"));
+  $("auth-open-privacy-btn")?.addEventListener("click", () => openLegalModal("privacy"));
+  $("auth-export-btn")?.addEventListener("click", handleExportAccountData);
+  $("auth-delete-open-btn")?.addEventListener("click", openDeleteAccountModal);
+  $("delete-account-close-btn")?.addEventListener("click", closeDeleteAccountModal);
+  $("delete-account-cancel-btn")?.addEventListener("click", closeDeleteAccountModal);
+  $("delete-account-backdrop")?.addEventListener("click", closeDeleteAccountModal);
+  $("delete-account-form")?.addEventListener("submit", handleDeleteAccountSubmit);
   $("auth-logout-btn")?.addEventListener("click", handleLogout);
 
   $("auth-user-btn")?.addEventListener("click", (evt) => {

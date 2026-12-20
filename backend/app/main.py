@@ -14,7 +14,7 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.auth import router as auth_router
@@ -239,6 +239,14 @@ def serve_dashboard(
     else:
         rendered = f"{meta_tags}\n{index_html}"
     return HTMLResponse(content=rendered, headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/robots.txt", include_in_schema=False)
+def robots_txt() -> PlainTextResponse:
+    return PlainTextResponse(
+        "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /docs\nDisallow: /redoc\nDisallow: /openapi.json\n",
+        media_type="text/plain",
+    )
 
 
 @app.get("/health", response_model=HealthResponse, tags=["System"])

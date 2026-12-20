@@ -54,3 +54,7 @@ class UpdateWatchlistRequest(BaseModel):
 
 class WatchlistSyncResponse(BaseModel):
     pinned_tickers: list[str]
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str

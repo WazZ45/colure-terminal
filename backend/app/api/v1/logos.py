@@ -61,7 +61,7 @@ def _fetch_upstream_logo_png(ticker: str) -> bytes | None:
         f"https://assets.parqet.com/logos/symbol/{ticker}?format=png",
         f"https://financialmodelingprep.com/image-stock/{ticker}.png",
     )
-    headers = {"User-Agent": "Mozilla/5.0 (compatible; CatalystTerminal/3.1)"}
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; Colure/1.0)"}
     for url in candidates:
         req = urllib.request.Request(url, headers=headers)
         try:
@@ -92,10 +92,13 @@ def get_company_logo(ticker: str) -> Response:
         if cached is not None and cached[2] > now:
             _LOGO_CACHE.move_to_end(sym)
             payload, media_type, _ = cached
+            resp_headers = {"Cache-Control": "public, max-age=604800"}
+            if media_type == "image/svg+xml":
+                resp_headers["Content-Security-Policy"] = "default-src 'none'; style-src 'none'; sandbox"
             return Response(
                 content=payload,
                 media_type=media_type,
-                headers={"Cache-Control": "public, max-age=604800"},
+                headers=resp_headers,
             )
 
     png_bytes = _fetch_upstream_logo_png(sym)
@@ -110,8 +113,12 @@ def get_company_logo(ticker: str) -> Response:
         while len(_LOGO_CACHE) > _CACHE_MAX_ENTRIES:
             _LOGO_CACHE.popitem(last=False)
 
+    resp_headers = {"Cache-Control": "public, max-age=604800"}
+    if media_type == "image/svg+xml":
+        resp_headers["Content-Security-Policy"] = "default-src 'none'; style-src 'none'; sandbox"
+
     return Response(
         content=payload,
         media_type=media_type,
-        headers={"Cache-Control": "public, max-age=604800"},
+        headers=resp_headers,
     )

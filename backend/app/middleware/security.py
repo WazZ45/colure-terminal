@@ -258,6 +258,7 @@ class RateLimitMiddleware:
         card_limit: int = 20,
         refresh_limit: int = 20,
         auth_limit: int = 15,
+        watchlist_write_limit: int = 60,
         window_seconds: float = 60.0,
         max_entries: int = 4096,
         limiter: InMemorySlidingWindowLimiter | None = None,
@@ -267,6 +268,7 @@ class RateLimitMiddleware:
         self.card_limit = max(1, int(card_limit))
         self.refresh_limit = max(1, int(refresh_limit))
         self.auth_limit = max(1, int(auth_limit))
+        self.watchlist_write_limit = max(1, int(watchlist_write_limit))
         self.enabled = enabled
         self.limiter = limiter or InMemorySlidingWindowLimiter(
             window_seconds=window_seconds,
@@ -291,13 +293,22 @@ class RateLimitMiddleware:
         path = str(scope.get("path") or "").rstrip("/")
         query_string: bytes = scope.get("query_string") or b""
 
+        path_lower = path.lower()
         buckets: list[tuple[str, int]] = []
-        if path.lower().endswith("/card.png"):
+        if path_lower.endswith("/card.png"):
             buckets.append(("card_png", self.card_limit))
         if _has_refresh_true(query_string):
             buckets.append(("refresh", self.refresh_limit))
-        if method == "POST" and path.lower() in ("/api/v1/auth/login", "/api/v1/auth/register"):
+        if (
+            method == "POST"
+            and path_lower in ("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/delete-account")
+        ) or (method == "GET" and path_lower == "/api/v1/auth/export"):
             buckets.append(("auth", self.auth_limit))
+        if method in ("POST", "PUT", "PATCH", "DELETE") and (
+            path_lower.startswith("/api/v1/watchlists")
+            or path_lower in ("/api/v1/auth/watchlist", "/api/v1/auth/preferences")
+        ):
+            buckets.append(("watchlist_write", self.watchlist_write_limit))
 
         if not buckets:
             await self.app(scope, receive, send)

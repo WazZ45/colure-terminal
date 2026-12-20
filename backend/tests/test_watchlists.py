@@ -513,6 +513,9 @@ def test_watchlist_items_notes_reorder_limits_and_summary(
     assert user_client.delete(f"/api/v1/watchlists/{wl_id}/items/AVGO").status_code == 404
 
     # Enforce max 50 items per watchlist (2 already in list -> add 48 more)
+    from app.middleware.security import reset_rate_limits
+
+    reset_rate_limits()
     for i in range(48):
         r = user_client.post(f"/api/v1/watchlists/{wl_id}/items", json={"ticker": f"SYM{i:02d}"})
         assert r.status_code == 201

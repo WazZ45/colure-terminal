@@ -118,6 +118,24 @@
                 </div>
                 <button
                   type="button"
+                  id="auth-export-btn"
+                  class="auth-menu-item"
+                  role="menuitem"
+                  data-i18n="auth.export_data"
+                >
+                  Download My Data
+                </button>
+                <button
+                  type="button"
+                  id="auth-delete-open-btn"
+                  class="auth-menu-item auth-danger-item"
+                  role="menuitem"
+                  data-i18n="auth.delete_account"
+                >
+                  Delete Account
+                </button>
+                <button
+                  type="button"
                   id="auth-logout-btn"
                   class="auth-menu-item auth-logout-btn"
                   role="menuitem"
@@ -1939,7 +1957,12 @@
       <span class="footer-disclaimer" data-i18n="footer.disclaimer">
         Market data &amp; options models are provided for informational analytics only — not investment advice.
       </span>
-      <span class="footer-right mono">COLURE · ET</span>
+      <div class="footer-links">
+        <button type="button" id="footer-legal-terms" class="footer-link-btn" data-i18n="footer.terms">Terms &amp; Disclaimer</button>
+        <button type="button" id="footer-legal-privacy" class="footer-link-btn" data-i18n="footer.privacy">Privacy &amp; KVKK</button>
+        <button type="button" id="footer-legal-cookies" class="footer-link-btn" data-i18n="footer.cookies">Cookies &amp; Data</button>
+        <span class="footer-right mono">COLURE · ET</span>
+      </div>
     </footer>
   </div>
 
@@ -2024,21 +2047,41 @@
 
           <div class="auth-field">
             <label for="auth-password-input" class="auth-label" data-i18n="auth.password_label">Password</label>
-            <input
-              id="auth-password-input"
-              type="password"
-              class="auth-input"
-              minlength="8"
-              maxlength="128"
-              autocomplete="current-password"
-              required
-              placeholder="Enter password"
-              data-i18n-placeholder="auth.password_placeholder"
-            />
+            <div class="auth-pwd-wrap">
+              <input
+                id="auth-password-input"
+                type="password"
+                class="auth-input auth-pwd-input"
+                minlength="8"
+                maxlength="128"
+                autocomplete="current-password"
+                required
+                placeholder="Enter password"
+                data-i18n-placeholder="auth.password_placeholder"
+              />
+              <button
+                type="button"
+                id="auth-pwd-toggle"
+                class="auth-pwd-toggle"
+                aria-pressed="false"
+                aria-label="Show or hide password"
+                data-i18n-aria="auth.show_pwd_aria"
+                data-i18n="auth.show_pwd"
+              >
+                Show
+              </button>
+            </div>
             <span id="auth-password-hint" class="auth-field-hint hidden" data-i18n="auth.password_hint">Use at least 8 characters.</span>
           </div>
 
           <div id="auth-form-error" class="auth-form-error hidden" role="alert"></div>
+
+          <p id="auth-legal-notice" class="auth-legal-notice hidden">
+            <span data-i18n="auth.legal_prefix">By creating an account, you agree to the</span>
+            <button type="button" id="auth-open-terms-btn" class="auth-inline-link" data-i18n="footer.terms">Terms &amp; Disclaimer</button>
+            <span data-i18n="auth.legal_and">and</span>
+            <button type="button" id="auth-open-privacy-btn" class="auth-inline-link" data-i18n="footer.privacy">Privacy &amp; KVKK</button><span data-i18n="auth.legal_suffix">.</span>
+          </p>
 
           <button type="submit" id="auth-submit-btn" class="btn btn-primary auth-submit-btn" data-i18n="auth.sign_in">
             Sign In
@@ -2048,6 +2091,125 @@
         <p class="auth-sync-note" data-i18n="auth.sync_note">
           Your Quick Watch pins, theme, and language automatically sync across devices.
         </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Delete Account Confirmation Modal -->
+  <div id="delete-account-modal" class="modal auth-modal hidden" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
+    <div class="modal-backdrop" id="delete-account-backdrop"></div>
+    <div class="modal-dialog auth-modal-dialog">
+      <div class="modal-header">
+        <h3 id="delete-account-title" class="panel-title" data-i18n="auth.delete_title">Delete Account Permanently</h3>
+        <button
+          type="button"
+          id="delete-account-close-btn"
+          class="btn btn-ghost btn-xs"
+          aria-label="Close"
+          data-i18n-aria="common.close"
+          data-i18n="common.close"
+        >
+          Close
+        </button>
+      </div>
+      <div class="auth-modal-body">
+        <p class="auth-delete-warn" data-i18n="auth.delete_warn">
+          This permanently deletes your profile, saved preferences, watchlists, and notes. This action cannot be undone.
+        </p>
+        <form id="delete-account-form" class="auth-form" novalidate>
+          <div class="auth-field">
+            <label for="delete-account-password" class="auth-label" data-i18n="auth.delete_pwd_label">Confirm your password</label>
+            <input
+              id="delete-account-password"
+              type="password"
+              class="auth-input"
+              maxlength="128"
+              autocomplete="current-password"
+              required
+              placeholder="Enter password"
+              data-i18n-placeholder="auth.password_placeholder"
+            />
+          </div>
+          <div id="delete-account-error" class="auth-form-error hidden" role="alert"></div>
+          <div class="auth-delete-actions">
+            <button type="button" id="delete-account-cancel-btn" class="btn btn-ghost btn-xs" data-i18n="common.cancel">Cancel</button>
+            <button type="submit" id="delete-account-confirm-btn" class="btn btn-danger btn-xs" data-i18n="auth.delete_confirm_btn">Delete Permanently</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Legal, Privacy (KVKK/GDPR) & Cookies Modal -->
+  <div id="legal-modal" class="modal legal-modal hidden" role="dialog" aria-modal="true" aria-labelledby="legal-modal-title">
+    <div class="modal-backdrop" id="legal-modal-backdrop"></div>
+    <div class="modal-dialog legal-modal-dialog">
+      <div class="modal-header">
+        <h3 id="legal-modal-title" class="panel-title" data-i18n="legal.modal_title">Legal, Privacy &amp; Data Notice</h3>
+        <button
+          type="button"
+          id="legal-modal-close-btn"
+          class="btn btn-ghost btn-xs"
+          aria-label="Close"
+          data-i18n-aria="common.close"
+          data-i18n="common.close"
+        >
+          Close
+        </button>
+      </div>
+      <div class="legal-modal-body">
+        <div id="legal-tabs" class="seg-group legal-tabs" role="tablist">
+          <button type="button" class="seg-btn active" role="tab" aria-selected="true" data-legal-tab="terms" data-i18n="footer.terms">Terms &amp; Disclaimer</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-legal-tab="privacy" data-i18n="footer.privacy">Privacy &amp; KVKK</button>
+          <button type="button" class="seg-btn" role="tab" aria-selected="false" data-legal-tab="cookies" data-i18n="footer.cookies">Cookies &amp; Data</button>
+        </div>
+
+        <div id="legal-panel-terms" class="legal-panel" role="tabpanel">
+          <div class="legal-section">
+            <h4 data-i18n="legal.terms_h1">No Investment Advice</h4>
+            <p data-i18n="legal.terms_p1">Colure provides historical earnings statistics, macroeconomic event studies, and theoretical options estimates strictly for informational and educational research. Nothing on this site constitutes investment, legal, or tax advice, nor a recommendation to buy or sell any security.</p>
+          </div>
+          <div class="legal-section">
+            <h4 data-i18n="legal.terms_h2">Data Accuracy &amp; Market Delays</h4>
+            <p data-i18n="legal.terms_p2">Market prices, earnings dates, options chains, and economic series are sourced from public market feeds and corporate filings on an as-is basis. Data may be delayed, incomplete, or revised without notice. Always verify figures with your broker or official exchange disclosures before making financial decisions.</p>
+          </div>
+          <div class="legal-section">
+            <h4 data-i18n="legal.terms_h3">Limitation of Liability &amp; Acceptable Use</h4>
+            <p data-i18n="legal.terms_p3">You agree not to abuse, scrape aggressively, or attempt unauthorized access to the service. To the maximum extent permitted by law, Colure is provided without warranties of any kind and bears no liability for trading or financial losses.</p>
+          </div>
+        </div>
+
+        <div id="legal-panel-privacy" class="legal-panel hidden" role="tabpanel">
+          <div class="legal-section">
+            <h4 data-i18n="legal.privacy_h1">What Data We Collect</h4>
+            <p data-i18n="legal.privacy_p1">You can browse Colure as a guest without creating an account. When you voluntarily register, we store your email address, optional display name, securely hashed password, theme/language preferences, watchlists, and personal thesis notes. Passwords are never stored in plain text.</p>
+          </div>
+          <div class="legal-section">
+            <h4 data-i18n="legal.privacy_h2">Why We Process It &amp; Retention</h4>
+            <p data-i18n="legal.privacy_p2">Your account data is processed solely to sign you in and synchronize your preferences and watchlists across devices. We do not sell your personal data, run third-party ad trackers, or send marketing emails. Data is retained only while your account remains active.</p>
+          </div>
+          <div class="legal-section">
+            <h4 data-i18n="legal.privacy_h3">Your Rights (KVKK &amp; GDPR)</h4>
+            <p data-i18n="legal.privacy_p3">Under applicable data protection laws (including Law No. 6698 KVKK Article 11 and GDPR), you may access, export, correct, or permanently erase your account data at any time. Signed-in users can download a JSON copy or permanently delete their account directly from the top-right account menu.</p>
+          </div>
+        </div>
+
+        <div id="legal-panel-cookies" class="legal-panel hidden" role="tabpanel">
+          <div class="legal-section">
+            <h4 data-i18n="legal.cookies_h1">Strictly Necessary Session Cookie</h4>
+            <p data-i18n="legal.cookies_p1">When you sign in, Colure sets a single first-party, HttpOnly session cookie solely to keep you signed in securely. We do not use advertising cookies, analytics beacons, or cross-site tracking scripts.</p>
+          </div>
+          <div class="legal-section">
+            <h4 data-i18n="legal.cookies_h2">Browser Storage for Preferences</h4>
+            <p data-i18n="legal.cookies_p2">Your theme, language, active calendar mode, and guest Quick Watch pins are stored directly in your browser storage so your workspace stays responsive even without an account.</p>
+          </div>
+          <div class="legal-section">
+            <h4 data-i18n="legal.cookies_h3">Public Data Attribution</h4>
+            <p data-i18n="legal.cookies_p3">Historical corporate financial statements reference public regulatory filings, macroeconomic series reference public central bank and statistical releases, and interface typography loads from Google Fonts.</p>
+          </div>
+        </div>
+
+        <div class="legal-updated" data-i18n="legal.updated">Last updated: December 2026</div>
       </div>
     </div>
   </div>

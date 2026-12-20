@@ -314,3 +314,85 @@ def test_user_store_ping_sqlite(tmp_path: Path) -> None:
         "watchlists",
         "watchlist_items",
     }
+
+
+def test_account_export_delete_and_hardened_csrf(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.api.v1 import auth as auth_module
+    from app.services.auth_service import AuthService
+
+    monkeypatch.setenv("CATALYST_DISABLE_RATE_LIMIT", "1")
+    store = UserStore(sqlite_path=tmp_path / "compliance.sqlite3")
+    service = AuthService(store=store)
+    app.dependency_overrides[auth_module.get_auth_service] = lambda: service
+
+    try:
+        client = TestClient(app)
+
+        # Guest cannot export or delete
+        assert client.get("/api/v1/auth/export").status_code == 401
+        assert client.post("/api/v1/auth/delete-account", json={"password": "Password123"}).status_code == 401
+
+        # Hardened CSRF: Sec-Fetch-Site: cross-site and mismatched Referer rejected
+        r_sfs = client.post(
+            "/api/v1/auth/register",
+            json={"email": "csrf@example.com", "password": "Password123"},
+            headers={"Sec-Fetch-Site": "cross-site"},
+        )
+        assert r_sfs.status_code == 403
+
+        r_ref = client.post(
+            "/api/v1/auth/register",
+            json={"email": "csrf@example.com", "password": "Password123"},
+            headers={"Referer": "https://evil.example/attack"},
+        )
+        assert r_ref.status_code == 403
+
+        # Register & verify export (must exclude password_hash)
+        r_reg = client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "kvkk@example.com",
+                "password": "StrongPassword123",
+                "display_name": "Deniz",
+                "guest_tickers": ["NVDA", "AAPL"],
+                "lang": "tr",
+                "theme": "dark",
+            },
+        )
+        assert r_reg.status_code == 201
+
+        r_exp = client.get("/api/v1/auth/export")
+        assert r_exp.status_code == 200
+        assert r_exp.headers.get("cache-control") == "no-store"
+        assert "attachment;" in (r_exp.headers.get("content-disposition") or "").lower()
+        exp = r_exp.json()
+        assert exp["service"] == "Colure"
+        assert exp["profile"]["email"] == "kvkk@example.com"
+        assert exp["preferences"]["lang"] == "tr"
+        assert exp["preferences"]["theme"] == "dark"
+        assert "password_hash" not in r_exp.text
+        wl_tickers = [it["ticker"] for it in exp["watchlists"][0]["items"]]
+        assert wl_tickers == ["NVDA", "AAPL"]
+
+        # Wrong password cannot delete account
+        r_bad_del = client.post("/api/v1/auth/delete-account", json={"password": "WrongPassword!"})
+        assert r_bad_del.status_code == 401
+        assert client.get("/api/v1/auth/me").json()["authenticated"] is True
+
+        # Valid password permanently deletes account & clears session
+        r_del = client.post("/api/v1/auth/delete-account", json={"password": "StrongPassword123"})
+        assert r_del.status_code == 200
+        assert r_del.json()["authenticated"] is False
+        assert client.get("/api/v1/auth/me").json()["authenticated"] is False
+
+        # Cannot log in with deleted credentials
+        r_login = client.post(
+            "/api/v1/auth/login",
+            json={"email": "kvkk@example.com", "password": "StrongPassword123"},
+        )
+        assert r_login.status_code == 401
+    finally:
+        app.dependency_overrides.clear()

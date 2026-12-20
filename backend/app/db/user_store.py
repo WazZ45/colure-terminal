@@ -1124,3 +1124,124 @@ class UserStore:
                 (now_iso, watchlist_id),
             )
             return final_order
+
+    def delete_user(self, user_id: str) -> bool:
+        """Permanently delete a user and all associated sessions, preferences, and watchlists."""
+        with self._connect() as conn:
+            self._exec(conn, "DELETE FROM sessions WHERE user_id = ?", (user_id,))
+            self._exec(conn, "DELETE FROM user_preferences WHERE user_id = ?", (user_id,))
+            wl_cur = self._exec(
+                conn,
+                "SELECT id FROM watchlists WHERE user_id = ?",
+                (user_id,),
+            )
+            for wl_row in wl_cur.fetchall():
+                wl_dict = self._row_to_dict(wl_row)
+                if wl_dict:
+                    self._exec(
+                        conn,
+                        "DELETE FROM watchlist_items WHERE watchlist_id = ?",
+                        (wl_dict["id"],),
+                    )
+            self._exec(conn, "DELETE FROM watchlists WHERE user_id = ?", (user_id,))
+            cur = self._exec(conn, "DELETE FROM users WHERE id = ?", (user_id,))
+            return bool(cur.rowcount and cur.rowcount > 0)
+
+    def export_user_data(self, user_id: str) -> dict[str, Any] | None:
+        """Return portable account data (excluding password hash) for KVKK/GDPR export."""
+        with self._connect() as conn:
+            u_cur = self._exec(
+                conn,
+                """
+                SELECT id, email, display_name, created_at, updated_at, last_login_at
+                FROM users
+                WHERE id = ?
+                """,
+                (user_id,),
+            )
+            user_row = self._row_to_dict(u_cur.fetchone())
+            if user_row is None:
+                return None
+
+            p_cur = self._exec(
+                conn,
+                """
+                SELECT theme, lang, default_quarters, updated_at
+                FROM user_preferences
+                WHERE user_id = ?
+                """,
+                (user_id,),
+            )
+            prefs_row = self._row_to_dict(p_cur.fetchone()) or {
+                "theme": "light",
+                "lang": "en",
+                "default_quarters": 12,
+                "updated_at": user_row["updated_at"],
+            }
+
+            wl_cur = self._exec(
+                conn,
+                """
+                SELECT id, name, is_default, position, created_at, updated_at
+                FROM watchlists
+                WHERE user_id = ?
+                ORDER BY is_default DESC, position ASC, created_at ASC
+                """,
+                (user_id,),
+            )
+            watchlists_out: list[dict[str, Any]] = []
+            for raw_wl in wl_cur.fetchall():
+                wl = self._row_to_dict(raw_wl)
+                if not wl:
+                    continue
+                it_cur = self._exec(
+                    conn,
+                    """
+                    SELECT ticker, note, position, added_at
+                    FROM watchlist_items
+                    WHERE watchlist_id = ?
+                    ORDER BY position ASC, added_at ASC
+                    """,
+                    (wl["id"],),
+                )
+                items_out: list[dict[str, Any]] = []
+                for raw_it in it_cur.fetchall():
+                    it = self._row_to_dict(raw_it)
+                    if it:
+                        items_out.append(
+                            {
+                                "ticker": str(it["ticker"]),
+                                "note": str(it.get("note") or ""),
+                                "position": int(it.get("position") or 0),
+                                "added_at": str(it.get("added_at") or ""),
+                            }
+                        )
+                watchlists_out.append(
+                    {
+                        "id": str(wl["id"]),
+                        "name": str(wl["name"]),
+                        "is_default": bool(wl.get("is_default")),
+                        "position": int(wl.get("position") or 0),
+                        "created_at": str(wl.get("created_at") or ""),
+                        "updated_at": str(wl.get("updated_at") or ""),
+                        "items": items_out,
+                    }
+                )
+
+            return {
+                "profile": {
+                    "id": str(user_row["id"]),
+                    "email": str(user_row["email"]),
+                    "display_name": str(user_row["display_name"]),
+                    "created_at": str(user_row["created_at"]),
+                    "updated_at": str(user_row["updated_at"]),
+                    "last_login_at": user_row.get("last_login_at"),
+                },
+                "preferences": {
+                    "theme": str(prefs_row["theme"]),
+                    "lang": str(prefs_row["lang"]),
+                    "default_quarters": int(prefs_row["default_quarters"]),
+                    "updated_at": str(prefs_row["updated_at"]),
+                },
+                "watchlists": watchlists_out,
+            }

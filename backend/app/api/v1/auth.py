@@ -6,11 +6,13 @@ from functools import lru_cache
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.db.user_store import UserStore
 from app.models.auth import (
     AuthSessionResponse,
+    DeleteAccountRequest,
     LoginRequest,
     RegisterRequest,
     UpdatePreferencesRequest,
@@ -40,21 +42,34 @@ def _is_https_request(request: Request) -> bool:
 
 
 def _assert_same_origin(request: Request) -> None:
-    """Defense-in-depth CSRF check: reject cross-origin mutating auth requests."""
-    origin = request.headers.get("origin", "").strip()
-    if not origin:
-        return
-    parsed_origin = urlsplit(origin)
-    origin_host = parsed_origin.netloc.lower()
-    expected_host = (
-        request.headers.get("x-forwarded-host", "").split(",")[0].strip().lower()
-        or request.headers.get("host", "").strip().lower()
-    )
-    if not origin_host or not expected_host or origin_host != expected_host:
+    """Defense-in-depth CSRF check: reject cross-origin mutating auth/watchlist requests."""
+    sec_fetch_site = request.headers.get("sec-fetch-site", "").strip().lower()
+    if sec_fetch_site == "cross-site":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cross-origin auth request rejected.",
         )
+    expected_host = (
+        request.headers.get("x-forwarded-host", "").split(",")[0].strip().lower()
+        or request.headers.get("host", "").strip().lower()
+    )
+    origin = request.headers.get("origin", "").strip()
+    if origin:
+        origin_host = urlsplit(origin).netloc.lower()
+        if not origin_host or not expected_host or origin_host != expected_host:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cross-origin auth request rejected.",
+            )
+        return
+    referer = request.headers.get("referer", "").strip()
+    if referer:
+        referer_host = urlsplit(referer).netloc.lower()
+        if not referer_host or not expected_host or referer_host != expected_host:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Cross-origin auth request rejected.",
+            )
 
 
 def _set_session_cookie(response: Response, request: Request, raw_token: str) -> None:
@@ -184,3 +199,46 @@ def update_account_watchlist(
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     synced = service.update_watchlist(user_id, payload.tickers)
     return WatchlistSyncResponse(pinned_tickers=synced)
+
+
+@router.get("/export")
+def export_account_data(
+    request: Request,
+    service: AuthService = Depends(get_auth_service),
+) -> JSONResponse:
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    try:
+        user_id = service.require_user_id(raw_token)
+        payload = service.export_account_data(user_id)
+    except AuthServiceError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.detail,
+            headers={"Cache-Control": "no-store"},
+        ) from exc
+    return JSONResponse(
+        content=payload,
+        headers={
+            "Cache-Control": "no-store",
+            "Content-Disposition": 'attachment; filename="colure-account-data.json"',
+        },
+    )
+
+
+@router.post("/delete-account", response_model=AuthSessionResponse)
+def delete_account(
+    payload: DeleteAccountRequest,
+    request: Request,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+) -> AuthSessionResponse:
+    _assert_same_origin(request)
+    _set_no_store(response)
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    try:
+        user_id = service.require_user_id(raw_token)
+        service.delete_account(user_id, payload.password)
+    except AuthServiceError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    _clear_session_cookie(response, request)
+    return AuthSessionResponse(authenticated=False)

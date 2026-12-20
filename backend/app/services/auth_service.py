@@ -305,3 +305,24 @@ class AuthService:
         cleaned = sanitize_tickers(tickers, max_items=_MAX_TICKERS)
         now_iso = _to_iso(_utc_now())
         return self.store.replace_default_watchlist_tickers(user_id, cleaned, now_iso)
+
+    def delete_account(self, user_id: str, password: str) -> None:
+        user_row = self.store.get_user_by_id(user_id)
+        if user_row is None:
+            raise AuthServiceError(401, "Authentication required.")
+        raw_pwd = str(password or "")
+        if not raw_pwd or len(raw_pwd) > 128:
+            raise AuthServiceError(401, "Invalid password.")
+        if not verify_password(raw_pwd, str(user_row.get("password_hash") or "")):
+            raise AuthServiceError(401, "Invalid password.")
+        self.store.delete_user(user_id)
+
+    def export_account_data(self, user_id: str) -> dict:
+        data = self.store.export_user_data(user_id)
+        if data is None:
+            raise AuthServiceError(401, "Authentication required.")
+        return {
+            "service": "Colure",
+            "exported_at": _to_iso(_utc_now()),
+            **data,
+        }

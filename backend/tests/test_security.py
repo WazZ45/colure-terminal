@@ -421,3 +421,34 @@ def test_index_html_csp_compliance_no_inline_handlers_or_scripts() -> None:
         assert re.search(r'\bsrc\s*=', attrs, flags=re.IGNORECASE), (
             f"Found inline <script> tag incompatible with script-src 'self': <script{attrs}>"
         )
+
+
+def test_robots_txt_svg_logo_sandbox_and_delete_rate_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.api.v1 import logos as logos_module
+
+    client = TestClient(app)
+
+    # 1. robots.txt disallows API & OpenAPI docs
+    r_robots = client.get("/robots.txt")
+    assert r_robots.status_code == 200
+    assert "Disallow: /api/" in r_robots.text
+    assert "Disallow: /docs" in r_robots.text
+    _assert_security_headers(r_robots)
+
+    # 2. SVG monogram fallback emits sandbox CSP header
+    logos_module._clear_logo_cache()
+    monkeypatch.setattr(logos_module, "_fetch_upstream_logo_png", lambda _sym: None)
+    r_logo = client.get("/api/v1/logo/ZZZZ")
+    assert r_logo.status_code == 200
+    assert r_logo.headers["content-type"].startswith("image/svg+xml")
+    assert "sandbox" in r_logo.headers.get("content-security-policy", "")
+
+    # 3. delete-account is protected by the strict 15/60s auth rate-limit bucket
+    reset_rate_limits()
+    ip_hdr = {"X-Forwarded-For": "198.51.100.244"}
+    for _ in range(15):
+        r = client.post("/api/v1/auth/delete-account", json={"password": "x"}, headers=ip_hdr)
+        assert r.status_code == 401
+    r16 = client.post("/api/v1/auth/delete-account", json={"password": "x"}, headers=ip_hdr)
+    assert r16.status_code == 429
+    assert int(r16.headers["retry-after"]) >= 1
