@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.models.fundamentals import FundamentalsResponse
@@ -11,6 +13,7 @@ from app.services.sec_edgar import (
     SecEdgarUnavailableError,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/fundamentals", tags=["SEC Fundamentals"])
 
 _default_service = FundamentalsService(stale_while_revalidate=True)
@@ -50,7 +53,8 @@ def get_ticker_fundamentals(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except SecEdgarUnavailableError as exc:
+        logger.warning("SEC EDGAR upstream error for ticker=%s: %s", ticker, exc)
         raise HTTPException(
             status_code=503,
-            detail=f"SEC EDGAR data temporarily unavailable: {exc}",
+            detail="Financial filings data is temporarily unavailable. Please try again shortly.",
         ) from exc

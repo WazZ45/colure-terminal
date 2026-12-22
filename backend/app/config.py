@@ -33,9 +33,24 @@ def _load_dotenv(path: Path) -> None:
 _load_dotenv(BASE_DIR / ".env")
 
 
+_TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
+
+
 def _int_env(name: str, default: int) -> int:
     raw = os.getenv(name, "").strip()
-    return int(raw) if raw else default
+    if not raw:
+        return default
+    try:
+        return int(raw)
+    except ValueError:
+        return default
+
+
+def _bool_env(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name, "").strip().lower()
+    if not raw:
+        return default
+    return raw in _TRUTHY_ENV
 
 
 def _parse_cors_origins() -> tuple[str, ...]:
@@ -53,6 +68,9 @@ def _parse_cors_origins() -> tuple[str, ...]:
     if render_url and render_url not in defaults:
         defaults.append(render_url)
     return tuple(defaults)
+
+
+_DEFAULT_CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "contact@colure.com").strip() or "contact@colure.com"
 
 
 @dataclass(frozen=True)
@@ -74,6 +92,17 @@ class Settings:
     )
     earnings_cache_ttl_seconds: int = _int_env("EARNINGS_CACHE_TTL_SECONDS", 14400)
     cors_origins: tuple[str, ...] = _parse_cors_origins()
+    disable_docs: bool = _bool_env("DISABLE_DOCS", False)
+    require_persistent_db: bool = _bool_env("REQUIRE_PERSISTENT_DB", False)
+    trusted_proxy_hops: int = _int_env("TRUSTED_PROXY_HOPS", 1)
+    trust_cloudflare_header: bool = _bool_env("TRUST_CLOUDFLARE_HEADER", False)
+    public_base_url: str = (
+        os.getenv("PUBLIC_BASE_URL", "https://colure.com").strip().rstrip("/") or "https://colure.com"
+    )
+    contact_email: str = _DEFAULT_CONTACT_EMAIL
+    sec_user_agent: str = (
+        os.getenv("SEC_USER_AGENT", "").strip() or f"Colure/1.0 ({_DEFAULT_CONTACT_EMAIL})"
+    )
 
 
 settings = Settings()

@@ -163,8 +163,32 @@ def _build_og_meta_tags(
     )
 
 
+_TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
+
+
+def _is_docs_disabled() -> bool:
+    raw = os.getenv("DISABLE_DOCS")
+    if raw is None:
+        return settings.disable_docs
+    return raw.strip().lower() in _TRUTHY_ENV
+
+
+def _assert_persistent_db_guardrail() -> None:
+    raw_req = os.getenv("REQUIRE_PERSISTENT_DB")
+    required = settings.require_persistent_db if raw_req is None else raw_req.strip().lower() in _TRUTHY_ENV
+    if not required:
+        return
+    db_url = (os.getenv("DATABASE_URL") if os.getenv("DATABASE_URL") is not None else settings.database_url).strip()
+    if not db_url.lower().startswith(("postgres://", "postgresql://")):
+        raise RuntimeError(
+            "REQUIRE_PERSISTENT_DB is enabled, but DATABASE_URL is not a PostgreSQL URL. "
+            "Refusing to start with ephemeral SQLite."
+        )
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    _assert_persistent_db_guardrail()
     if os.getenv("PYTEST_CURRENT_TEST") is None and os.getenv("CATALYST_DISABLE_WARMUP") != "1":
         threading.Thread(
             target=_startup_background_warmup,
@@ -173,35 +197,6 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         ).start()
     yield
 
-
-app = FastAPI(
-    title=settings.app_name,
-    version=settings.app_version,
-    description=(
-        "Event-driven historical earnings & macroeconomic catalyst analytics API "
-        "for US equities and options markets."
-    ),
-    lifespan=lifespan,
-)
-
-app.add_middleware(RateLimitMiddleware)
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=list(settings.cors_origins),
-    allow_credentials=False,
-    allow_methods=["GET", "HEAD", "OPTIONS"],
-    allow_headers=["*"],
-)
-app.add_middleware(SecurityHeadersMiddleware)
-
-app.include_router(auth_router, prefix="/api/v1")
-app.include_router(earnings_router, prefix="/api/v1")
-app.include_router(cards_router, prefix="/api/v1")
-app.include_router(fundamentals_router, prefix="/api/v1")
-app.include_router(logos_router, prefix="/api/v1")
-app.include_router(macro_router, prefix="/api/v1")
-app.include_router(macro_cards_router, prefix="/api/v1")
-app.include_router(watchlists_router, prefix="/api/v1")
 
 class RevalidatingStaticFiles(StaticFiles):
     """Force browsers to revalidate JS/CSS assets via ETag instead of heuristic caching."""
@@ -213,46 +208,82 @@ class RevalidatingStaticFiles(StaticFiles):
         return response
 
 
-app.mount("/static", RevalidatingStaticFiles(directory=str(STATIC_DIR)), name="static")
-
-
-@app.get("/", include_in_schema=False)
-def serve_dashboard(
-    request: Request,
-    ticker: str | None = None,
-    tab: str | None = None,
-    event: str | None = None,
-    asset: str | None = None,
-    quarters: str | None = None,
-) -> HTMLResponse:
-    index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-    meta_tags = _build_og_meta_tags(
-        base_url=_resolve_public_base_url(request),
-        ticker=ticker,
-        tab=tab,
-        event=event,
-        asset=asset,
-        quarters=quarters,
-    )
-    if "</head>" in index_html:
-        rendered = index_html.replace("</head>", f"{meta_tags}\n</head>", 1)
-    else:
-        rendered = f"{meta_tags}\n{index_html}"
-    return HTMLResponse(content=rendered, headers={"Cache-Control": "no-cache"})
-
-
-@app.get("/robots.txt", include_in_schema=False)
-def robots_txt() -> PlainTextResponse:
-    return PlainTextResponse(
-        "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /docs\nDisallow: /redoc\nDisallow: /openapi.json\n",
-        media_type="text/plain",
-    )
-
-
-@app.get("/health", response_model=HealthResponse, tags=["System"])
-def health_check() -> HealthResponse:
-    return HealthResponse(
-        status="ok",
+def create_app(*, disable_docs: bool | None = None) -> FastAPI:
+    docs_disabled = _is_docs_disabled() if disable_docs is None else bool(disable_docs)
+    instance = FastAPI(
+        title=settings.app_name,
         version=settings.app_version,
-        rust_engine=get_rust_engine() is not None,
+        description=(
+            "Event-driven historical earnings & macroeconomic catalyst analytics API "
+            "for US equities and options markets."
+        ),
+        docs_url=None if docs_disabled else "/docs",
+        redoc_url=None if docs_disabled else "/redoc",
+        openapi_url=None if docs_disabled else "/openapi.json",
+        lifespan=lifespan,
     )
+
+    instance.add_middleware(RateLimitMiddleware)
+    instance.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins),
+        allow_credentials=False,
+        allow_methods=["GET", "HEAD", "OPTIONS"],
+        allow_headers=["*"],
+    )
+    instance.add_middleware(SecurityHeadersMiddleware)
+
+    instance.include_router(auth_router, prefix="/api/v1")
+    instance.include_router(earnings_router, prefix="/api/v1")
+    instance.include_router(cards_router, prefix="/api/v1")
+    instance.include_router(fundamentals_router, prefix="/api/v1")
+    instance.include_router(logos_router, prefix="/api/v1")
+    instance.include_router(macro_router, prefix="/api/v1")
+    instance.include_router(macro_cards_router, prefix="/api/v1")
+    instance.include_router(watchlists_router, prefix="/api/v1")
+
+    instance.mount("/static", RevalidatingStaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @instance.get("/", include_in_schema=False)
+    def serve_dashboard(
+        request: Request,
+        ticker: str | None = None,
+        tab: str | None = None,
+        event: str | None = None,
+        asset: str | None = None,
+        quarters: str | None = None,
+    ) -> HTMLResponse:
+        index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        meta_tags = _build_og_meta_tags(
+            base_url=_resolve_public_base_url(request),
+            ticker=ticker,
+            tab=tab,
+            event=event,
+            asset=asset,
+            quarters=quarters,
+        )
+        if "</head>" in index_html:
+            rendered = index_html.replace("</head>", f"{meta_tags}\n</head>", 1)
+        else:
+            rendered = f"{meta_tags}\n{index_html}"
+        return HTMLResponse(content=rendered, headers={"Cache-Control": "no-cache"})
+
+    @instance.get("/robots.txt", include_in_schema=False)
+    def robots_txt() -> PlainTextResponse:
+        return PlainTextResponse(
+            "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /docs\nDisallow: /redoc\nDisallow: /openapi.json\n",
+            media_type="text/plain",
+        )
+
+    @instance.get("/health", response_model=HealthResponse, tags=["System"])
+    def health_check() -> HealthResponse:
+        return HealthResponse(
+            status="ok",
+            version=settings.app_version,
+            rust_engine=get_rust_engine() is not None,
+        )
+
+    return instance
+
+
+app = create_app()

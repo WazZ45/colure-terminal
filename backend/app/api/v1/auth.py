@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import NoReturn
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -11,10 +12,14 @@ from fastapi.responses import JSONResponse
 from app.config import settings
 from app.db.user_store import UserStore
 from app.models.auth import (
+    AuthMessageResponse,
     AuthSessionResponse,
+    ChangePasswordRequest,
     DeleteAccountRequest,
+    ForgotPasswordRequest,
     LoginRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     UpdatePreferencesRequest,
     UpdateWatchlistRequest,
     UserPreferencesPublic,
@@ -98,6 +103,17 @@ def _set_no_store(response: Response) -> None:
     response.headers["Cache-Control"] = "no-store"
 
 
+def _raise_auth_http_error(exc: AuthServiceError) -> NoReturn:
+    headers = {"Cache-Control": "no-store"}
+    if exc.retry_after is not None:
+        headers["Retry-After"] = str(exc.retry_after)
+    raise HTTPException(
+        status_code=exc.status_code,
+        detail=exc.detail,
+        headers=headers,
+    ) from exc
+
+
 @router.post("/register", response_model=AuthSessionResponse, status_code=status.HTTP_201_CREATED)
 def register_account(
     payload: RegisterRequest,
@@ -113,7 +129,7 @@ def register_account(
             user_agent=request.headers.get("user-agent", ""),
         )
     except AuthServiceError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        _raise_auth_http_error(exc)
     _set_session_cookie(response, request, raw_token)
     return session_resp
 
@@ -133,7 +149,7 @@ def login_account(
             user_agent=request.headers.get("user-agent", ""),
         )
     except AuthServiceError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        _raise_auth_http_error(exc)
     _set_session_cookie(response, request, raw_token)
     return session_resp
 
@@ -150,6 +166,87 @@ def logout_account(
     service.logout(raw_token)
     _clear_session_cookie(response, request)
     return AuthSessionResponse(authenticated=False)
+
+
+@router.post("/logout-all", response_model=AuthSessionResponse)
+def logout_all_sessions(
+    request: Request,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+) -> AuthSessionResponse:
+    _assert_same_origin(request)
+    _set_no_store(response)
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    try:
+        user_id = service.require_user_id(raw_token)
+    except AuthServiceError as exc:
+        _raise_auth_http_error(exc)
+    service.logout_all(user_id)
+    _clear_session_cookie(response, request)
+    return AuthSessionResponse(authenticated=False)
+
+
+@router.post("/change-password", response_model=AuthMessageResponse)
+def change_password(
+    payload: ChangePasswordRequest,
+    request: Request,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+) -> AuthMessageResponse:
+    _assert_same_origin(request)
+    _set_no_store(response)
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    try:
+        user_id = service.require_user_id(raw_token)
+        fresh_token = service.change_password(
+            user_id,
+            payload.current_password,
+            payload.new_password,
+            user_agent=request.headers.get("user-agent", ""),
+        )
+    except AuthServiceError as exc:
+        _raise_auth_http_error(exc)
+    _set_session_cookie(response, request, fresh_token)
+    return AuthMessageResponse(
+        ok=True,
+        message="Password updated. Other sessions have been signed out.",
+    )
+
+
+@router.post("/forgot-password", response_model=AuthMessageResponse)
+def forgot_password(
+    payload: ForgotPasswordRequest,
+    request: Request,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+) -> AuthMessageResponse:
+    _assert_same_origin(request)
+    _set_no_store(response)
+    service.request_password_reset(payload.email)
+    return AuthMessageResponse(
+        ok=True,
+        message="If an account exists for that email, we have sent password reset instructions.",
+    )
+
+
+@router.post("/reset-password", response_model=AuthMessageResponse)
+def reset_password(
+    payload: ResetPasswordRequest,
+    request: Request,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+) -> AuthMessageResponse:
+    _assert_same_origin(request)
+    _set_no_store(response)
+    try:
+        service.reset_password(payload.token, payload.new_password)
+    except AuthServiceError as exc:
+        _raise_auth_http_error(exc)
+    _clear_session_cookie(response, request)
+    return AuthMessageResponse(
+        ok=True,
+        message="Your password has been reset. Please sign in with your new password.",
+    )
 
 
 @router.get("/me", response_model=AuthSessionResponse)

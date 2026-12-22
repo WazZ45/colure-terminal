@@ -9,6 +9,7 @@ memory footprint remains strictly bounded on Render's 512MB tier.
 from __future__ import annotations
 
 from collections import OrderedDict, deque
+import ipaddress
 import json
 import math
 import os
@@ -44,6 +45,19 @@ DEFAULT_PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=()"
 _TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
 _MAX_CLIENT_IP_LEN = 64
 
+# RFC1918 / loopback / link-local / CGNAT / ULA internal proxy hops (explicitly excludes RFC5737 test ranges)
+_INTERNAL_PROXY_NETWORKS: tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...] = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("169.254.0.0/16"),
+    ipaddress.ip_network("100.64.0.0/10"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("fc00::/7"),
+    ipaddress.ip_network("fe80::/10"),
+)
+
 # Track active limiters with weak references so tests can cleanly reset all instances.
 _ACTIVE_LIMITERS_LOCK = threading.Lock()
 _ACTIVE_LIMITERS: weakref.WeakSet[InMemorySlidingWindowLimiter] = weakref.WeakSet()
@@ -53,19 +67,76 @@ def _is_rate_limit_disabled_by_env() -> bool:
     return os.getenv("CATALYST_DISABLE_RATE_LIMIT", "").strip().lower() in _TRUTHY_VALUES
 
 
+def _trust_cloudflare_header() -> bool:
+    return os.getenv("TRUST_CLOUDFLARE_HEADER", "").strip().lower() in _TRUTHY_VALUES
+
+
+def _get_trusted_proxy_hops() -> int:
+    raw = os.getenv("TRUSTED_PROXY_HOPS", "").strip()
+    if not raw:
+        return 1
+    try:
+        return max(0, int(raw))
+    except ValueError:
+        return 1
+
+
+def _is_internal_proxy_ip(candidate: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(candidate)
+    except ValueError:
+        return False
+    return any(addr in net for net in _INTERNAL_PROXY_NETWORKS)
+
+
 def _extract_client_ip(scope: dict[str, Any]) -> str:
-    """Extract client IP using leftmost X-Forwarded-For entry, falling back to ASGI client.host."""
-    for raw_name, raw_value in scope.get("headers") or ():
-        if raw_name.lower() == b"x-forwarded-for":
-            try:
-                decoded = raw_value.decode("latin-1")
-            except Exception:
-                decoded = ""
-            for part in decoded.split(","):
-                candidate = part.strip()
-                if candidate:
-                    return candidate[:_MAX_CLIENT_IP_LEN]
-            break
+    """
+    Extract real client IP hardened against X-Forwarded-For spoofing.
+
+    Resolution order:
+    1. `CF-Connecting-IP` when `TRUST_CLOUDFLARE_HEADER` is enabled (`1`/`true`).
+    2. Rightmost untrusted entry in `X-Forwarded-For` using `TRUSTED_PROXY_HOPS`
+       (default `1`; `0` ignores `X-Forwarded-For` completely). When `hops == 1`
+       and the rightmost hop is an internal RFC1918/loopback proxy address, skips
+       trailing internal proxy hops to find the rightmost external client IP.
+    3. ASGI peer `scope["client"][0]`, falling back to `"unknown"`.
+    """
+    headers = scope.get("headers") or ()
+
+    if _trust_cloudflare_header():
+        for raw_name, raw_value in headers:
+            if raw_name.lower() == b"cf-connecting-ip":
+                try:
+                    cf_ip = raw_value.decode("latin-1").strip()
+                except Exception:
+                    cf_ip = ""
+                if cf_ip:
+                    return cf_ip[:_MAX_CLIENT_IP_LEN]
+                break
+
+    trusted_hops = _get_trusted_proxy_hops()
+    if trusted_hops > 0:
+        xff_parts: list[str] = []
+        for raw_name, raw_value in headers:
+            if raw_name.lower() == b"x-forwarded-for":
+                try:
+                    decoded = raw_value.decode("latin-1")
+                except Exception:
+                    decoded = ""
+                for part in decoded.split(","):
+                    candidate = part.strip()
+                    if candidate:
+                        xff_parts.append(candidate)
+
+        if xff_parts:
+            idx = max(0, len(xff_parts) - trusted_hops)
+            selected = xff_parts[idx]
+            if trusted_hops == 1 and _is_internal_proxy_ip(selected):
+                for prev in range(idx - 1, -1, -1):
+                    if not _is_internal_proxy_ip(xff_parts[prev]):
+                        selected = xff_parts[prev]
+                        break
+            return selected[:_MAX_CLIENT_IP_LEN]
 
     client = scope.get("client")
     if isinstance(client, (tuple, list)) and client and client[0]:
@@ -259,6 +330,10 @@ class RateLimitMiddleware:
         refresh_limit: int = 20,
         auth_limit: int = 15,
         watchlist_write_limit: int = 60,
+        earnings_limit: int = 60,
+        fundamentals_limit: int = 40,
+        macro_limit: int = 60,
+        logo_limit: int = 90,
         window_seconds: float = 60.0,
         max_entries: int = 4096,
         limiter: InMemorySlidingWindowLimiter | None = None,
@@ -269,6 +344,10 @@ class RateLimitMiddleware:
         self.refresh_limit = max(1, int(refresh_limit))
         self.auth_limit = max(1, int(auth_limit))
         self.watchlist_write_limit = max(1, int(watchlist_write_limit))
+        self.earnings_limit = max(1, int(earnings_limit))
+        self.fundamentals_limit = max(1, int(fundamentals_limit))
+        self.macro_limit = max(1, int(macro_limit))
+        self.logo_limit = max(1, int(logo_limit))
         self.enabled = enabled
         self.limiter = limiter or InMemorySlidingWindowLimiter(
             window_seconds=window_seconds,
@@ -301,7 +380,16 @@ class RateLimitMiddleware:
             buckets.append(("refresh", self.refresh_limit))
         if (
             method == "POST"
-            and path_lower in ("/api/v1/auth/login", "/api/v1/auth/register", "/api/v1/auth/delete-account")
+            and path_lower
+            in (
+                "/api/v1/auth/login",
+                "/api/v1/auth/register",
+                "/api/v1/auth/delete-account",
+                "/api/v1/auth/forgot-password",
+                "/api/v1/auth/reset-password",
+                "/api/v1/auth/change-password",
+                "/api/v1/auth/logout-all",
+            )
         ) or (method == "GET" and path_lower == "/api/v1/auth/export"):
             buckets.append(("auth", self.auth_limit))
         if method in ("POST", "PUT", "PATCH", "DELETE") and (
@@ -309,6 +397,25 @@ class RateLimitMiddleware:
             or path_lower in ("/api/v1/auth/watchlist", "/api/v1/auth/preferences")
         ):
             buckets.append(("watchlist_write", self.watchlist_write_limit))
+
+        # Upstream-triggering GET endpoints (per-IP sliding-window buckets)
+        if method == "GET":
+            if path_lower.startswith("/api/v1/earnings/"):
+                tail = path_lower[len("/api/v1/earnings/") :]
+                if tail and "/" not in tail and tail not in ("upcoming", "calendar", "screener", "search"):
+                    buckets.append(("earnings_read", self.earnings_limit))
+            elif path_lower.startswith("/api/v1/fundamentals/"):
+                tail = path_lower[len("/api/v1/fundamentals/") :]
+                if tail and "/" not in tail:
+                    buckets.append(("fundamentals_read", self.fundamentals_limit))
+            elif path_lower.startswith("/api/v1/macro/"):
+                tail = path_lower[len("/api/v1/macro/") :]
+                if tail and "/" not in tail and tail != "upcoming":
+                    buckets.append(("macro_read", self.macro_limit))
+            elif path_lower.startswith("/api/v1/logo/"):
+                tail = path_lower[len("/api/v1/logo/") :]
+                if tail and "/" not in tail:
+                    buckets.append(("logo_read", self.logo_limit))
 
         if not buckets:
             await self.app(scope, receive, send)

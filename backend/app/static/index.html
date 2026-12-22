@@ -117,6 +117,26 @@
                   <div id="auth-menu-email" class="auth-menu-email"></div>
                   <span class="auth-sync-badge mono" data-i18n="auth.synced_badge">Synced</span>
                 </div>
+                <!-- Auth Security Controls: Change Password & Sign Out All Devices -->
+                <button
+                  type="button"
+                  id="auth-change-pwd-open-btn"
+                  class="auth-menu-item"
+                  role="menuitem"
+                  data-i18n="auth.change_password"
+                >
+                  Change Password
+                </button>
+                <button
+                  type="button"
+                  id="auth-logout-all-btn"
+                  class="auth-menu-item"
+                  role="menuitem"
+                  data-i18n="auth.sign_out_all"
+                >
+                  Sign Out All Devices
+                </button>
+                <!-- /Auth Security Controls -->
                 <button
                   type="button"
                   id="auth-export-btn"
@@ -2077,6 +2097,18 @@
               </button>
             </div>
             <span id="auth-password-hint" class="auth-field-hint hidden" data-i18n="auth.password_hint">Use at least 8 characters.</span>
+            <!-- Auth Security: Forgot Password Trigger -->
+            <div id="auth-forgot-row" class="auth-forgot-row">
+              <button
+                type="button"
+                id="auth-forgot-open-btn"
+                class="auth-inline-link"
+                data-i18n="auth.forgot_password"
+              >
+                Forgot password?
+              </button>
+            </div>
+            <!-- /Auth Security: Forgot Password Trigger -->
           </div>
 
           <div id="auth-form-error" class="auth-form-error hidden" role="alert"></div>
@@ -2144,6 +2176,170 @@
       </div>
     </div>
   </div>
+
+  <!-- Auth Security Modals: Password Reset & Change Password -->
+  <div id="password-reset-modal" class="modal auth-modal hidden" role="dialog" aria-modal="true" aria-labelledby="password-reset-title">
+    <div class="modal-backdrop" id="password-reset-backdrop"></div>
+    <div class="modal-dialog auth-modal-dialog">
+      <div class="modal-header">
+        <h3 id="password-reset-title" class="panel-title" data-i18n="auth.forgot_title">Reset Your Password</h3>
+        <button
+          type="button"
+          id="password-reset-close-btn"
+          class="btn btn-ghost btn-xs"
+          aria-label="Close"
+          data-i18n-aria="common.close"
+          data-i18n="common.close"
+        >
+          Close
+        </button>
+      </div>
+      <div class="auth-modal-body">
+        <form id="forgot-password-form" class="auth-form" novalidate>
+          <p class="auth-modal-hint" data-i18n="auth.forgot_desc">
+            Enter your account email and we will send you a one-time link to set a new password.
+          </p>
+          <div class="auth-field">
+            <label for="forgot-email-input" class="auth-label" data-i18n="auth.email_label">Email</label>
+            <input
+              id="forgot-email-input"
+              type="email"
+              class="auth-input"
+              maxlength="254"
+              autocomplete="email"
+              required
+              placeholder="you@example.com"
+              data-i18n-placeholder="auth.email_placeholder"
+            />
+          </div>
+          <div id="forgot-password-error" class="auth-form-error hidden" role="alert"></div>
+          <div id="forgot-password-success" class="auth-form-success hidden" role="status"></div>
+          <button type="submit" id="forgot-password-submit-btn" class="btn btn-primary auth-submit-btn" data-i18n="auth.forgot_submit">
+            Send Reset Link
+          </button>
+          <div class="auth-secondary-row">
+            <button type="button" id="forgot-back-login-btn" class="auth-inline-link" data-i18n="auth.forgot_back_login">
+              Back to Sign In
+            </button>
+          </div>
+        </form>
+
+        <form id="reset-password-form" class="auth-form hidden" novalidate>
+          <p class="auth-modal-hint" data-i18n="auth.reset_desc">
+            Choose a new password for your account. All existing sessions will be signed out.
+          </p>
+          <input id="reset-token-input" type="hidden" value="" />
+          <div class="auth-field">
+            <label for="reset-new-password-input" class="auth-label" data-i18n="auth.reset_new_pwd_label">New Password</label>
+            <input
+              id="reset-new-password-input"
+              type="password"
+              class="auth-input"
+              minlength="8"
+              maxlength="128"
+              autocomplete="new-password"
+              required
+              placeholder="Enter new password"
+              data-i18n-placeholder="auth.reset_new_pwd_placeholder"
+            />
+            <span class="auth-field-hint" data-i18n="auth.password_hint">Use at least 8 characters.</span>
+          </div>
+          <div class="auth-field">
+            <label for="reset-confirm-password-input" class="auth-label" data-i18n="auth.reset_confirm_pwd_label">Confirm New Password</label>
+            <input
+              id="reset-confirm-password-input"
+              type="password"
+              class="auth-input"
+              minlength="8"
+              maxlength="128"
+              autocomplete="new-password"
+              required
+              placeholder="Re-enter new password"
+              data-i18n-placeholder="auth.reset_confirm_pwd_placeholder"
+            />
+          </div>
+          <div id="reset-password-error" class="auth-form-error hidden" role="alert"></div>
+          <button type="submit" id="reset-password-submit-btn" class="btn btn-primary auth-submit-btn" data-i18n="auth.reset_submit">
+            Update Password
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div id="change-password-modal" class="modal auth-modal hidden" role="dialog" aria-modal="true" aria-labelledby="change-password-title">
+    <div class="modal-backdrop" id="change-password-backdrop"></div>
+    <div class="modal-dialog auth-modal-dialog">
+      <div class="modal-header">
+        <h3 id="change-password-title" class="panel-title" data-i18n="auth.change_pwd_title">Change Password</h3>
+        <button
+          type="button"
+          id="change-password-close-btn"
+          class="btn btn-ghost btn-xs"
+          aria-label="Close"
+          data-i18n-aria="common.close"
+          data-i18n="common.close"
+        >
+          Close
+        </button>
+      </div>
+      <div class="auth-modal-body">
+        <p class="auth-modal-hint" data-i18n="auth.change_pwd_desc">
+          Updating your password signs out all other active devices while keeping this session active.
+        </p>
+        <form id="change-password-form" class="auth-form" novalidate>
+          <div class="auth-field">
+            <label for="change-current-password" class="auth-label" data-i18n="auth.change_current_pwd_label">Current Password</label>
+            <input
+              id="change-current-password"
+              type="password"
+              class="auth-input"
+              maxlength="128"
+              autocomplete="current-password"
+              required
+              placeholder="Enter current password"
+              data-i18n-placeholder="auth.change_current_pwd_placeholder"
+            />
+          </div>
+          <div class="auth-field">
+            <label for="change-new-password" class="auth-label" data-i18n="auth.change_new_pwd_label">New Password</label>
+            <input
+              id="change-new-password"
+              type="password"
+              class="auth-input"
+              minlength="8"
+              maxlength="128"
+              autocomplete="new-password"
+              required
+              placeholder="Enter new password"
+              data-i18n-placeholder="auth.reset_new_pwd_placeholder"
+            />
+            <span class="auth-field-hint" data-i18n="auth.password_hint">Use at least 8 characters.</span>
+          </div>
+          <div class="auth-field">
+            <label for="change-confirm-password" class="auth-label" data-i18n="auth.change_confirm_pwd_label">Confirm New Password</label>
+            <input
+              id="change-confirm-password"
+              type="password"
+              class="auth-input"
+              minlength="8"
+              maxlength="128"
+              autocomplete="new-password"
+              required
+              placeholder="Re-enter new password"
+              data-i18n-placeholder="auth.reset_confirm_pwd_placeholder"
+            />
+          </div>
+          <div id="change-password-error" class="auth-form-error hidden" role="alert"></div>
+          <div class="auth-delete-actions">
+            <button type="button" id="change-password-cancel-btn" class="btn btn-ghost btn-xs" data-i18n="common.cancel">Cancel</button>
+            <button type="submit" id="change-password-submit-btn" class="btn btn-primary btn-xs" data-i18n="auth.change_pwd_submit">Update Password</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <!-- /Auth Security Modals -->
 
   <!-- Legal, Privacy (KVKK/GDPR) & Cookies Modal -->
   <div id="legal-modal" class="modal legal-modal hidden" role="dialog" aria-modal="true" aria-labelledby="legal-modal-title">

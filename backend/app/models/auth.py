@@ -58,3 +58,22 @@ class WatchlistSyncResponse(BaseModel):
 
 class DeleteAccountRequest(BaseModel):
     password: str
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+
+class AuthMessageResponse(BaseModel):
+    ok: bool = True
+    message: str

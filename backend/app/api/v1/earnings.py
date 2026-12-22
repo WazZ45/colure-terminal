@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar as py_calendar
 from datetime import date
+import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
@@ -19,6 +20,7 @@ from app.services.earnings_service import EarningsService, TickerNotFoundError, 
 from app.services.providers import ProviderError
 from app.services.providers.sec_earnings_fast import search_cached_tickers
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/earnings", tags=["Earnings Analytics"])
 
 _default_service = EarningsService(stale_while_revalidate=True)
@@ -186,9 +188,10 @@ def get_ticker_earnings(
     except TickerNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ProviderError as exc:
+        logger.warning("Upstream market data provider error for ticker=%s: %s", ticker, exc)
         raise HTTPException(
             status_code=503,
-            detail=f"Upstream market data temporarily unavailable: {exc}",
+            detail="Upstream market data is temporarily unavailable. Please try again shortly.",
         ) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

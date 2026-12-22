@@ -9,12 +9,15 @@ SQLite WAL database otherwise.
 from __future__ import annotations
 
 from contextlib import contextmanager
+import os
 from pathlib import Path
 import sqlite3
 import time
 from typing import Any, Iterator, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import uuid
+
+_TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
 
 
 _EXPECTED_TABLES: tuple[str, ...] = (
@@ -114,6 +117,17 @@ _SCHEMA_STATEMENTS: tuple[str, ...] = (
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_watchlist_items_wl ON watchlist_items(watchlist_id)",
+    """
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used_at TEXT
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_pwd_reset_user_id ON password_reset_tokens(user_id)",
+    "CREATE INDEX IF NOT EXISTS idx_pwd_reset_expires_at ON password_reset_tokens(expires_at)",
 )
 
 
@@ -124,9 +138,20 @@ class UserStore:
         self,
         database_url: str = "",
         sqlite_path: Path | str | None = None,
+        *,
+        require_persistent_db: bool | None = None,
     ) -> None:
         cleaned_url = (database_url or "").strip()
         self._is_postgres = cleaned_url.lower().startswith(("postgres://", "postgresql://"))
+        if require_persistent_db is None:
+            require_persistent = os.getenv("REQUIRE_PERSISTENT_DB", "").strip().lower() in _TRUTHY_ENV
+        else:
+            require_persistent = bool(require_persistent_db)
+        if require_persistent and not self._is_postgres:
+            raise RuntimeError(
+                "REQUIRE_PERSISTENT_DB is enabled, but DATABASE_URL is not a PostgreSQL URL. "
+                "Refusing to fall back to ephemeral SQLite."
+            )
         self.database_url = _normalize_postgres_url(cleaned_url) if self._is_postgres else cleaned_url
         self.sqlite_path = Path(sqlite_path) if sqlite_path is not None else Path("data/users.sqlite3")
         self.init_schema()
@@ -334,6 +359,15 @@ class UserStore:
                 (now_iso, now_iso, user_id),
             )
 
+    def update_password_hash(self, user_id: str, password_hash: str, now_iso: str) -> bool:
+        with self._connect() as conn:
+            cur = self._exec(
+                conn,
+                "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+                (password_hash, now_iso, user_id),
+            )
+            return bool(cur.rowcount and cur.rowcount > 0)
+
     def create_session(
         self,
         *,
@@ -378,9 +412,84 @@ class UserStore:
         with self._connect() as conn:
             self._exec(conn, "DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
 
+    def delete_all_user_sessions(
+        self,
+        user_id: str,
+        *,
+        except_token_hash: str | None = None,
+    ) -> int:
+        with self._connect() as conn:
+            if except_token_hash:
+                cur = self._exec(
+                    conn,
+                    "DELETE FROM sessions WHERE user_id = ? AND token_hash != ?",
+                    (user_id, except_token_hash),
+                )
+            else:
+                cur = self._exec(conn, "DELETE FROM sessions WHERE user_id = ?", (user_id,))
+            return max(0, int(cur.rowcount or 0))
+
     def purge_expired_sessions(self, now_iso: str) -> int:
         with self._connect() as conn:
             cur = self._exec(conn, "DELETE FROM sessions WHERE expires_at <= ?", (now_iso,))
+            return max(0, int(cur.rowcount or 0))
+
+    def create_password_reset_token(
+        self,
+        *,
+        token_hash: str,
+        user_id: str,
+        created_at: str,
+        expires_at: str,
+    ) -> None:
+        with self._connect() as conn:
+            self._exec(
+                conn,
+                "DELETE FROM password_reset_tokens WHERE user_id = ? AND used_at IS NULL",
+                (user_id,),
+            )
+            self._exec(
+                conn,
+                """
+                INSERT INTO password_reset_tokens (token_hash, user_id, created_at, expires_at, used_at)
+                VALUES (?, ?, ?, ?, NULL)
+                """,
+                (token_hash, user_id, created_at, expires_at),
+            )
+
+    def get_password_reset_token(self, token_hash: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            cur = self._exec(
+                conn,
+                """
+                SELECT token_hash, user_id, created_at, expires_at, used_at
+                FROM password_reset_tokens
+                WHERE token_hash = ?
+                """,
+                (token_hash,),
+            )
+            return self._row_to_dict(cur.fetchone())
+
+    def consume_password_reset_token(self, token_hash: str, now_iso: str) -> bool:
+        with self._connect() as conn:
+            cur = self._exec(
+                conn,
+                """
+                UPDATE password_reset_tokens
+                SET used_at = ?
+                WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+                """,
+                (now_iso, token_hash, now_iso),
+            )
+            return bool(cur.rowcount and cur.rowcount > 0)
+
+    def purge_expired_password_reset_tokens(self, now_iso: str) -> int:
+        with self._connect() as conn:
+            cur = self._exec(
+                conn,
+                "DELETE FROM password_reset_tokens WHERE expires_at <= ?",
+                (now_iso,),
+            )
             return max(0, int(cur.rowcount or 0))
 
     def get_preferences(self, user_id: str) -> dict[str, Any]:
@@ -1126,8 +1235,9 @@ class UserStore:
             return final_order
 
     def delete_user(self, user_id: str) -> bool:
-        """Permanently delete a user and all associated sessions, preferences, and watchlists."""
+        """Permanently delete a user and all associated sessions, reset tokens, preferences, and watchlists."""
         with self._connect() as conn:
+            self._exec(conn, "DELETE FROM password_reset_tokens WHERE user_id = ?", (user_id,))
             self._exec(conn, "DELETE FROM sessions WHERE user_id = ?", (user_id,))
             self._exec(conn, "DELETE FROM user_preferences WHERE user_id = ?", (user_id,))
             wl_cur = self._exec(

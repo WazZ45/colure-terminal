@@ -10,6 +10,9 @@ const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 let authMode = "login";
 let authSubmitting = false;
 let deleteSubmitting = false;
+let resetMode = "forgot";
+let resetSubmitting = false;
+let changePwdSubmitting = false;
 let watchlistSyncTimer = null;
 let authCallbacks = {
   onSessionApplied: null,
@@ -126,6 +129,9 @@ function applyAuthMode(nextMode, { preserveState = false } = {}) {
   const pwdHint = $("auth-password-hint");
   if (pwdHint) pwdHint.classList.toggle("hidden", !isReg);
 
+  const forgotRow = $("auth-forgot-row");
+  if (forgotRow) forgotRow.classList.toggle("hidden", isReg);
+
   const legalNotice = $("auth-legal-notice");
   if (legalNotice) legalNotice.classList.toggle("hidden", !isReg);
 
@@ -234,6 +240,315 @@ export function closeDeleteAccountModal() {
   if (pwdInput) pwdInput.value = "";
   setDeleteError("");
   setDeleteSubmitting(false);
+}
+
+/* Auth Security: Password Reset, Change Password & Sign Out All Devices */
+
+function setBoxMessage(elId, message) {
+  const el = $(elId);
+  if (!el) return;
+  if (!message) {
+    el.textContent = "";
+    el.classList.add("hidden");
+    return;
+  }
+  el.textContent = message;
+  el.classList.remove("hidden");
+}
+
+function setResetSubmitting(next) {
+  resetSubmitting = Boolean(next);
+  const forgotBtn = $("forgot-password-submit-btn");
+  const resetBtn = $("reset-password-submit-btn");
+  if (forgotBtn) {
+    forgotBtn.disabled = resetSubmitting;
+    forgotBtn.textContent = resetSubmitting ? t("auth.submitting") : t("auth.forgot_submit");
+  }
+  if (resetBtn) {
+    resetBtn.disabled = resetSubmitting;
+    resetBtn.textContent = resetSubmitting ? t("auth.submitting") : t("auth.reset_submit");
+  }
+}
+
+function setChangePwdSubmitting(next) {
+  changePwdSubmitting = Boolean(next);
+  const btn = $("change-password-submit-btn");
+  if (!btn) return;
+  btn.disabled = changePwdSubmitting;
+  btn.textContent = changePwdSubmitting ? t("auth.submitting") : t("auth.change_pwd_submit");
+}
+
+export function isPasswordResetModalOpen() {
+  const modal = $("password-reset-modal");
+  return Boolean(modal && !modal.classList.contains("hidden"));
+}
+
+export function openPasswordResetModal(mode = "forgot", { token = "" } = {}) {
+  const modal = $("password-reset-modal");
+  if (!modal) return;
+  closeUserMenu();
+  closeAuthModal();
+  resetMode = mode === "reset" ? "reset" : "forgot";
+
+  const titleEl = $("password-reset-title");
+  if (titleEl) {
+    titleEl.textContent = resetMode === "reset" ? t("auth.reset_title") : t("auth.forgot_title");
+  }
+  $("forgot-password-form")?.classList.toggle("hidden", resetMode !== "forgot");
+  $("reset-password-form")?.classList.toggle("hidden", resetMode !== "reset");
+
+  setBoxMessage("forgot-password-error", "");
+  setBoxMessage("forgot-password-success", "");
+  setBoxMessage("reset-password-error", "");
+  setResetSubmitting(false);
+
+  if (resetMode === "reset") {
+    const tokenEl = $("reset-token-input");
+    if (tokenEl) tokenEl.value = String(token || "").trim();
+    if ($("reset-new-password-input")) $("reset-new-password-input").value = "";
+    if ($("reset-confirm-password-input")) $("reset-confirm-password-input").value = "";
+  } else {
+    const loginEmail = String($("auth-email-input")?.value || "").trim();
+    const forgotEmail = $("forgot-email-input");
+    if (forgotEmail && loginEmail && !forgotEmail.value) {
+      forgotEmail.value = loginEmail;
+    }
+  }
+
+  modal.classList.remove("hidden");
+  const target =
+    resetMode === "reset" ? $("reset-new-password-input") : $("forgot-email-input");
+  setTimeout(() => target?.focus(), 20);
+}
+
+export function closePasswordResetModal() {
+  const modal = $("password-reset-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  setBoxMessage("forgot-password-error", "");
+  setBoxMessage("forgot-password-success", "");
+  setBoxMessage("reset-password-error", "");
+  if ($("reset-new-password-input")) $("reset-new-password-input").value = "";
+  if ($("reset-confirm-password-input")) $("reset-confirm-password-input").value = "";
+  setResetSubmitting(false);
+}
+
+export function isChangePasswordModalOpen() {
+  const modal = $("change-password-modal");
+  return Boolean(modal && !modal.classList.contains("hidden"));
+}
+
+export function openChangePasswordModal() {
+  const modal = $("change-password-modal");
+  if (!modal || !state.authUser) return;
+  closeUserMenu();
+  if ($("change-current-password")) $("change-current-password").value = "";
+  if ($("change-new-password")) $("change-new-password").value = "";
+  if ($("change-confirm-password")) $("change-confirm-password").value = "";
+  setBoxMessage("change-password-error", "");
+  setChangePwdSubmitting(false);
+  modal.classList.remove("hidden");
+  setTimeout(() => $("change-current-password")?.focus(), 20);
+}
+
+export function closeChangePasswordModal() {
+  const modal = $("change-password-modal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  if ($("change-current-password")) $("change-current-password").value = "";
+  if ($("change-new-password")) $("change-new-password").value = "";
+  if ($("change-confirm-password")) $("change-confirm-password").value = "";
+  setBoxMessage("change-password-error", "");
+  setChangePwdSubmitting(false);
+}
+
+async function handleForgotPasswordSubmit(evt) {
+  evt.preventDefault();
+  if (resetSubmitting) return;
+  const email = String($("forgot-email-input")?.value || "").trim().toLowerCase();
+  if (!email || !EMAIL_RE.test(email)) {
+    setBoxMessage("forgot-password-error", t("auth.err_email"));
+    $("forgot-email-input")?.focus();
+    return;
+  }
+  setBoxMessage("forgot-password-error", "");
+  setBoxMessage("forgot-password-success", "");
+  setResetSubmitting(true);
+  try {
+    const resp = await fetch("/api/v1/auth/forgot-password", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    });
+    let data = null;
+    try {
+      data = await resp.json();
+    } catch {
+      data = null;
+    }
+    if (!resp.ok) {
+      setBoxMessage(
+        "forgot-password-error",
+        (data && typeof data.detail === "string" && data.detail) || t("auth.err_generic")
+      );
+      return;
+    }
+    setBoxMessage("forgot-password-success", t("auth.forgot_sent"));
+  } catch {
+    setBoxMessage("forgot-password-error", t("auth.err_network"));
+  } finally {
+    setResetSubmitting(false);
+  }
+}
+
+async function handleResetPasswordSubmit(evt) {
+  evt.preventDefault();
+  if (resetSubmitting) return;
+  const token = String($("reset-token-input")?.value || "").trim();
+  const newPassword = String($("reset-new-password-input")?.value || "");
+  const confirmPassword = String($("reset-confirm-password-input")?.value || "");
+  if (!token) {
+    setBoxMessage("reset-password-error", t("auth.reset_err_token"));
+    return;
+  }
+  if (newPassword.length < 8) {
+    setBoxMessage("reset-password-error", t("auth.err_password_short"));
+    $("reset-new-password-input")?.focus();
+    return;
+  }
+  if (newPassword !== confirmPassword) {
+    setBoxMessage("reset-password-error", t("auth.reset_err_mismatch"));
+    $("reset-confirm-password-input")?.focus();
+    return;
+  }
+  setBoxMessage("reset-password-error", "");
+  setResetSubmitting(true);
+  try {
+    const resp = await fetch("/api/v1/auth/reset-password", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token, new_password: newPassword }),
+    });
+    let data = null;
+    try {
+      data = await resp.json();
+    } catch {
+      data = null;
+    }
+    if (!resp.ok) {
+      setBoxMessage(
+        "reset-password-error",
+        (data && typeof data.detail === "string" && data.detail) || t("auth.err_generic")
+      );
+      return;
+    }
+    state.authUser = null;
+    state.authLoaded = true;
+    closePasswordResetModal();
+    refreshAuthUi();
+    showToast(t("auth.toast_password_reset"), "success");
+    openAuthModal("login");
+  } catch {
+    setBoxMessage("reset-password-error", t("auth.err_network"));
+  } finally {
+    setResetSubmitting(false);
+  }
+}
+
+async function handleChangePasswordSubmit(evt) {
+  evt.preventDefault();
+  if (changePwdSubmitting) return;
+  const currentPassword = String($("change-current-password")?.value || "");
+  const newPassword = String($("change-new-password")?.value || "");
+  const confirmPassword = String($("change-confirm-password")?.value || "");
+
+  if (!currentPassword) {
+    setBoxMessage("change-password-error", t("auth.change_err_current"));
+    $("change-current-password")?.focus();
+    return;
+  }
+  if (newPassword.length < 8) {
+    setBoxMessage("change-password-error", t("auth.err_password_short"));
+    $("change-new-password")?.focus();
+    return;
+  }
+  if (newPassword !== confirmPassword) {
+    setBoxMessage("change-password-error", t("auth.reset_err_mismatch"));
+    $("change-confirm-password")?.focus();
+    return;
+  }
+
+  setBoxMessage("change-password-error", "");
+  setChangePwdSubmitting(true);
+  try {
+    const resp = await fetch("/api/v1/auth/change-password", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    });
+    let data = null;
+    try {
+      data = await resp.json();
+    } catch {
+      data = null;
+    }
+    if (!resp.ok) {
+      setBoxMessage(
+        "change-password-error",
+        (data && typeof data.detail === "string" && data.detail) || t("auth.err_generic")
+      );
+      return;
+    }
+    closeChangePasswordModal();
+    showToast(t("auth.toast_password_changed"), "success");
+  } catch {
+    setBoxMessage("change-password-error", t("auth.err_network"));
+  } finally {
+    setChangePwdSubmitting(false);
+  }
+}
+
+async function handleLogoutAll() {
+  closeUserMenu();
+  try {
+    await fetch("/api/v1/auth/logout-all", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+  } catch {
+    // Still clear local session view if network drops
+  }
+  if (watchlistSyncTimer) {
+    clearTimeout(watchlistSyncTimer);
+    watchlistSyncTimer = null;
+  }
+  state.authUser = null;
+  state.authLoaded = true;
+  refreshAuthUi();
+  showToast(t("auth.toast_signed_out_all"), "info");
+  if (typeof authCallbacks.onSessionCleared === "function") {
+    authCallbacks.onSessionCleared();
+  }
+}
+
+function checkUrlResetToken() {
+  try {
+    const url = new URL(window.location.href);
+    const token = (url.searchParams.get("reset_token") || "").trim();
+    if (!token) return;
+    url.searchParams.delete("reset_token");
+    const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState(window.history.state, "", cleanUrl || "/");
+    openPasswordResetModal("reset", { token });
+  } catch {
+    // Ignore malformed URLs
+  }
 }
 
 async function handleExportAccountData() {
@@ -501,6 +816,30 @@ export function initAuth({ onSessionApplied = null, onSessionCleared = null } = 
   $("delete-account-backdrop")?.addEventListener("click", closeDeleteAccountModal);
   $("delete-account-form")?.addEventListener("submit", handleDeleteAccountSubmit);
   $("auth-logout-btn")?.addEventListener("click", handleLogout);
+  $("auth-logout-all-btn")?.addEventListener("click", handleLogoutAll);
+  $("auth-change-pwd-open-btn")?.addEventListener("click", openChangePasswordModal);
+  $("change-password-close-btn")?.addEventListener("click", closeChangePasswordModal);
+  $("change-password-cancel-btn")?.addEventListener("click", closeChangePasswordModal);
+  $("change-password-backdrop")?.addEventListener("click", closeChangePasswordModal);
+  $("change-password-form")?.addEventListener("submit", handleChangePasswordSubmit);
+  $("auth-forgot-open-btn")?.addEventListener("click", () => openPasswordResetModal("forgot"));
+  $("forgot-back-login-btn")?.addEventListener("click", () => {
+    closePasswordResetModal();
+    openAuthModal("login");
+  });
+  $("password-reset-close-btn")?.addEventListener("click", closePasswordResetModal);
+  $("password-reset-backdrop")?.addEventListener("click", closePasswordResetModal);
+  $("forgot-password-form")?.addEventListener("submit", handleForgotPasswordSubmit);
+  $("reset-password-form")?.addEventListener("submit", handleResetPasswordSubmit);
+
+  document.addEventListener("keydown", (evt) => {
+    if (evt.key !== "Escape") return;
+    if (isChangePasswordModalOpen()) {
+      closeChangePasswordModal();
+    } else if (isPasswordResetModalOpen()) {
+      closePasswordResetModal();
+    }
+  });
 
   $("auth-user-btn")?.addEventListener("click", (evt) => {
     evt.stopPropagation();
@@ -521,4 +860,5 @@ export function initAuth({ onSessionApplied = null, onSessionCleared = null } = 
 
   refreshAuthUi();
   bootstrapSession();
+  checkUrlResetToken();
 }
