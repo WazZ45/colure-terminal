@@ -403,7 +403,6 @@ function renderScorecardTable() {
           : it.verdict === "contained"
           ? "verdict-contained"
           : "verdict-inline";
-      const verdictLbl = t(`radar.verdict.${it.verdict || "n_a"}`);
       const epsStr = isFiniteNum(it.eps_surprise_pct) ? fmtSigned(it.eps_surprise_pct, 1) : "—";
       const d5Str = isFiniteNum(it.drift_5d_pct) ? fmtSigned(it.drift_5d_pct, 1) : "—";
 
@@ -437,7 +436,6 @@ function renderScorecardTable() {
               <span class="mono radar-ratio-num">${escapeHtml(ratioStr)}</span>
             </div>
           </td>
-          <td><span class="radar-verdict-badge ${verdictCls}">${escapeHtml(verdictLbl)}</span></td>
           <td class="radar-sc-behavior">${escapeHtml(tGapBehavior(it.gap_behavior))}</td>
           <td class="mono num ${signClass(it.drift_5d_pct)}">${escapeHtml(d5Str)}</td>
         </tr>
