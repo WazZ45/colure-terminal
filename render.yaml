@@ -1,10 +1,16 @@
-# Render Blueprint for 0 TL (Free Tier) Docker deployment.
-# Note: Render Free web services use an ephemeral filesystem (rebuilt on restart/redeploy)
-# and automatically inject PORT at runtime. No API keys or secrets are required.
+# Render Blueprint for Colure (Docker deployment).
+#
+# Plan note:
+# - `plan: free` is kept as the default so CI hygiene checks and zero-cost preview
+#   Blueprints validate cleanly without billing prompts.
+# - For production `.com` traffic, upgrade the web service to `plan: starter`
+#   (always-on, no 15-min sleep/cold starts) in the Render Dashboard — or deploy
+#   this same Dockerfile on a Hetzner / DigitalOcean VPS (see README.md).
+# - Render automatically injects `PORT` at runtime.
 
 services:
   - type: web
-    name: catalyst-terminal
+    name: colure
     runtime: docker
     dockerfilePath: ./Dockerfile
     dockerContext: .
@@ -12,16 +18,49 @@ services:
     autoDeploy: true
     healthCheckPath: /health
     envVars:
+      # --- Persistence & Caching ---
+      # Configure `DATABASE_URL` (Neon PostgreSQL URI with ?sslmode=require) in the
+      # Render Dashboard Environment tab, then flip `REQUIRE_PERSISTENT_DB` to "1"
+      # so production never silently falls back to ephemeral container SQLite.
+      - key: REQUIRE_PERSISTENT_DB
+        value: "0"
       - key: CACHE_DB_PATH
         value: /app/data/cache.sqlite3
-      # Optional: set DATABASE_URL (Neon Postgres URI) in Render Environment
-      # for persistent accounts & watchlists across redeploys.
       - key: USER_DB_PATH
         value: /app/data/users.sqlite3
       - key: EARNINGS_CACHE_TTL_SECONDS
         value: "14400"
+
+      # --- Public Identity, SEO & Compliance ---
+      - key: PUBLIC_BASE_URL
+        value: https://colure.com
+      - key: CONTACT_EMAIL
+        value: contact@colure.com
+      - key: SEC_USER_AGENT
+        value: "Colure/1.0 (contact@colure.com)"
+
+      # --- Security, CORS & Reverse Proxy ---
+      # Include your staging `https://<service>.onrender.com` origin here if testing
+      # cross-origin requests before cutting over to your custom `.com` domain.
       - key: CORS_ORIGINS
-        value: "*"
+        value: "https://colure.com,https://www.colure.com"
+      - key: DISABLE_DOCS
+        value: "1"
+      # Render terminates TLS at 1 reverse proxy hop. If Cloudflare Orange Cloud
+      # proxies in front of Render, enable `TRUST_CLOUDFLARE_HEADER="1"` (after
+      # locking origin access) or set `TRUSTED_PROXY_HOPS="2"`.
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
+      - key: TRUST_CLOUDFLARE_HEADER
+        value: "0"
+
+      # --- Transactional Mail (Password Reset) ---
+      # Set `RESEND_API_KEY` (recommended) OR `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` /
+      # `SMTP_PASS` as secret env vars in the Render Dashboard to enable password reset emails.
+      - key: MAIL_FROM
+        value: contact@colure.com
+
+      # --- Runtime & Memory Guardrails (512MB Safe) ---
       - key: PYTHONUNBUFFERED
         value: "1"
       - key: MALLOC_ARENA_MAX
