@@ -455,6 +455,34 @@
                 <button type="button" class="btn btn-ghost btn-xs" id="refresh-btn" title="Bypass cache and fetch fresh data" data-i18n="common.refresh" data-i18n-title="common.refresh_title">
                   Refresh
                 </button>
+                <button
+                  type="button"
+                  id="earnings-ics-btn"
+                  class="btn btn-ghost btn-xs ics-action-btn hidden"
+                  disabled
+                  title="Add earnings to calendar (.ics)"
+                  aria-label="Add earnings to calendar (.ics)"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+                  </svg>
+                  <span data-i18n="ics.add_btn">Add .ics</span>
+                </button>
+                <button
+                  type="button"
+                  id="earnings-share-btn"
+                  class="btn btn-ghost btn-xs share-action-btn"
+                  disabled
+                  title="Share Earnings Card &amp; Link"
+                  aria-label="Share Earnings Card &amp; Link"
+                  data-i18n-title="share.open_earnings_title"
+                  data-i18n-aria="share.open_earnings_title"
+                >
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+                  </svg>
+                  <span data-i18n="share.btn">Share</span>
+                </button>
                 <a
                   id="download-card-btn"
                   class="btn btn-amber btn-xs disabled"
@@ -1018,6 +1046,19 @@
           </div>
 
           <div class="macro-toolbar-actions">
+            <button
+              type="button"
+              id="macro-share-btn"
+              class="btn btn-ghost btn-xs share-action-btn"
+              disabled
+              title="Share Macro Card &amp; Link"
+              aria-label="Share Macro Card &amp; Link"
+            >
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/>
+              </svg>
+              <span data-i18n="share.btn">Share</span>
+            </button>
             <a
               id="macro-download-card-btn"
               class="btn btn-amber btn-xs disabled"
@@ -1780,6 +1821,9 @@
               <button type="button" id="wl-refresh-btn" class="btn btn-ghost btn-xs" data-i18n="common.refresh" data-i18n-title="wl.refresh_title" title="Refresh watchlist metrics">
                 Refresh
               </button>
+              <button type="button" id="export-watchlist-ics-btn" class="btn btn-ghost btn-xs ics-action-btn" data-i18n="ics.watchlist_btn" data-i18n-title="ics.watchlist_title" title="Export upcoming 90D watchlist earnings as a single calendar (.ics) file">
+                Export .ics
+              </button>
               <button type="button" id="export-watchlist-csv-btn" class="btn btn-ghost btn-xs export-csv-btn" data-i18n="common.export_csv" data-i18n-title="wl.csv_title" title="Download active watchlist as CSV">
                 Export CSV
               </button>
@@ -1997,7 +2041,25 @@
     <div class="modal-dialog">
       <div class="modal-header">
         <h3 id="modal-title" class="panel-title" data-i18n="modal.default_title">Earnings Memory Card Preview</h3>
-        <div class="modal-actions">
+        <div class="modal-actions modal-share-actions">
+          <button type="button" id="modal-copy-url-btn" class="btn btn-ghost btn-xs share-pill-btn">
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M6.5 9.5L9.5 6.5M7.2 4.6L8.6 3.2a2.5 2.5 0 0 1 3.54 3.54l-1.4 1.4M8.8 11.4l-1.4 1.4a2.5 2.5 0 0 1-3.54-3.54l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span data-share-label data-i18n="share.copy_link">Share URL</span>
+          </button>
+          <button type="button" id="modal-copy-png-btn" class="btn btn-ghost btn-xs share-pill-btn">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+            <span data-share-label data-i18n="share.copy_png">Copy PNG</span>
+          </button>
+          <button type="button" id="modal-share-x-btn" class="btn btn-ghost btn-xs share-pill-btn share-x-btn">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+            </svg>
+            <span data-i18n="share.post_x">Share on X</span>
+          </button>
           <a id="modal-download-link" class="btn btn-amber btn-xs" href="#" download data-i18n="topbar.export_png">Export PNG</a>
           <button type="button" id="modal-close-btn" class="btn btn-ghost btn-xs" aria-label="Close preview" data-i18n-aria="aria.close_preview" data-i18n="common.close">Close</button>
         </div>

@@ -17,6 +17,22 @@ import { setQuartersControl, syncUrlState } from "./url.js";
 import { renderQuickWatch, syncActiveWatch, syncWatchlistFromUrl } from "./watchlist.js";
 import { loadWatchlistWorkspace, renderWatchlistWorkspace } from "./watchlist_workspace.js";
 
+export function syncDocumentTitle() {
+  if (state.activeTab === "macro") {
+    document.title = t("page.title_macro", { event: state.macroEvent, asset: state.macroAsset });
+  } else if (state.activeTab === "screener") {
+    document.title = t("page.title_screener");
+  } else if (state.activeTab === "calendar") {
+    document.title = t("page.title_calendar");
+  } else if (state.activeTab === "watchlist") {
+    document.title = t("page.title_watchlist");
+  } else if (state.ticker) {
+    document.title = t("page.title_earnings", { ticker: state.ticker });
+  } else {
+    document.title = t("page.title");
+  }
+}
+
 export function switchTheme(nextTheme, { persist = true, syncAccount = true } = {}) {
   applyTheme(nextTheme, { persist });
   if (persist && syncAccount && state.authUser) {
@@ -80,6 +96,7 @@ export function switchLanguage(nextLang, { persist = true, syncUrl = true, syncA
   if (syncUrl) {
     syncUrlState("replace");
   }
+  syncDocumentTitle();
 }
 
 export function applyUrlState(parsed, { historyMode = null } = {}) {
@@ -178,6 +195,7 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
     loadWatchlistWorkspace(false, { silent: true });
   }
 
+  syncDocumentTitle();
   if (historyMode) {
     syncUrlState(historyMode);
   }
@@ -250,6 +268,7 @@ export function setTab(tab, options = {}) {
   }
 
   syncTopbarCardActions();
+  syncDocumentTitle();
   if (historyMode) {
     syncUrlState(historyMode);
   }

@@ -1639,3 +1639,41 @@
     line-height: 1.25;
   }
 }
+
+/* --- Calendar Day Inspector .ics Action Row --- */
+.cal-ins-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.cal-ins-row > .cal-ins-card {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.cal-ins-ics-btn {
+  appearance: none;
+  flex: 0 0 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-input);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+}
+
+.cal-ins-ics-btn:hover {
+  border-color: var(--pos-border);
+  background-color: var(--pos-bg);
+  color: var(--pos);
+}
+
+.macro-toolbar-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}

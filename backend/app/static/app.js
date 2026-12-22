@@ -2,13 +2,14 @@
 
 import { closeAuthModal, closeDeleteAccountModal, closeUserMenu, initAuth, isAuthModalOpen, isDeleteAccountModalOpen } from "./js/auth.js";
 import { closeCalendarDrawer, jumpCalendarToday, loadCalendar, setCalendarFilter, setCalendarMinCap, setCalendarMode, stepCalendarRange } from "./js/calendar.js";
-import { closeCardModal, handleCardPngDownload, openCardModal, syncTopbarCardActions } from "./js/cards.js";
+import { closeCardModal, copyCardPngToClipboard, copyShareUrl, handleCardPngDownload, openCardModal, openShareOnX, syncTopbarCardActions } from "./js/cards.js";
 import { VALID_SCREENER_CATS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, isValidCustomMacroAsset, isValidTickerSymbol } from "./js/constants.js";
 import { exportEarningsCsv, exportMacroCsv, exportScreenerCsv } from "./js/csv.js";
 import { bindEarningsTableSort, initProMetricsToggle, loadEarningsReport, loadUpcomingEarnings, renderEarningsChart, renderUpcomingList, setUpcomingFilter } from "./js/earnings.js";
 import { bindFundamentalsTableSort, loadFundamentals } from "./js/fundamentals.js";
 import { checkHealth, renderMarketStatusClock } from "./js/health.js";
 import { loadSavedLang, setLang, t } from "./js/i18n.js";
+import { exportEarningsHeroIcs } from "./js/ics.js";
 import { closeLegalModal, initLegalModal, isLegalModalOpen } from "./js/legal.js";
 import { bindMacroTableSort, loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./js/macro.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./js/palette.js";
@@ -365,8 +366,13 @@ function init() {
     });
   });
 
-  // Card Preview Modal
-  $("preview-card-btn")?.addEventListener("click", openCardModal);
+  // Card Preview & Viral Share Modal + Hero ICS Export
+  $("earnings-share-btn")?.addEventListener("click", openCardModal);
+  $("macro-share-btn")?.addEventListener("click", openCardModal);
+  $("earnings-ics-btn")?.addEventListener("click", () => exportEarningsHeroIcs(state.currentReport));
+  $("modal-copy-url-btn")?.addEventListener("click", () => copyShareUrl($("modal-copy-url-btn")));
+  $("modal-copy-png-btn")?.addEventListener("click", () => copyCardPngToClipboard($("modal-copy-png-btn")));
+  $("modal-share-x-btn")?.addEventListener("click", openShareOnX);
   $("modal-close-btn")?.addEventListener("click", closeCardModal);
   $("modal-backdrop")?.addEventListener("click", closeCardModal);
   const modalRetryBtn = $("modal-retry-btn");
@@ -768,7 +774,7 @@ function init() {
 
   // Browser Back / Forward Deep-Link Restoration
   window.addEventListener("popstate", () => {
-    applyUrlState(parseUrlState(window.location.search), { historyMode: null });
+    applyUrlState(parseUrlState(window.location.search, window.location.pathname), { historyMode: null });
   });
 
   // Initial load from URL deep-link state
@@ -787,7 +793,7 @@ function init() {
   setInterval(renderMarketStatusClock, 15000);
   setInterval(() => checkHealth(0), 60000);
   loadUpcomingEarnings(60);
-  const initialState = parseUrlState(window.location.search);
+  const initialState = parseUrlState(window.location.search, window.location.pathname);
   applyUrlState(initialState, { historyMode: "replace" });
 
   // Account & Cross-Device Sync (non-blocking guest-first bootstrap)

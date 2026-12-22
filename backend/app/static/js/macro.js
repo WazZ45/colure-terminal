@@ -299,6 +299,9 @@ export function renderMacroReport(data) {
   const s = data.summary || {};
   const events = Array.isArray(data.events) ? data.events : Array.isArray(data.reactions) ? data.reactions : [];
   const isBps = String(data.unit || "").toLowerCase() === "bps" || state.macroAsset === "US10Y";
+  if (state.activeTab === "macro") {
+    document.title = t("page.title_macro", { event: state.macroEvent, asset: state.macroAsset });
+  }
 
   $("macro-kpi-count").textContent = String(s.events_analyzed ?? events.length);
   $("macro-kpi-asof").textContent = data.as_of ? t("common.as_of", { date: fmtDateShort(data.as_of) }) : "--";

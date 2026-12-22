@@ -18,6 +18,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.calendar_export import router as calendar_export_router
 from app.api.v1.cards import router as cards_router
 from app.api.v1.earnings import get_earnings_service, router as earnings_router
 from app.api.v1.fundamentals import router as fundamentals_router
@@ -32,6 +33,14 @@ from app.models.earnings import HealthResponse
 from app.services.macro_service import MACRO_ASSET_PATTERN, SUPPORTED_EVENT_TYPES
 from app.services.providers.yahoo_direct import warmup_yahoo_direct_crumb
 from app.services.rust_bridge import get_rust_engine
+from app.services.seo import (
+    build_robots_txt,
+    build_seo_context,
+    build_seo_head_tags,
+    build_sitemap_xml,
+    render_dashboard_html,
+    resolve_public_base_url,
+)
 
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -82,21 +91,7 @@ def _startup_background_warmup() -> None:
 
 
 def _resolve_public_base_url(request: Request) -> str:
-    base_url = str(request.base_url).rstrip("/")
-    fwd_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
-    if fwd_proto == "https" and base_url.startswith("http://"):
-        base_url = "https://" + base_url[len("http://") :]
-    return base_url
-
-
-def _parse_og_quarters(raw_quarters: str | None) -> int:
-    if not raw_quarters:
-        return 12
-    cleaned = raw_quarters.strip()
-    if not cleaned.isdigit():
-        return 12
-    val = int(cleaned)
-    return val if 1 <= val <= 20 else 12
+    return resolve_public_base_url(request)
 
 
 def _build_og_meta_tags(
@@ -108,60 +103,16 @@ def _build_og_meta_tags(
     asset: str | None = None,
     quarters: str | None = None,
 ) -> str:
-    """Build strictly escaped Open Graph & Twitter Card `<meta>` tags with safe defaults."""
-    og_title = _DEFAULT_OG_TITLE
-    og_description = _DEFAULT_OG_DESC
-    og_image = f"{base_url}/api/v1/earnings/NVDA/card.png?quarters=12"
-
-    norm_tab = (tab or "").strip().lower()
-    q = _parse_og_quarters(quarters)
-
-    if norm_tab == "macro":
-        raw_ev = (event or "").strip().upper()
-        raw_asset = (asset or "").strip().upper()
-        ev_valid = raw_ev in SUPPORTED_EVENT_TYPES if raw_ev else True
-        asset_valid = (
-            bool(MACRO_ASSET_PATTERN.fullmatch(raw_asset) and ".." not in raw_asset)
-            if raw_asset
-            else True
-        )
-        if ev_valid and asset_valid:
-            ev = raw_ev or "FOMC"
-            ast = raw_asset or "SPY"
-            og_title = f"{ev} × {ast} Macro Study — Colure"
-            og_description = (
-                f"Historical {ev} macro catalyst reactions, Day-1 moves, 5D drift, "
-                f"and prior-close VIX regime breakdown for {ast}."
-            )
-            og_image = f"{base_url}/api/v1/macro/{ev}/card.png?asset={ast}"
-    elif ticker is not None and ticker.strip():
-        norm_ticker = ticker.strip().upper()
-        if _OG_TICKER_RE.fullmatch(norm_ticker) and ".." not in norm_ticker:
-            og_title = f"{norm_ticker} Earnings Memory — Colure"
-            og_description = (
-                f"Historical {norm_ticker} earnings reactions, options implied move vs realized "
-                f"volatility, gap-and-fade rates, and ATM Greeks over {q} quarters."
-            )
-            og_image = f"{base_url}/api/v1/earnings/{norm_ticker}/card.png?quarters={q}"
-
-    esc_type = html.escape("website", quote=True)
-    esc_title = html.escape(og_title, quote=True)
-    esc_desc = html.escape(og_description, quote=True)
-    esc_image = html.escape(og_image, quote=True)
-    esc_tw_card = html.escape("summary_large_image", quote=True)
-
-    return "\n".join(
-        [
-            f'  <meta property="og:type" content="{esc_type}" />',
-            f'  <meta property="og:title" content="{esc_title}" />',
-            f'  <meta property="og:description" content="{esc_desc}" />',
-            f'  <meta property="og:image" content="{esc_image}" />',
-            f'  <meta name="twitter:card" content="{esc_tw_card}" />',
-            f'  <meta name="twitter:title" content="{esc_title}" />',
-            f'  <meta name="twitter:description" content="{esc_desc}" />',
-            f'  <meta name="twitter:image" content="{esc_image}" />',
-        ]
+    """Build strictly escaped Open Graph, canonical, Twitter Card, and JSON-LD tags."""
+    meta = build_seo_context(
+        base_url=base_url,
+        ticker=ticker,
+        tab=tab,
+        event=event,
+        asset=asset,
+        quarters=quarters,
     )
+    return build_seo_head_tags(meta)
 
 
 _TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
@@ -209,6 +160,30 @@ class RevalidatingStaticFiles(StaticFiles):
         return response
 
 
+def _serve_spa_page(
+    request: Request,
+    *,
+    route_tab: str | None = None,
+    ticker: str | None = None,
+    tab: str | None = None,
+    event: str | None = None,
+    asset: str | None = None,
+    quarters: str | None = None,
+) -> HTMLResponse:
+    index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    meta = build_seo_context(
+        base_url=resolve_public_base_url(request),
+        route_tab=route_tab,
+        ticker=ticker,
+        tab=tab,
+        event=event,
+        asset=asset,
+        quarters=quarters,
+    )
+    rendered = render_dashboard_html(index_html, meta)
+    return HTMLResponse(content=rendered, headers={"Cache-Control": "no-cache"})
+
+
 def create_app(*, disable_docs: bool | None = None) -> FastAPI:
     docs_disabled = _is_docs_disabled() if disable_docs is None else bool(disable_docs)
     instance = FastAPI(
@@ -235,6 +210,7 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
     instance.add_middleware(SecurityHeadersMiddleware)
 
     instance.include_router(auth_router, prefix="/api/v1")
+    instance.include_router(calendar_export_router, prefix="/api/v1")
     instance.include_router(earnings_router, prefix="/api/v1")
     instance.include_router(cards_router, prefix="/api/v1")
     instance.include_router(fundamentals_router, prefix="/api/v1")
@@ -255,25 +231,59 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
         asset: str | None = None,
         quarters: str | None = None,
     ) -> HTMLResponse:
-        index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
-        meta_tags = _build_og_meta_tags(
-            base_url=_resolve_public_base_url(request),
+        return _serve_spa_page(
+            request,
             ticker=ticker,
             tab=tab,
             event=event,
             asset=asset,
             quarters=quarters,
         )
-        if "</head>" in index_html:
-            rendered = index_html.replace("</head>", f"{meta_tags}\n</head>", 1)
-        else:
-            rendered = f"{meta_tags}\n{index_html}"
-        return HTMLResponse(content=rendered, headers={"Cache-Control": "no-cache"})
+
+    @instance.get("/earnings/{ticker}", include_in_schema=False)
+    def serve_earnings_page(
+        ticker: str,
+        request: Request,
+        quarters: str | None = None,
+    ) -> HTMLResponse:
+        return _serve_spa_page(request, route_tab="earnings", ticker=ticker, quarters=quarters)
+
+    @instance.get("/macro/{event_type}", include_in_schema=False)
+    def serve_macro_page(
+        event_type: str,
+        request: Request,
+        asset: str | None = None,
+    ) -> HTMLResponse:
+        return _serve_spa_page(request, route_tab="macro", event=event_type, asset=asset)
+
+    @instance.get("/screener", include_in_schema=False)
+    def serve_screener_page(request: Request) -> HTMLResponse:
+        return _serve_spa_page(request, route_tab="screener")
+
+    @instance.get("/calendar", include_in_schema=False)
+    def serve_calendar_page(request: Request) -> HTMLResponse:
+        return _serve_spa_page(request, route_tab="calendar")
+
+    @instance.get("/watchlist", include_in_schema=False)
+    def serve_watchlist_page(request: Request) -> HTMLResponse:
+        return _serve_spa_page(request, route_tab="watchlist")
+
+    @instance.get("/sitemap.xml", include_in_schema=False)
+    def sitemap_xml(request: Request) -> Response:
+        xml_body = build_sitemap_xml(
+            resolve_public_base_url(request),
+            cache=get_earnings_service().cache,
+        )
+        return Response(
+            content=xml_body,
+            media_type="application/xml; charset=utf-8",
+            headers={"Cache-Control": "public, max-age=900"},
+        )
 
     @instance.get("/robots.txt", include_in_schema=False)
-    def robots_txt() -> PlainTextResponse:
+    def robots_txt(request: Request) -> PlainTextResponse:
         return PlainTextResponse(
-            "User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /docs\nDisallow: /redoc\nDisallow: /openapi.json\n",
+            build_robots_txt(resolve_public_base_url(request)),
             media_type="text/plain",
         )
 

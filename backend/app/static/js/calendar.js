@@ -3,6 +3,7 @@
 import { DEFAULT_WATCH_TICKERS } from "./constants.js";
 import { markApiOnline } from "./health.js";
 import { getLang, t } from "./i18n.js";
+import { exportCalendarEventIcs } from "./ics.js";
 import { loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./macro.js";
 import { navigateToTab, openEarningsTicker } from "./nav.js";
 import { $, state } from "./state.js";
@@ -629,26 +630,38 @@ function renderCalendarInspector(byDate) {
     }
   }
 
-  const renderMacroCard = (m) => {
+  const icsIconSvg =
+    '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>';
+
+  const icsPayloadById = new Map();
+  let icsRowSeq = 0;
+
+  const renderMacroCard = (m, rowIso = iso) => {
     const evType = String(m.event_type || m.event || "MACRO").toUpperCase();
     const agency = macroAgency(evType);
+    const icsId = `m${++icsRowSeq}`;
+    icsPayloadById.set(icsId, { kind: "macro", item: m, isoDate: rowIso });
+    const icsTip = t("ics.add_row_title", { label: evType });
     return `
-      <button type="button" class="cal-ins-card is-macro" data-cal-macro="${escapeHtml(evType)}">
-        <span class="cal-ins-avatar is-macro">${usFlagSvg(34)}</span>
-        <span class="cal-ins-copy">
-          <span class="cal-ins-top">
-            <span class="cal-ins-title mono">${escapeHtml(evType)}</span>
-            <span class="cal-ins-agency mono">${escapeHtml(agency)}</span>
-            ${m.release_time_et ? `<span class="cal-ins-mcap mono">${escapeHtml(m.release_time_et)} ET</span>` : ""}
+      <div class="cal-ins-row">
+        <button type="button" class="cal-ins-card is-macro" data-cal-macro="${escapeHtml(evType)}">
+          <span class="cal-ins-avatar is-macro">${usFlagSvg(34)}</span>
+          <span class="cal-ins-copy">
+            <span class="cal-ins-top">
+              <span class="cal-ins-title mono">${escapeHtml(evType)}</span>
+              <span class="cal-ins-agency mono">${escapeHtml(agency)}</span>
+              ${m.release_time_et ? `<span class="cal-ins-mcap mono">${escapeHtml(m.release_time_et)} ET</span>` : ""}
+            </span>
+            <span class="cal-ins-sub">${escapeHtml(m.event_name || evType)}</span>
           </span>
-          <span class="cal-ins-sub">${escapeHtml(m.event_name || evType)}</span>
-        </span>
-        <span class="cal-ins-arrow" aria-hidden="true">›</span>
-      </button>
+          <span class="cal-ins-arrow" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="cal-ins-ics-btn" data-cal-ics="${icsId}" title="${escapeHtml(icsTip)}" aria-label="${escapeHtml(icsTip)}">${icsIconSvg}</button>
+      </div>
     `;
   };
 
-  const renderEarnCard = (it) => {
+  const renderEarnCard = (it, rowIso = iso) => {
     const q = state.tickerQuotes[it.ticker] || null;
     const sess = String(it.session || "TBD").toUpperCase();
     const sessCls = sess === "AMC" ? "is-amc" : sess === "BMO" ? "is-bmo" : "is-tbd";
@@ -660,19 +673,25 @@ function renderCalendarInspector(byDate) {
     if (isFiniteNum(it.eps_actual)) metaBits.push(t("cal.eps_act", { val: `$${Number(it.eps_actual).toFixed(2)}` }));
     if (isFiniteNum(it.eps_estimate)) metaBits.push(t("cal.eps_est", { val: `$${Number(it.eps_estimate).toFixed(2)}` }));
     if (!metaBits.length && q && isFiniteNum(q.spot_price)) metaBits.push(`$${Number(q.spot_price).toFixed(2)}`);
+    const icsId = `e${++icsRowSeq}`;
+    icsPayloadById.set(icsId, { kind: "earnings", item: it, isoDate: rowIso });
+    const icsTip = t("ics.add_row_title", { label: it.ticker });
     return `
-      <button type="button" class="cal-ins-card${it.isWatched ? " is-watched" : ""}" data-cal-ticker="${escapeHtml(it.ticker)}">
-        <span class="cal-ins-avatar"><img class="ticker-logo-md" src="${escapeHtml(logoUrl(it.ticker))}" alt="${escapeHtml(it.ticker)}" width="34" height="34" loading="lazy" /></span>
-        <span class="cal-ins-copy">
-          <span class="cal-ins-top">
-            <span class="cal-ins-title mono">${it.isWatched ? "★ " : ""}${escapeHtml(it.ticker)}</span>
-            <span class="cal-ins-sess mono ${sessCls}">${sess === "BMO" || sess === "AMC" ? sessionIconSvg(sess, 10) : ""}${escapeHtml(sessLabel)}</span>
-            ${mcText ? `<span class="cal-ins-mcap mono">${escapeHtml(mcText)}</span>` : ""}
+      <div class="cal-ins-row">
+        <button type="button" class="cal-ins-card${it.isWatched ? " is-watched" : ""}" data-cal-ticker="${escapeHtml(it.ticker)}">
+          <span class="cal-ins-avatar"><img class="ticker-logo-md" src="${escapeHtml(logoUrl(it.ticker))}" alt="${escapeHtml(it.ticker)}" width="34" height="34" loading="lazy" /></span>
+          <span class="cal-ins-copy">
+            <span class="cal-ins-top">
+              <span class="cal-ins-title mono">${it.isWatched ? "★ " : ""}${escapeHtml(it.ticker)}</span>
+              <span class="cal-ins-sess mono ${sessCls}">${sess === "BMO" || sess === "AMC" ? sessionIconSvg(sess, 10) : ""}${escapeHtml(sessLabel)}</span>
+              ${mcText ? `<span class="cal-ins-mcap mono">${escapeHtml(mcText)}</span>` : ""}
+            </span>
+            <span class="cal-ins-sub">${escapeHtml(metaBits.join(" · ") || fmtCountdown(it.days_until))}</span>
           </span>
-          <span class="cal-ins-sub">${escapeHtml(metaBits.join(" · ") || fmtCountdown(it.days_until))}</span>
-        </span>
-        <span class="cal-ins-arrow" aria-hidden="true">›</span>
-      </button>
+          <span class="cal-ins-arrow" aria-hidden="true">›</span>
+        </button>
+        <button type="button" class="cal-ins-ics-btn" data-cal-ics="${icsId}" title="${escapeHtml(icsTip)}" aria-label="${escapeHtml(icsTip)}">${icsIconSvg}</button>
+      </div>
     `;
   };
 
@@ -690,10 +709,10 @@ function renderCalendarInspector(byDate) {
       ? bucket.macro.filter((m) => `${m.event_type || ""} ${m.event_name || ""}`.toLowerCase().includes(qNorm))
       : bucket.macro;
 
-    const macroBlock = macroList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.macro_section"))} (${macroList.length})</div>${macroList.map(renderMacroCard).join("")}</div>` : "";
-    const bmoBlock = bmoList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${sessionIconSvg("BMO", 12)}<span>${escapeHtml(t("cal.bmo"))} (${bmoList.length})</span></div>${bmoList.map(renderEarnCard).join("")}</div>` : "";
-    const amcBlock = amcList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${sessionIconSvg("AMC", 12)}<span>${escapeHtml(t("cal.amc"))} (${amcList.length})</span></div>${amcList.map(renderEarnCard).join("")}</div>` : "";
-    const tbdBlock = tbdList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.tbd"))} (${tbdList.length})</div>${tbdList.map(renderEarnCard).join("")}</div>` : "";
+    const macroBlock = macroList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.macro_section"))} (${macroList.length})</div>${macroList.map((m) => renderMacroCard(m, iso)).join("")}</div>` : "";
+    const bmoBlock = bmoList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${sessionIconSvg("BMO", 12)}<span>${escapeHtml(t("cal.bmo"))} (${bmoList.length})</span></div>${bmoList.map((it) => renderEarnCard(it, iso)).join("")}</div>` : "";
+    const amcBlock = amcList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${sessionIconSvg("AMC", 12)}<span>${escapeHtml(t("cal.amc"))} (${amcList.length})</span></div>${amcList.map((it) => renderEarnCard(it, iso)).join("")}</div>` : "";
+    const tbdBlock = tbdList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.tbd"))} (${tbdList.length})</div>${tbdList.map((it) => renderEarnCard(it, iso)).join("")}</div>` : "";
 
     return `${macroBlock}${bmoBlock}${amcBlock}${tbdBlock}` || `<div class="cal-ins-quiet"><span>${escapeHtml(t("cal.no_events_day"))}</span></div>`;
   };
@@ -704,6 +723,13 @@ function renderCalendarInspector(byDate) {
     });
     scopeEl.querySelectorAll("[data-cal-macro]").forEach((btn) => {
       btn.addEventListener("click", () => openCalendarMacro(btn.dataset.calMacro));
+    });
+    scopeEl.querySelectorAll("[data-cal-ics]").forEach((btn) => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const entry = icsPayloadById.get(btn.dataset.calIcs);
+        if (entry) exportCalendarEventIcs(entry.kind, entry.item, entry.isoDate);
+      });
     });
     scopeEl.querySelectorAll("[data-jump-date]").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -730,11 +756,11 @@ function renderCalendarInspector(byDate) {
     upcomingDates.forEach((dIso) => {
       const b = byDate.get(dIso);
       if (!b) return;
-      b.macro.forEach((m) => nextCards.push({ iso: dIso, html: renderMacroCard(m) }));
+      b.macro.forEach((m) => nextCards.push({ iso: dIso, html: renderMacroCard(m, dIso) }));
       [...b.bmo, ...b.amc, ...b.tbd]
         .sort(compareEarningsPriority)
         .slice(0, 3)
-        .forEach((x) => nextCards.push({ iso: dIso, html: renderEarnCard(x) }));
+        .forEach((x) => nextCards.push({ iso: dIso, html: renderEarnCard(x, dIso) }));
     });
     const nextJumpIso = upcomingDates[0] || "";
     html = `

@@ -5,6 +5,7 @@ import { DEFAULT_WATCH_TICKERS, isValidStrictTicker } from "./constants.js";
 import { exportWatchlistCsv } from "./csv.js";
 import { markApiOnline } from "./health.js";
 import { t, tApiError, tSector, tValuation } from "./i18n.js";
+import { exportWatchlistIcs } from "./ics.js";
 import { navigateToTab, openEarningsTicker } from "./nav.js";
 import { $, state } from "./state.js";
 import { syncUrlState } from "./url.js";
@@ -1259,10 +1260,11 @@ export function initWatchlistWorkspace() {
     if (sym) openTickerInEarnings(sym);
   });
 
-  // Refresh, Retry, Export CSV
+  // Refresh, Retry, Export CSV & Calendar (.ics)
   $("wl-refresh-btn")?.addEventListener("click", () => loadWatchlistWorkspace(true));
   $("wl-retry-btn")?.addEventListener("click", () => loadWatchlistWorkspace(true));
   $("export-watchlist-csv-btn")?.addEventListener("click", exportWatchlistCsv);
+  $("export-watchlist-ics-btn")?.addEventListener("click", () => exportWatchlistIcs(state.watchlistSummary, 90));
 
   // Quick-add chips in empty state
   document.querySelectorAll("[data-wl-quick-add]").forEach((btn) => {

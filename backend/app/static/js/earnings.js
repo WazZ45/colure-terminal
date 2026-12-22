@@ -14,6 +14,7 @@ import { PRO_METRICS_STORAGE_KEY, isValidTickerSymbol } from "./constants.js";
 import { loadFundamentals } from "./fundamentals.js";
 import { markApiOnline } from "./health.js";
 import { t, tApiError, tCountry, tGapBehavior, tOptionsNote, tSector, tStyle, tValuation } from "./i18n.js";
+import { resolveReportNextEarnings } from "./ics.js";
 import { initScenarioSimulator } from "./simulator.js";
 import { $, state } from "./state.js";
 import { getChartPalette } from "./theme.js";
@@ -43,6 +44,7 @@ export async function loadUpcomingEarnings(days = 60, refresh = false) {
       count: state.upcomingItems.length,
     });
     renderUpcomingList();
+    syncEarningsIcsButton(state.currentReport);
     if (refresh) {
       showToast(t("toast.upcoming_refreshed"), "success");
     }
@@ -457,6 +459,23 @@ export function renderHeroContextStrip(report) {
   stripEl.classList.toggle("hidden", !showStrip);
 }
 
+export function syncEarningsIcsButton(report) {
+  const icsBtn = $("earnings-ics-btn");
+  if (!icsBtn) return;
+  const sched = resolveReportNextEarnings(report);
+  const available = Boolean(report && sched && sched.earningsDate);
+  icsBtn.classList.toggle("hidden", !available);
+  icsBtn.disabled = !available;
+  if (available) {
+    const label = t("ics.add_earnings_title", {
+      ticker: report.ticker,
+      date: fmtDateShort(sched.earningsDate),
+    });
+    icsBtn.title = label;
+    icsBtn.setAttribute("aria-label", label);
+  }
+}
+
 export function renderEarningsReport(report) {
   const s = report.summary || {};
   const opt = report.options_implied || null;
@@ -501,6 +520,10 @@ export function renderEarningsReport(report) {
   const nextEarn = opt && opt.next_earnings_date ? fmtDateShort(opt.next_earnings_date, t("common.tbd")) : t("common.tbd");
   $("hero-next-earnings").textContent = t("earnings.next_label", { date: nextEarn });
   $("hero-sub").textContent = t("earnings.study_sub", { q: events.length });
+  syncEarningsIcsButton(report);
+  if (state.activeTab === "earnings") {
+    document.title = t("page.title_earnings", { ticker: report.ticker });
+  }
 
   // v3.0 Hero Countdown Ring + Live Change Badge + Smart Verdict Pill + Expected Price Range Cone
   const chgBadge = $("hero-chg-badge");

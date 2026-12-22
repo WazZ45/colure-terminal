@@ -433,7 +433,28 @@
 .modal-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.share-action-btn,
+.ics-action-btn,
+.share-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.share-pill-btn.is-copied {
+  border-color: var(--pos-border);
+  background-color: var(--pos-bg);
+  color: var(--pos);
+}
+
+.share-x-btn:hover:not(:disabled) {
+  border-color: var(--text-primary);
+  color: var(--text-primary);
 }
 
 .modal-body {

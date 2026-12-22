@@ -1,4 +1,4 @@
-/* Catalyst Terminal — URL Deep-Link Parsing & History Sync */
+/* Catalyst Terminal — Clean URL Deep-Link Parsing & History Sync */
 
 import { SCREENER_DEFAULT_ASC_KEYS, VALID_LANGS, VALID_MACRO_ASSETS, VALID_MACRO_EVENTS, VALID_SCREENER_BEAT, VALID_SCREENER_CHGS, VALID_SCREENER_COUNTRIES, VALID_SCREENER_DRIFT, VALID_SCREENER_FILTERS, VALID_SCREENER_GROSS_MARGINS, VALID_SCREENER_IMPLIED, VALID_SCREENER_IV, VALID_SCREENER_MCAPS, VALID_SCREENER_NET_MARGINS, VALID_SCREENER_OP_MARGINS, VALID_SCREENER_PES, VALID_SCREENER_PRICES, VALID_SCREENER_PSS, VALID_SCREENER_SECTORS, VALID_SCREENER_SORT_KEYS, VALID_SCREENER_TRENDS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, VALID_SCREENER_VOLS, VALID_SCREENER_WINDOWS, VALID_SCREENER_YOY, VALID_TABS, isValidCustomMacroAsset, isValidStrictTicker, isValidTickerSymbol } from "./constants.js";
 import { $, state } from "./state.js";
@@ -19,19 +19,59 @@ export function parseWatchParam(rawWatch) {
   return cleaned;
 }
 
-// --- URL Deep-Linking & History Sync ---
-export function parseUrlState(search = window.location.search) {
-  const params = new URLSearchParams(search || "");
-  const rawTab = (params.get("tab") || "").trim().toLowerCase();
-  const tab = VALID_TABS.has(rawTab) ? rawTab : "earnings";
+function safeDecodeSegment(raw) {
+  try {
+    return decodeURIComponent(String(raw || "")).trim();
+  } catch {
+    return String(raw || "").trim();
+  }
+}
 
-  const rawTicker = (params.get("ticker") || "").trim().toUpperCase();
+function parsePathnameRoute(pathname) {
+  const cleanPath = String(pathname || "/").replace(/\/+$/, "") || "/";
+  const segs = cleanPath.split("/").filter(Boolean);
+  if (!segs.length) return { pathTab: "", pathTicker: "", pathEvent: "" };
+
+  const head = segs[0].toLowerCase();
+  if (head === "earnings") {
+    return {
+      pathTab: "earnings",
+      pathTicker: segs[1] ? safeDecodeSegment(segs[1]).toUpperCase() : "",
+      pathEvent: "",
+    };
+  }
+  if (head === "macro") {
+    return {
+      pathTab: "macro",
+      pathTicker: "",
+      pathEvent: segs[1] ? safeDecodeSegment(segs[1]).toUpperCase() : "",
+    };
+  }
+  if (head === "screener" || head === "calendar" || head === "watchlist") {
+    return { pathTab: head, pathTicker: "", pathEvent: "" };
+  }
+  return { pathTab: "", pathTicker: "", pathEvent: "" };
+}
+
+// --- URL Deep-Linking & History Sync ---
+export function parseUrlState(search = window.location.search, pathname = window.location.pathname) {
+  const params = new URLSearchParams(search || "");
+  const { pathTab, pathTicker, pathEvent } = parsePathnameRoute(pathname);
+
+  const rawQueryTab = (params.get("tab") || "").trim().toLowerCase();
+  const tab = VALID_TABS.has(pathTab)
+    ? pathTab
+    : VALID_TABS.has(rawQueryTab)
+    ? rawQueryTab
+    : "earnings";
+
+  const rawTicker = pathTicker || (params.get("ticker") || "").trim().toUpperCase();
   const ticker = isValidTickerSymbol(rawTicker) ? rawTicker : "NVDA";
 
   const rawQuarters = parseInt(params.get("quarters") || "", 10);
   const quarters = Number.isInteger(rawQuarters) && rawQuarters >= 1 && rawQuarters <= 20 ? rawQuarters : 12;
 
-  const rawEvent = (params.get("event") || "").trim().toUpperCase();
+  const rawEvent = pathEvent || (params.get("event") || "").trim().toUpperCase();
   const event = VALID_MACRO_EVENTS.has(rawEvent) ? rawEvent : "FOMC";
 
   const rawAsset = (params.get("asset") || "").trim().toUpperCase();
@@ -184,16 +224,20 @@ export function parseUrlState(search = window.location.search) {
 
 export function buildUrlForState() {
   const params = new URLSearchParams();
+  let path = `/earnings/${encodeURIComponent(state.ticker || "NVDA")}`;
+
   if (state.activeTab === "macro") {
-    params.set("tab", "macro");
-    params.set("event", state.macroEvent);
-    params.set("asset", state.macroAsset);
+    const ev = VALID_MACRO_EVENTS.has(state.macroEvent) ? state.macroEvent : "FOMC";
+    path = `/macro/${encodeURIComponent(ev)}`;
+    if (state.macroAsset && state.macroAsset !== "SPY") {
+      params.set("asset", state.macroAsset);
+    }
     const vMin = ($("macro-vix-min") ? $("macro-vix-min").value : state.macroVixMin).trim();
     const vMax = ($("macro-vix-max") ? $("macro-vix-max").value : state.macroVixMax).trim();
     if (vMin !== "") params.set("vix_min", vMin);
     if (vMax !== "") params.set("vix_max", vMax);
   } else if (state.activeTab === "screener") {
-    params.set("tab", "screener");
+    path = "/screener";
     if (state.screenerUniverse && state.screenerUniverse !== "all") {
       params.set("universe", state.screenerUniverse);
     }
@@ -224,8 +268,14 @@ export function buildUrlForState() {
     if (state.screenerPage && state.screenerPage > 1) {
       params.set("page", String(state.screenerPage));
     }
-    params.set("sort", state.screenerSortKey);
-    params.set("dir", state.screenerSortDir);
+    const defaultSort = state.screenerUniverse === "catalyst" ? "days_until_earnings" : "market_cap_musd";
+    const defaultDir = SCREENER_DEFAULT_ASC_KEYS.has(state.screenerSortKey) ? "asc" : "desc";
+    if (state.screenerSortKey && state.screenerSortKey !== defaultSort) {
+      params.set("sort", state.screenerSortKey);
+    }
+    if (state.screenerSortDir && state.screenerSortDir !== defaultDir) {
+      params.set("dir", state.screenerSortDir);
+    }
     if (state.quarters !== 12) {
       params.set("quarters", String(state.quarters));
     }
@@ -233,7 +283,7 @@ export function buildUrlForState() {
       params.set("search", state.screenerSearch);
     }
   } else if (state.activeTab === "calendar") {
-    params.set("tab", "calendar");
+    path = "/calendar";
     if (state.calendarMode && state.calendarMode !== "week") {
       params.set("cal_mode", state.calendarMode);
     }
@@ -247,7 +297,7 @@ export function buildUrlForState() {
       params.set("cal_date", state.calendarAnchorDate);
     }
   } else if (state.activeTab === "watchlist") {
-    params.set("tab", "watchlist");
+    path = "/watchlist";
     if (state.authUser && state.activeWatchlistId) {
       params.set("wl", String(state.activeWatchlistId));
     }
@@ -255,18 +305,29 @@ export function buildUrlForState() {
       params.set("quarters", String(state.quarters));
     }
   } else {
-    params.set("tab", "earnings");
-    params.set("ticker", state.ticker);
-    params.set("quarters", String(state.quarters));
+    const sym = isValidTickerSymbol(state.ticker) ? state.ticker : "NVDA";
+    path = `/earnings/${encodeURIComponent(sym)}`;
+    if (state.quarters !== 12) {
+      params.set("quarters", String(state.quarters));
+    }
   }
+
   if (state.lang && state.lang !== "en") {
     params.set("lang", state.lang);
   }
-  return `${window.location.pathname}?${params.toString()}`;
+  const qs = params.toString();
+  return qs ? `${path}?${qs}` : path;
+}
+
+export function getCanonicalShareUrl() {
+  return `${window.location.origin}${buildUrlForState()}`;
 }
 
 export function syncUrlState(mode = "push") {
   if (!mode || !window.history || typeof window.history.pushState !== "function") return;
+  if (mode === "replace" && new URLSearchParams(window.location.search || "").has("reset_token")) {
+    return;
+  }
   const nextUrl = buildUrlForState();
   const currentUrl = `${window.location.pathname}${window.location.search}`;
   if (nextUrl === currentUrl) return;
