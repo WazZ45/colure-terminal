@@ -105,10 +105,11 @@ function buildStaticCommands(queryLower) {
     { group: "macro", kind: "macro", value: "PCE", title: "PCE", sub: t("cmd.macro_pce") },
   ];
   const actionItems = [
-    { group: "actions", kind: "tab", value: "watchlist", title: t("cmd.open_watchlist"), sub: "5" },
-    { group: "actions", kind: "tab", value: "calendar", title: t("cmd.open_calendar"), sub: "4" },
-    { group: "actions", kind: "tab", value: "screener", title: t("cmd.open_screener"), sub: "3" },
-    { group: "actions", kind: "tab", value: "macro", title: t("cmd.open_macro"), sub: "2" },
+    { group: "actions", kind: "tab", value: "radar", title: t("cmd.open_radar"), sub: "1" },
+    { group: "actions", kind: "tab", value: "watchlist", title: t("cmd.open_watchlist"), sub: "6" },
+    { group: "actions", kind: "tab", value: "calendar", title: t("cmd.open_calendar"), sub: "5" },
+    { group: "actions", kind: "tab", value: "screener", title: t("cmd.open_screener"), sub: "4" },
+    { group: "actions", kind: "tab", value: "macro", title: t("cmd.open_macro"), sub: "3" },
     { group: "actions", kind: "theme", value: "toggle", title: t("cmd.toggle_theme"), sub: "☀ / ☾" },
     { group: "actions", kind: "lang", value: "toggle", title: t("cmd.toggle_lang"), sub: "EN / TR" },
   ];

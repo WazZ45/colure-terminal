@@ -158,7 +158,31 @@ def build_seo_context(
 
     norm_tab = (route_tab or tab or "").strip().lower()
 
-    if norm_tab == "macro":
+    if norm_tab == "radar":
+        canonical = f"{clean_base}/radar"
+        title = "Catalyst Radar — Options Pricing Anomalies & Earnings Scorecard — Colure"
+        desc = (
+            "Daily US equity catalyst radar highlighting overpriced (Rich) and underpriced (Cheap) "
+            "earnings options, behavioral streaks, next macro VIX regime pulse, and recent expected-vs-actual scorecard."
+        )
+        return SeoPageMeta(
+            title=title,
+            description=desc,
+            canonical_url=canonical,
+            og_title=title,
+            og_description=desc,
+            og_image=default_img,
+            og_url=canonical,
+            json_ld=_dataset_json_ld(
+                clean_base,
+                page_url=canonical,
+                name="Colure Catalyst Radar & Earnings Scorecard",
+                description=desc,
+                keywords=["catalyst radar", "options implied move", "rich cheap options", "earnings scorecard", "Colure"],
+            ),
+        )
+
+    elif norm_tab == "macro":
         raw_ev = (event or "").strip()
         raw_asset = (asset or "").strip()
         ev = _normalize_valid_event(raw_ev) if raw_ev else "FOMC"
@@ -432,6 +456,7 @@ def build_sitemap_xml(
 
     entries: list[tuple[str, str, str]] = [
         (f"{clean_base}/", "daily", "1.0"),
+        (f"{clean_base}/radar", "daily", "0.95"),
         (f"{clean_base}/screener", "daily", "0.9"),
         (f"{clean_base}/calendar", "daily", "0.9"),
         (f"{clean_base}/watchlist", "weekly", "0.8"),

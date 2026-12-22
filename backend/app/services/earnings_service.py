@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import logging
+import math
 import os
 import re
 import threading
@@ -758,6 +759,42 @@ class EarningsService:
 
         threading.Thread(target=_worker, name=f"swr-{cache_key}", daemon=True).start()
 
+    def _persist_implied_snapshot(self, report: EarningsReportResponse) -> None:
+        """Persist pre-earnings options implied move snapshot for post-release scorecard grading."""
+        oi = report.options_implied
+        if oi is None or not oi.next_earnings_date:
+            return
+        try:
+            next_dt = date.fromisoformat(oi.next_earnings_date)
+        except ValueError:
+            return
+        if next_dt < us_market_today():
+            return
+        if oi.pure_earnings_implied_move_pct is not None and math.isfinite(oi.pure_earnings_implied_move_pct) and oi.pure_earnings_implied_move_pct > 0:
+            implied_val = float(oi.pure_earnings_implied_move_pct)
+            is_pure = True
+        elif oi.total_expiry_implied_move_pct is not None and math.isfinite(oi.total_expiry_implied_move_pct) and oi.total_expiry_implied_move_pct > 0:
+            implied_val = float(oi.total_expiry_implied_move_pct)
+            is_pure = False
+        else:
+            return
+        snap_key = f"implied_snap:{report.ticker}:{oi.next_earnings_date}"
+        try:
+            self.cache.set(
+                snap_key,
+                {
+                    "ticker": report.ticker,
+                    "earnings_date": oi.next_earnings_date,
+                    "implied_move_pct": round(implied_val, 2),
+                    "is_pure_implied": is_pure,
+                    "valuation_vs_history": oi.valuation_vs_history,
+                    "captured_as_of": report.as_of,
+                },
+                ttl_seconds=120 * 86400,
+            )
+        except Exception as exc:
+            logger.debug("Unable to persist implied snapshot for %s: %s", report.ticker, exc)
+
     def get_earnings_report(
         self,
         raw_ticker: str,
@@ -793,6 +830,7 @@ class EarningsService:
                 def _bg_refresh() -> None:
                     fresh = self._fetch_and_compute(ticker_symbol, quarters=quarters)
                     self.cache.set(cache_key, fresh.model_dump(), ttl_seconds=self.ttl_seconds)
+                    self._persist_implied_snapshot(fresh)
 
                 self._schedule_background_refresh(cache_key, _bg_refresh)
                 return _hydrate_cached_report(cached_payload, self.cache)
@@ -820,6 +858,7 @@ class EarningsService:
 
         self.cache.delete(neg_key)
         self.cache.set(cache_key, report.model_dump(), ttl_seconds=self.ttl_seconds)
+        self._persist_implied_snapshot(report)
 
         if (
             self.stale_while_revalidate

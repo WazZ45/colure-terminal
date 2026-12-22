@@ -172,19 +172,22 @@
 
       <div class="topbar-subnav">
         <nav class="mode-tabs" role="tablist" aria-label="Analytics Workspace" data-i18n-aria="nav.aria">
-          <button id="tab-earnings" class="mode-tab active" role="tab" aria-selected="true" data-tab="earnings" title="Earnings Memory (1)" data-i18n="tab.earnings" data-i18n-title="tab.earnings_title">
+          <button id="tab-radar" class="mode-tab active" role="tab" aria-selected="true" data-tab="radar" title="Catalyst Radar (1)" data-i18n="tab.radar" data-i18n-title="tab.radar_title">
+            Radar
+          </button>
+          <button id="tab-earnings" class="mode-tab" role="tab" aria-selected="false" data-tab="earnings" title="Earnings Memory (2)" data-i18n="tab.earnings" data-i18n-title="tab.earnings_title">
             Earnings Memory
           </button>
-          <button id="tab-macro" class="mode-tab" role="tab" aria-selected="false" data-tab="macro" title="Macro Catalysts (2)" data-i18n="tab.macro" data-i18n-title="tab.macro_title">
+          <button id="tab-macro" class="mode-tab" role="tab" aria-selected="false" data-tab="macro" title="Macro Catalysts (3)" data-i18n="tab.macro" data-i18n-title="tab.macro_title">
             Macro Catalysts
           </button>
-          <button id="tab-screener" class="mode-tab" role="tab" aria-selected="false" data-tab="screener" title="Screener (3)" data-i18n="tab.screener" data-i18n-title="tab.screener_title">
+          <button id="tab-screener" class="mode-tab" role="tab" aria-selected="false" data-tab="screener" title="Screener (4)" data-i18n="tab.screener" data-i18n-title="tab.screener_title">
             Screener
           </button>
-          <button id="tab-calendar" class="mode-tab" role="tab" aria-selected="false" data-tab="calendar" title="Catalyst Calendar (4)" data-i18n="tab.calendar" data-i18n-title="tab.calendar_title">
+          <button id="tab-calendar" class="mode-tab" role="tab" aria-selected="false" data-tab="calendar" title="Catalyst Calendar (5)" data-i18n="tab.calendar" data-i18n-title="tab.calendar_title">
             Calendar
           </button>
-          <button id="tab-watchlist" class="mode-tab" role="tab" aria-selected="false" data-tab="watchlist" title="Watchlist (5)" data-i18n="tab.watchlist" data-i18n-title="tab.watchlist_title">
+          <button id="tab-watchlist" class="mode-tab" role="tab" aria-selected="false" data-tab="watchlist" title="Watchlist (6)" data-i18n="tab.watchlist" data-i18n-title="tab.watchlist_title">
             Watchlist
           </button>
         </nav>
@@ -199,8 +202,153 @@
 
     <!-- Main Workspaces Container (Single main landmark) -->
     <main class="app-main">
+    <!-- CATALYST RADAR WORKSPACE (Default Discovery View) -->
+    <section id="workspace-radar" class="workspace workspace-radar active" aria-label="Catalyst Radar">
+      <div class="content radar-content">
+        <div class="radar-toolbar">
+          <div class="radar-toolbar-left">
+            <h1 class="radar-heading" data-i18n="radar.title">Catalyst Radar</h1>
+            <p class="radar-sub" data-i18n="radar.subtitle">Options pricing anomalies, repeatable earnings streaks, next macro regime &amp; recent scorecard</p>
+          </div>
+          <div class="radar-toolbar-right">
+            <div id="radar-window-group" class="seg-group" role="group" aria-label="Lookahead window">
+              <button type="button" class="seg-btn" data-radar-window="7" aria-pressed="false" data-i18n="radar.win_7">7D</button>
+              <button type="button" class="seg-btn active" data-radar-window="14" aria-pressed="true" data-i18n="radar.win_14">14D</button>
+              <button type="button" class="seg-btn" data-radar-window="30" aria-pressed="false" data-i18n="radar.win_30">30D</button>
+              <button type="button" class="seg-btn" data-radar-window="60" aria-pressed="false" data-i18n="radar.win_60">60D</button>
+              <button type="button" class="seg-btn" data-radar-window="0" aria-pressed="false" data-i18n="radar.win_all">All</button>
+            </div>
+            <span id="radar-meta-badge" class="radar-meta-badge mono" data-i18n="radar.meta_loading">Loading...</span>
+            <button type="button" id="radar-refresh-btn" class="radar-btn" data-i18n="radar.refresh">Refresh</button>
+          </div>
+        </div>
+
+        <div id="radar-loading" class="radar-skeleton-grid hidden" aria-hidden="true">
+          <div class="radar-skeleton-card"></div>
+          <div class="radar-skeleton-card"></div>
+          <div class="radar-skeleton-card"></div>
+          <div class="radar-skeleton-card"></div>
+        </div>
+
+        <div id="radar-error" class="radar-empty-panel hidden" role="alert">
+          <p id="radar-error-text" data-i18n="radar.err_desc">Unable to load Catalyst Radar right now.</p>
+          <button type="button" id="radar-retry-btn" class="radar-btn" data-i18n="radar.retry">Retry</button>
+        </div>
+
+        <div id="radar-empty" class="radar-empty-panel hidden">
+          <h2 class="panel-title" data-i18n="radar.empty_title">Radar cache is warming up</h2>
+          <p class="radar-sub" data-i18n="radar.empty_desc">Open any ticker or browse the Screener to populate live earnings studies and options anomalies.</p>
+          <button type="button" id="radar-goto-screener-btn" class="radar-btn" data-i18n="radar.empty_cta">Open Screener</button>
+        </div>
+
+        <div id="radar-content" class="hidden">
+          <div id="radar-kpi-grid" class="radar-kpi-grid">
+            <div class="radar-kpi-card">
+              <span class="radar-kpi-lbl" data-i18n="radar.kpi_upcoming">Upcoming Catalysts</span>
+              <span id="radar-kpi-upcoming" class="radar-kpi-val mono">—</span>
+              <span id="radar-kpi-upcoming-sub" class="radar-kpi-sub">—</span>
+            </div>
+            <div class="radar-kpi-card">
+              <span class="radar-kpi-lbl" data-i18n="radar.kpi_split">Rich / Cheap Split</span>
+              <span id="radar-kpi-split" class="radar-kpi-val mono">—</span>
+              <span class="radar-kpi-sub" data-i18n="radar.kpi_split_sub">Overpriced vs underpriced</span>
+            </div>
+            <div class="radar-kpi-card">
+              <span class="radar-kpi-lbl" data-i18n="radar.kpi_ratio">Avg Move / Expected</span>
+              <span id="radar-kpi-ratio" class="radar-kpi-val mono">—</span>
+              <span class="radar-kpi-sub" data-i18n="radar.kpi_ratio_sub">Recent earnings scorecard</span>
+            </div>
+            <div class="radar-kpi-card">
+              <span class="radar-kpi-lbl" data-i18n="radar.kpi_exceed">Exceeded Rate</span>
+              <span id="radar-kpi-exceed" class="radar-kpi-val mono">—</span>
+              <span class="radar-kpi-sub" data-i18n="radar.kpi_exceed_sub">Moves ≥ 1.15× expected</span>
+            </div>
+          </div>
+
+          <div id="radar-macro-card" class="radar-macro-card hidden" aria-label="Next macro catalyst regime pulse"></div>
+
+          <div id="radar-window-fallback-note" class="radar-fallback-banner hidden"></div>
+
+          <div id="radar-anomalies-grid" class="radar-anomalies-grid">
+            <section id="radar-rich-panel" class="radar-panel" aria-label="Overpriced Options">
+              <div class="radar-panel-head">
+                <div class="radar-panel-title-group">
+                  <h2 class="panel-title" data-i18n="radar.rich_title">Overpriced Options</h2>
+                  <span class="radar-panel-sub" data-i18n="radar.rich_sub">Implied move exceeds history · IV crush watch</span>
+                </div>
+                <span class="radar-tag-rich" data-i18n="radar.tag_rich">RICH</span>
+              </div>
+              <div id="radar-rich-list" class="radar-edge-list"></div>
+            </section>
+
+            <section id="radar-cheap-panel" class="radar-panel" aria-label="Underpriced Options">
+              <div class="radar-panel-head">
+                <div class="radar-panel-title-group">
+                  <h2 class="panel-title" data-i18n="radar.cheap_title">Underpriced Options</h2>
+                  <span class="radar-panel-sub" data-i18n="radar.cheap_sub">Implied move below history · breakout / straddle watch</span>
+                </div>
+                <span class="radar-tag-cheap" data-i18n="radar.tag_cheap">CHEAP</span>
+              </div>
+              <div id="radar-cheap-list" class="radar-edge-list"></div>
+            </section>
+          </div>
+
+          <section id="radar-streaks-section" class="radar-panel hidden" aria-label="Behavioral Streaks">
+            <div class="radar-panel-head">
+              <div class="radar-panel-title-group">
+                <h2 class="panel-title" data-i18n="radar.streaks_title">High-Conviction Streaks</h2>
+                <span class="radar-panel-sub" data-i18n="radar.streaks_sub">Repeating earnings behaviors across recent quarters</span>
+              </div>
+            </div>
+            <div id="radar-streaks-grid" class="radar-streaks-grid"></div>
+          </section>
+
+          <section id="radar-scorecard-section" class="radar-panel" aria-label="Recent Post-Earnings Scorecard">
+            <div class="radar-panel-head">
+              <div class="radar-panel-title-group">
+                <h2 class="panel-title" data-i18n="radar.sc_title">Recent Earnings Scorecard</h2>
+                <span class="radar-panel-sub" data-i18n="radar.sc_sub">Expected vs. actual Day-1 reaction across recent prints</span>
+              </div>
+              <div class="radar-sc-controls">
+                <div id="radar-scorecard-filters" class="filter-pills" role="group" aria-label="Scorecard filter">
+                  <button type="button" class="filter-pill active" data-sc-filter="all" aria-pressed="true" data-i18n="radar.sc_filter_all">All</button>
+                  <button type="button" class="filter-pill" data-sc-filter="exceeded" aria-pressed="false" data-i18n="radar.sc_filter_exceeded">Exceeded</button>
+                  <button type="button" class="filter-pill" data-sc-filter="inline" aria-pressed="false" data-i18n="radar.sc_filter_inline">Inline</button>
+                  <button type="button" class="filter-pill" data-sc-filter="contained" aria-pressed="false" data-i18n="radar.sc_filter_contained">Contained</button>
+                </div>
+                <div class="radar-legend mono">
+                  <span><span class="radar-src-tag src-opt" data-i18n="radar.src_opt">OPT</span> <span data-i18n="radar.src_opt_desc">Pre-earnings options</span></span>
+                  <span><span class="radar-src-tag src-hist" data-i18n="radar.src_hist">HIST</span> <span data-i18n="radar.src_hist_desc">Prior avg move</span></span>
+                </div>
+              </div>
+            </div>
+            <div id="radar-scorecard-fallback-note" class="radar-fallback-banner hidden"></div>
+            <div class="radar-sc-table-wrap">
+              <table id="radar-scorecard-table" class="radar-sc-table">
+                <thead>
+                  <tr>
+                    <th data-i18n="radar.col_ticker">Ticker</th>
+                    <th class="num" data-i18n="radar.col_date">Reaction</th>
+                    <th class="num" data-i18n="radar.col_eps">EPS Surp</th>
+                    <th class="num" data-i18n="radar.col_expected">Expected</th>
+                    <th class="num" data-i18n="radar.col_actual">Actual D1</th>
+                    <th data-i18n="radar.col_ratio">Actual / Exp</th>
+                    <th data-i18n="radar.col_verdict">Verdict</th>
+                    <th data-i18n="radar.col_behavior">Behavior</th>
+                    <th class="num" data-i18n="radar.col_drift5">5D Drift</th>
+                  </tr>
+                </thead>
+                <tbody id="radar-scorecard-tbody"></tbody>
+              </table>
+            </div>
+            <div id="radar-scorecard-empty" class="radar-list-empty hidden" data-i18n="radar.sc_empty">No recent earnings match this filter.</div>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <!-- EARNINGS WORKSPACE -->
-    <section id="workspace-earnings" class="workspace active" aria-label="Earnings Memory">
+    <section id="workspace-earnings" class="workspace" aria-label="Earnings Memory" hidden>
       <!-- Compact Left Rail (252px) -->
       <aside class="left-rail">
         <div class="rail-section rail-watch">

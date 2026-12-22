@@ -10,6 +10,7 @@ import { renderMarketStatusClock } from "./health.js";
 import { setLang, t } from "./i18n.js";
 import { loadMacroReport, loadMacroUpcoming, renderMacroReport, renderMacroUpcomingFromCache, syncMacroControls } from "./macro.js";
 import { registerNavHandlers } from "./nav.js";
+import { loadRadar, renderRadar, syncRadarControls } from "./radar.js";
 import { applyScreenerPreset, loadScreener, renderScreenerTable, syncScreenerControls, updateScreenerUniverseCounts } from "./screener.js";
 import { $, state } from "./state.js";
 import { applyTheme, syncThemeToggleButton } from "./theme.js";
@@ -18,7 +19,9 @@ import { renderQuickWatch, syncActiveWatch, syncWatchlistFromUrl } from "./watch
 import { loadWatchlistWorkspace, renderWatchlistWorkspace } from "./watchlist_workspace.js";
 
 export function syncDocumentTitle() {
-  if (state.activeTab === "macro") {
+  if (state.activeTab === "radar") {
+    document.title = t("page.title_radar");
+  } else if (state.activeTab === "macro") {
     document.title = t("page.title_macro", { event: state.macroEvent, asset: state.macroAsset });
   } else if (state.activeTab === "screener") {
     document.title = t("page.title_screener");
@@ -93,6 +96,9 @@ export function switchLanguage(nextLang, { persist = true, syncUrl = true, syncA
   if (state.watchlistLoadedOnce || state.watchlistSummary) {
     renderWatchlistWorkspace();
   }
+  if (state.radarData) {
+    renderRadar();
+  }
   if (syncUrl) {
     syncUrlState("replace");
   }
@@ -109,6 +115,10 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
 
   state.ticker = parsed.ticker;
   state.quarters = parsed.quarters;
+  if (typeof parsed.radarWindow === "number") {
+    state.radarWindowDays = parsed.radarWindow;
+  }
+  syncRadarControls();
   state.macroEvent = parsed.event;
   state.macroAsset = parsed.asset;
   state.macroVixMin = parsed.vixMin;
@@ -165,7 +175,9 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
   }
   setTab(parsed.tab, { historyMode: null, autoLoad: false });
 
-  if (parsed.tab === "earnings") {
+  if (parsed.tab === "radar") {
+    loadRadar(false);
+  } else if (parsed.tab === "earnings") {
     const needsLoad =
       !state.earningsLoadedOnce ||
       !state.currentReport ||
@@ -204,7 +216,7 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
 // --- Tab Switching ---
 export function setTab(tab, options = {}) {
   const { historyMode = "push", autoLoad = true } = options;
-  const nextTab = VALID_TABS.has(tab) ? tab : "earnings";
+  const nextTab = VALID_TABS.has(tab) ? tab : "radar";
   state.activeTab = nextTab;
 
   document.querySelectorAll(".mode-tab").forEach((btn) => {
@@ -212,11 +224,17 @@ export function setTab(tab, options = {}) {
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-selected", active ? "true" : "false");
   });
+  const radarWs = $("workspace-radar");
   const earningsWs = $("workspace-earnings");
   const macroWs = $("workspace-macro");
   const screenerWs = $("workspace-screener");
   const calendarWs = $("workspace-calendar");
   const watchlistWs = $("workspace-watchlist");
+  if (radarWs) {
+    const active = nextTab === "radar";
+    radarWs.classList.toggle("active", active);
+    radarWs.hidden = !active;
+  }
   if (earningsWs) {
     const active = nextTab === "earnings";
     earningsWs.classList.toggle("active", active);
@@ -244,7 +262,13 @@ export function setTab(tab, options = {}) {
   }
 
   if (autoLoad) {
-    if (nextTab === "earnings" && !state.earningsLoadedOnce) {
+    if (nextTab === "radar") {
+      if (!state.radarLoadedOnce) {
+        loadRadar(false);
+      } else {
+        renderRadar();
+      }
+    } else if (nextTab === "earnings" && !state.earningsLoadedOnce) {
       loadEarningsReport(state.ticker, state.quarters, false);
     } else if (nextTab === "macro" && !state.macroLoadedOnce) {
       state.macroLoadedOnce = true;

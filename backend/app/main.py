@@ -26,6 +26,7 @@ from app.api.v1.legal_pages import router as legal_pages_router
 from app.api.v1.logos import router as logos_router
 from app.api.v1.macro import router as macro_router
 from app.api.v1.macro_cards import router as macro_cards_router
+from app.api.v1.radar import router as radar_router
 from app.api.v1.watchlists import router as watchlists_router
 from app.config import settings
 from app.middleware.security import RateLimitMiddleware, SecurityHeadersMiddleware
@@ -217,6 +218,7 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
     instance.include_router(logos_router, prefix="/api/v1")
     instance.include_router(macro_router, prefix="/api/v1")
     instance.include_router(macro_cards_router, prefix="/api/v1")
+    instance.include_router(radar_router, prefix="/api/v1")
     instance.include_router(watchlists_router, prefix="/api/v1")
     instance.include_router(legal_pages_router)
 
@@ -255,6 +257,10 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
         asset: str | None = None,
     ) -> HTMLResponse:
         return _serve_spa_page(request, route_tab="macro", event=event_type, asset=asset)
+
+    @instance.get("/radar", include_in_schema=False)
+    def serve_radar_page(request: Request) -> HTMLResponse:
+        return _serve_spa_page(request, route_tab="radar")
 
     @instance.get("/screener", include_in_schema=False)
     def serve_screener_page(request: Request) -> HTMLResponse:

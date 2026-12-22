@@ -13,6 +13,7 @@ import { exportEarningsHeroIcs } from "./js/ics.js";
 import { closeLegalModal, initLegalModal, isLegalModalOpen } from "./js/legal.js";
 import { bindMacroTableSort, loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./js/macro.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./js/palette.js";
+import { loadRadar, setRadarScorecardFilter, setRadarWindow } from "./js/radar.js";
 import { hydrateLeaderQuotes } from "./js/ribbon.js";
 import { applyUrlState, setTab, switchLanguage, switchTheme } from "./js/router.js";
 import { SCREENER_FACET_BINDINGS, applyScreenerPreset, loadScreener, renderScreenerTable, resetScreenerFilters, syncScreenerControls } from "./js/screener.js";
@@ -491,17 +492,20 @@ function init() {
 
     if (e.key === "1") {
       e.preventDefault();
-      setTab("earnings", { historyMode: "push" });
+      setTab("radar", { historyMode: "push" });
     } else if (e.key === "2") {
       e.preventDefault();
-      setTab("macro", { historyMode: "push" });
+      setTab("earnings", { historyMode: "push" });
     } else if (e.key === "3") {
       e.preventDefault();
-      setTab("screener", { historyMode: "push" });
+      setTab("macro", { historyMode: "push" });
     } else if (e.key === "4") {
       e.preventDefault();
-      setTab("calendar", { historyMode: "push" });
+      setTab("screener", { historyMode: "push" });
     } else if (e.key === "5") {
+      e.preventDefault();
+      setTab("calendar", { historyMode: "push" });
+    } else if (e.key === "6") {
       e.preventDefault();
       setTab("watchlist", { historyMode: "push" });
     } else if (e.key === "/") {
@@ -753,6 +757,17 @@ function init() {
   if (screenerGotoEarningsBtn) {
     screenerGotoEarningsBtn.addEventListener("click", () => setTab("earnings", { historyMode: "push" }));
   }
+
+  // Catalyst Radar Controls
+  document.querySelectorAll("#radar-window-group .seg-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setRadarWindow(btn.dataset.radarWindow));
+  });
+  document.querySelectorAll("#radar-scorecard-filters .filter-pill").forEach((btn) => {
+    btn.addEventListener("click", () => setRadarScorecardFilter(btn.dataset.scFilter));
+  });
+  $("radar-refresh-btn")?.addEventListener("click", () => loadRadar(true));
+  $("radar-retry-btn")?.addEventListener("click", () => loadRadar(true));
+  $("radar-goto-screener-btn")?.addEventListener("click", () => setTab("screener", { historyMode: "push" }));
 
   // Visual Catalyst Calendar Controls
   $("calendar-prev-btn")?.addEventListener("click", () => stepCalendarRange(-1));

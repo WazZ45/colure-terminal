@@ -47,7 +47,7 @@ function parsePathnameRoute(pathname) {
       pathEvent: segs[1] ? safeDecodeSegment(segs[1]).toUpperCase() : "",
     };
   }
-  if (head === "screener" || head === "calendar" || head === "watchlist") {
+  if (head === "radar" || head === "screener" || head === "calendar" || head === "watchlist") {
     return { pathTab: head, pathTicker: "", pathEvent: "" };
   }
   return { pathTab: "", pathTicker: "", pathEvent: "" };
@@ -58,14 +58,17 @@ export function parseUrlState(search = window.location.search, pathname = window
   const params = new URLSearchParams(search || "");
   const { pathTab, pathTicker, pathEvent } = parsePathnameRoute(pathname);
 
+  const rawQueryTicker = (params.get("ticker") || "").trim().toUpperCase();
   const rawQueryTab = (params.get("tab") || "").trim().toLowerCase();
   const tab = VALID_TABS.has(pathTab)
     ? pathTab
     : VALID_TABS.has(rawQueryTab)
     ? rawQueryTab
-    : "earnings";
+    : pathTicker || rawQueryTicker
+    ? "earnings"
+    : "radar";
 
-  const rawTicker = pathTicker || (params.get("ticker") || "").trim().toUpperCase();
+  const rawTicker = pathTicker || rawQueryTicker;
   const ticker = isValidTickerSymbol(rawTicker) ? rawTicker : "NVDA";
 
   const rawQuarters = parseInt(params.get("quarters") || "", 10);
@@ -178,6 +181,9 @@ export function parseUrlState(search = window.location.search, pathname = window
   const calDate = /^\d{4}-\d{2}-\d{2}$/.test(rawCalDate) ? rawCalDate : "";
   const rawWl = (params.get("wl") || "").trim();
   const wlId = /^[A-Za-z0-9_-]{1,64}$/.test(rawWl) ? rawWl : null;
+  const rawRadarWin = (params.get("window") || "").trim();
+  const radarWindow =
+    tab === "radar" && ["0", "7", "14", "30", "60"].includes(rawRadarWin) ? Number(rawRadarWin) : 14;
 
   return {
     tab,
@@ -219,6 +225,7 @@ export function parseUrlState(search = window.location.search, pathname = window
     calCap,
     calDate,
     wlId,
+    radarWindow,
   };
 }
 
@@ -226,7 +233,12 @@ export function buildUrlForState() {
   const params = new URLSearchParams();
   let path = `/earnings/${encodeURIComponent(state.ticker || "NVDA")}`;
 
-  if (state.activeTab === "macro") {
+  if (state.activeTab === "radar") {
+    path = "/radar";
+    if (state.radarWindowDays !== 14) {
+      params.set("window", String(state.radarWindowDays));
+    }
+  } else if (state.activeTab === "macro") {
     const ev = VALID_MACRO_EVENTS.has(state.macroEvent) ? state.macroEvent : "FOMC";
     path = `/macro/${encodeURIComponent(ev)}`;
     if (state.macroAsset && state.macroAsset !== "SPY") {
