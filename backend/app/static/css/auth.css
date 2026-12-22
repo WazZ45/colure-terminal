@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Account Trigger, User Menu & Auth Modal */
+/* Colure — Account Trigger, User Menu & Auth Modal */
 
 .auth-slot {
   position: relative;
@@ -317,7 +317,28 @@
   font-size: 11px;
   line-height: 1.45;
   color: var(--text-muted);
-  text-align: center;
+  text-align: left;
+}
+
+.auth-consent-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.auth-consent-checkbox {
+  margin-top: 2px;
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  accent-color: var(--accent-pill-bg);
+  cursor: pointer;
+}
+
+.auth-consent-text {
+  flex: 1;
 }
 
 .auth-inline-link {
@@ -435,11 +456,33 @@
   color: var(--text-secondary);
 }
 
-.legal-updated {
+.legal-footer-row {
   padding-top: 10px;
   border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.legal-updated {
   font-size: 11px;
   color: var(--text-muted);
+}
+
+.legal-standalone-link {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color 0.12s ease;
+}
+
+.legal-standalone-link:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 @media (max-width: 768px) {

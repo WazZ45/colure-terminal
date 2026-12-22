@@ -474,7 +474,8 @@ def test_explicit_standalone_q4_not_overwritten_by_derivation() -> None:
 
 def test_normalize_ticker_cik_payload_and_sec_headers() -> None:
     assert "User-Agent" in SEC_HEADERS
-    assert "CatalystTerminal" in SEC_HEADERS["User-Agent"]
+    assert "Colure" in SEC_HEADERS["User-Agent"]
+    assert ".local" not in SEC_HEADERS["User-Agent"]
     assert SEC_HEADERS["Accept-Encoding"] == "gzip, deflate"
 
     raw = {

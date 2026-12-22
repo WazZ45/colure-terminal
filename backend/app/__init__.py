@@ -1,1 +1,1 @@
-"""Catalyst & Earnings Backtest Terminal — Backend Package."""
+"""Colure — Earnings & Macro Analytics Backend Package."""

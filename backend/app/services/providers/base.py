@@ -40,7 +40,7 @@ class OptionChainData:
 
 @runtime_checkable
 class MarketDataProvider(Protocol):
-    """Protocol defining market data operations required by Catalyst Terminal."""
+    """Protocol defining market data operations required by Colure."""
 
     def get_daily_bars(self, ticker: str, start_date: str) -> list[DailyBar]:
         """Return chronologically ordered adjusted daily bars from ``start_date``."""

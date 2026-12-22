@@ -21,6 +21,7 @@ from app.api.v1.auth import router as auth_router
 from app.api.v1.cards import router as cards_router
 from app.api.v1.earnings import get_earnings_service, router as earnings_router
 from app.api.v1.fundamentals import router as fundamentals_router
+from app.api.v1.legal_pages import router as legal_pages_router
 from app.api.v1.logos import router as logos_router
 from app.api.v1.macro import router as macro_router
 from app.api.v1.macro_cards import router as macro_cards_router
@@ -241,6 +242,7 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
     instance.include_router(macro_router, prefix="/api/v1")
     instance.include_router(macro_cards_router, prefix="/api/v1")
     instance.include_router(watchlists_router, prefix="/api/v1")
+    instance.include_router(legal_pages_router)
 
     instance.mount("/static", RevalidatingStaticFiles(directory=str(STATIC_DIR)), name="static")
 

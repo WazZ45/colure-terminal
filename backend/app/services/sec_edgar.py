@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 import logging
 import math
+import os
 import re
 import socket
 import threading
@@ -39,10 +40,27 @@ from app.models.fundamentals import (
 
 logger = logging.getLogger(__name__)
 
-SEC_HEADERS: dict[str, str] = {
-    "User-Agent": "CatalystTerminal/0.1 (research@catalyst-terminal.local)",
-    "Accept-Encoding": "gzip, deflate",
-}
+DEFAULT_CONTACT_EMAIL = "contact@colure.com"
+
+
+def get_sec_user_agent() -> str:
+    """Return an SEC EDGAR Fair Access-compliant User-Agent header value."""
+    configured = os.getenv("SEC_USER_AGENT", "").strip()
+    if configured:
+        return configured
+    contact_email = os.getenv("CONTACT_EMAIL", "").strip() or DEFAULT_CONTACT_EMAIL
+    return f"Colure/1.0 ({contact_email})"
+
+
+def get_sec_headers() -> dict[str, str]:
+    """Build request headers for SEC EDGAR endpoints with a dynamic User-Agent."""
+    return {
+        "User-Agent": get_sec_user_agent(),
+        "Accept-Encoding": "gzip, deflate",
+    }
+
+
+SEC_HEADERS: dict[str, str] = get_sec_headers()
 
 SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SEC_COMPANY_FACTS_URL_TEMPLATE = "https://data.sec.gov/api/xbrl/companyfacts/CIK{cik:010d}.json"
@@ -120,7 +138,7 @@ def _get_sec_http_session() -> requests.Session:
         with _SEC_HTTP_LOCK:
             if _SEC_HTTP_SESSION is None:
                 sess = requests.Session()
-                sess.headers.update(SEC_HEADERS)
+                sess.headers.update(get_sec_headers())
                 _SEC_HTTP_SESSION = sess
     return _SEC_HTTP_SESSION
 
@@ -133,7 +151,11 @@ class SecEdgarClient:
 
     def fetch_ticker_cik_map(self) -> dict[str, dict[str, str]]:
         try:
-            resp = _get_sec_http_session().get(SEC_TICKERS_URL, timeout=self.timeout)
+            resp = _get_sec_http_session().get(
+                SEC_TICKERS_URL,
+                headers=get_sec_headers(),
+                timeout=self.timeout,
+            )
             resp.raise_for_status()
             raw = resp.json()
         except requests.RequestException as exc:
@@ -151,7 +173,11 @@ class SecEdgarClient:
 
         url = SEC_COMPANY_FACTS_URL_TEMPLATE.format(cik=cik_int)
         try:
-            resp = _get_sec_http_session().get(url, timeout=self.timeout)
+            resp = _get_sec_http_session().get(
+                url,
+                headers=get_sec_headers(),
+                timeout=self.timeout,
+            )
             if resp.status_code == 404:
                 raise FundamentalsNotFoundError(f"No SEC EDGAR XBRL facts found for CIK {cik_int:010d}.")
             resp.raise_for_status()

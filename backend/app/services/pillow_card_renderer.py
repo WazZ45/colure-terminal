@@ -589,7 +589,7 @@ def render_earnings_card_png_pillow(report: Mapping[str, Any] | Any) -> bytes:
     _draw_text_vcenter(draw, right_x, 58, spot_str, font_spot, TEXT_PRIMARY, anchor_x="r")
     _draw_text_vcenter(draw, right_x, 104, asof_txt, font_asof, TEXT_MUTED, anchor_x="r")
 
-    # Eyebrow row: CT badge + CATALYST TERMINAL | TICKER | Company Name | NEXT EARNINGS
+    # Eyebrow row: colure. wordmark | TICKER | Company Name | NEXT EARNINGS
     cur_x = _draw_brand_badge(draw, pad_x, 32, badge_w=54, badge_h=44, ct_size=22, title_size=20)
     cur_x += 22
     draw.line([(cur_x, 38), (cur_x, 70)], fill=BORDER_STRONG, width=2)
@@ -1167,7 +1167,7 @@ def render_macro_card_png_pillow(report: Mapping[str, Any] | Any) -> bytes:
         anchor_x="r",
     )
 
-    # Eyebrow row: CT CATALYST TERMINAL | FOMC × SPY | Event Name | optional VIX filter pill
+    # Eyebrow row: colure. wordmark | FOMC × SPY | Event Name | optional VIX filter pill
     cur_x = _draw_brand_badge(draw, pad_x, 32, badge_w=54, badge_h=44, ct_size=22, title_size=20)
     cur_x += 22
     draw.line([(cur_x, 38), (cur_x, 70)], fill=BORDER_STRONG, width=2)

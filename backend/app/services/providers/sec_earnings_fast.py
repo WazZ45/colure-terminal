@@ -26,15 +26,21 @@ from app.config import settings
 from app.db.cache import SQLiteCache
 from app.services.analytics import RawEarningsRelease
 from app.services.providers.yahoo_direct import fetch_yahoo_quote_summary_earnings
+from app.services.sec_edgar import get_sec_headers
 
 logger = logging.getLogger(__name__)
 
 _NY_TZ = ZoneInfo("America/New_York")
-_SEC_HEADERS: dict[str, str] = {
-    "User-Agent": "CatalystTerminal/0.1 (research@catalyst-terminal.local)",
-    "Accept-Encoding": "gzip, deflate",
-    "Accept": "application/json",
-}
+
+
+def _get_sec_headers() -> dict[str, str]:
+    return {
+        **get_sec_headers(),
+        "Accept": "application/json",
+    }
+
+
+_SEC_HEADERS: dict[str, str] = _get_sec_headers()
 _SEC_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 _SEC_SUBMISSIONS_URL = "https://data.sec.gov/submissions/CIK{cik:010d}.json"
 _TICKER_CIK_CACHE_KEY = "sec:ticker_cik_map"
@@ -53,7 +59,7 @@ def _get_sec_session() -> requests.Session:
         with _SEC_SESSION_LOCK:
             if _SEC_SESSION is None:
                 sess = requests.Session()
-                sess.headers.update(_SEC_HEADERS)
+                sess.headers.update(_get_sec_headers())
                 _SEC_SESSION = sess
     return _SEC_SESSION
 
@@ -207,7 +213,7 @@ def _resolve_cik(ticker: str, cache: SQLiteCache) -> int | None:
                 return int(_MEM_CIK_MAP[cand])
 
     try:
-        resp = _get_sec_session().get(_SEC_TICKERS_URL, timeout=6.0)
+        resp = _get_sec_session().get(_SEC_TICKERS_URL, headers=_get_sec_headers(), timeout=6.0)
         resp.raise_for_status()
         raw = resp.json()
     except Exception as exc:
@@ -306,7 +312,7 @@ def parse_sec_8k_earnings_events(submissions: dict[str, Any]) -> list[tuple[date
 
 def _fetch_sec_8k_events(cik: int) -> list[tuple[date, Literal["BMO", "AMC"]]]:
     url = _SEC_SUBMISSIONS_URL.format(cik=cik)
-    resp = _get_sec_session().get(url, timeout=6.0)
+    resp = _get_sec_session().get(url, headers=_get_sec_headers(), timeout=6.0)
     resp.raise_for_status()
     return parse_sec_8k_earnings_events(resp.json())
 

@@ -19,11 +19,11 @@ from typing import Any, Callable
 from app.db.cache import SQLiteCache
 from app.services.memory import trim_process_memory
 from app.services.sec_edgar import (
-    SEC_HEADERS,
     TICKER_CIK_CACHE_KEY,
     TICKER_CIK_TTL_SECONDS,
     SecEdgarClient,
     _get_sec_http_session,
+    get_sec_headers,
 )
 
 logger = logging.getLogger(__name__)
@@ -72,7 +72,7 @@ def _fetch_single_frame(tag: str, period: str, timeout: float = 12.0) -> dict[st
     url = SEC_FRAMES_URL_TEMPLATE.format(tag=tag, period=period)
     sess = _get_sec_http_session()
     try:
-        resp = sess.get(url, headers=SEC_HEADERS, timeout=timeout)
+        resp = sess.get(url, headers=get_sec_headers(), timeout=timeout)
     except Exception as exc:
         logger.debug("SEC frame fetch error for %s/%s: %s", tag, period, exc)
         return {}
