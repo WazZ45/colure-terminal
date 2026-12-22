@@ -388,6 +388,7 @@
   display: grid;
   place-items: center;
   padding: 16px;
+  overflow-y: auto;
 }
 
 .modal-backdrop {
@@ -400,20 +401,33 @@
   position: relative;
   z-index: 1;
   width: min(1040px, 95vw);
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
   background-color: var(--bg-surface-1);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   overflow: hidden;
-  box-shadow: 0 20px 50px rgba(13, 15, 18, 0.8);
+  box-shadow: 0 20px 50px rgba(13, 15, 18, 0.72);
+}
+
+:root[data-theme="light"] .modal-dialog {
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
 }
 
 .modal-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
   padding: 9px 14px;
   background-color: var(--bg-surface-2);
   border-bottom: 1px solid var(--border);
+}
+
+.modal-header .panel-title {
+  min-width: 0;
 }
 
 .modal-actions {
@@ -427,6 +441,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  overflow-y: auto;
 }
 
 .modal-card-img {

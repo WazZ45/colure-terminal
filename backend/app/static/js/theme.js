@@ -82,6 +82,10 @@ export function applyTheme(nextTheme, { persist = true } = {}) {
   state.theme = theme;
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
+  const metaTheme = $("meta-theme-color");
+  if (metaTheme) {
+    metaTheme.setAttribute("content", theme === "dark" ? "#0B101B" : "#F6F8FB");
+  }
   if (persist) saveTheme(theme);
   syncThemeToggleButton();
   return theme;

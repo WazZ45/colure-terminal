@@ -1,6 +1,6 @@
 /* Catalyst Terminal v2 — Modular Vanilla ES Entry Point (Zero Build) */
 
-import { closeAuthModal, closeDeleteAccountModal, initAuth, isAuthModalOpen, isDeleteAccountModalOpen } from "./js/auth.js";
+import { closeAuthModal, closeDeleteAccountModal, closeUserMenu, initAuth, isAuthModalOpen, isDeleteAccountModalOpen } from "./js/auth.js";
 import { closeCalendarDrawer, jumpCalendarToday, loadCalendar, setCalendarFilter, setCalendarMinCap, setCalendarMode, stepCalendarRange } from "./js/calendar.js";
 import { closeCardModal, handleCardPngDownload, openCardModal, syncTopbarCardActions } from "./js/cards.js";
 import { VALID_SCREENER_CATS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, isValidCustomMacroAsset, isValidTickerSymbol } from "./js/constants.js";
@@ -458,6 +458,11 @@ function init() {
         closeSuggestMenu();
         return;
       }
+      const userMenu = $("auth-user-menu");
+      if (userMenu && !userMenu.classList.contains("hidden")) {
+        closeUserMenu();
+        return;
+      }
       document.querySelectorAll(".chart-tooltip").forEach((tt) => tt.classList.add("hidden"));
       document.querySelectorAll(".bar-hit.is-active").forEach((b) => b.classList.remove("is-active"));
       const active = document.activeElement;
@@ -467,7 +472,7 @@ function init() {
       return;
     }
 
-    if (e.ctrlKey || e.metaKey || e.altKey || modalOpen || authOpen || cmdOpen) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || modalOpen || authOpen || cmdOpen || isLegalModalOpen() || isDeleteAccountModalOpen()) return;
 
     const active = document.activeElement;
     const isTyping =

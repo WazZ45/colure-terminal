@@ -310,8 +310,8 @@ def test_earnings_api_atm_greeks_none_when_iv_unavailable_and_legacy_cache_compa
         },
         "options_implied": {
             "spot_price": 150.0,
-            "next_earnings_date": "2026-12-20",
-            "selected_expiry": "2026-12-24",
+            "next_earnings_date": (date.today() + timedelta(days=13)).isoformat(),
+            "selected_expiry": (date.today() + timedelta(days=17)).isoformat(),
             "dte_days": 17,
             "is_earnings_expiry": True,
             "atm_strike": 150.0,

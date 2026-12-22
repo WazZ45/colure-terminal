@@ -846,6 +846,7 @@ async function handleSaveNote(sym, noteText, inputEl) {
       }
     );
     const savedNote = resp && resp.item && typeof resp.item.note === "string" ? resp.item.note : noteText;
+    if (String(state.activeWatchlistId) !== String(active.id)) return;
     if (inputEl) {
       inputEl.value = savedNote;
       inputEl.dataset.origValue = savedNote;

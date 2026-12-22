@@ -592,7 +592,7 @@
 /* Right Sticky Day Inspector Panel */
 .cal-inspector-panel {
   position: sticky;
-  top: 66px;
+  top: 98px;
 }
 
 .cal-inspector-head {
@@ -613,7 +613,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-height: calc(100vh - 210px);
+  max-height: calc(100dvh - 210px);
   overflow-y: auto;
 }
 
@@ -884,7 +884,7 @@
 
 .cal-split-layout.is-month-full .cal-inspector-panel {
   position: fixed;
-  top: 64px;
+  top: 96px;
   right: 16px;
   bottom: 16px;
   width: 380px;
@@ -942,5 +942,15 @@
   .cal-cell,
   .cal-cell.is-week-cell {
     min-height: 0;
+  }
+
+  .cal-split-layout.is-month-full .cal-inspector-panel {
+    top: 10px;
+    right: 8px;
+    bottom: 10px;
+    left: 8px;
+    width: auto;
+    max-width: none;
+    z-index: 95;
   }
 }

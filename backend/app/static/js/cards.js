@@ -113,7 +113,7 @@ export async function handleCardPngDownload(e, btnEl) {
   }
 
   if (!filename) {
-    filename = "catalyst_card.png";
+    filename = "colure_card.png";
   }
 
   const originalText = btnEl.textContent.trim() || t("topbar.export_png");

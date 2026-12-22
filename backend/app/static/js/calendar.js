@@ -38,8 +38,22 @@ function parseIsoDate(iso) {
 }
 
 function getTodayIso() {
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: "America/New_York",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).formatToParts(new Date());
+    const y = parts.find((p) => p.type === "year")?.value;
+    const m = parts.find((p) => p.type === "month")?.value;
+    const d = parts.find((p) => p.type === "day")?.value;
+    if (y && m && d) return `${y}-${m}-${d}`;
+  } catch {
+    // Fallback to UTC date
+  }
   const now = new Date();
-  return toIsoDate(new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate())));
+  return toIsoDate(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())));
 }
 
 function getNearestWeekdayIso(iso) {
@@ -537,7 +551,7 @@ export function renderCalendar(isFetchingRange = false) {
       }
 
       return `
-        <div class="cal-cell${isToday ? " is-today" : ""}${isSelected ? " is-selected" : ""}${isOutside ? " is-outside" : ""}${totalDay > 0 ? " has-events" : ""}${state.calendarMode === "week" ? " is-week-cell" : ""}" data-cal-cell="${escapeHtml(iso)}">
+        <div class="cal-cell${isToday ? " is-today" : ""}${isSelected ? " is-selected" : ""}${isOutside ? " is-outside" : ""}${totalDay > 0 ? " has-events" : ""}${state.calendarMode === "week" ? " is-week-cell" : ""}" data-cal-cell="${escapeHtml(iso)}" tabindex="0" role="button" aria-label="${escapeHtml(fmtDateShort(iso))}${totalDay > 0 ? ` (${totalDay})` : ""}">
           <div class="cal-cell-head">
             <span class="cal-cell-head-left">
               <span class="cal-day-badge mono">${escapeHtml(dayLabel)}</span>
@@ -567,7 +581,7 @@ export function renderCalendar(isFetchingRange = false) {
     });
   });
   gridEl.querySelectorAll("[data-cal-cell]").forEach((cell) => {
-    cell.addEventListener("click", () => {
+    const selectCell = () => {
       state.calendarSelectedDate = cell.dataset.calCell;
       state.calendarAnchorDate = cell.dataset.calCell;
       state.calendarDaySearch = "";
@@ -578,6 +592,14 @@ export function renderCalendar(isFetchingRange = false) {
       if (state.calendarMode === "month") {
         state.calendarDrawerOpen = true;
         syncCalendarDrawerUi();
+      }
+    };
+    cell.addEventListener("click", selectCell);
+    cell.addEventListener("keydown", (e) => {
+      if (e.target !== cell) return;
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        selectCell();
       }
     });
   });
@@ -654,8 +676,7 @@ function renderCalendarInspector(byDate) {
     `;
   };
 
-  let html = "";
-  if (total > 0) {
+  const buildGroupsHtml = () => {
     const qNorm = String(state.calendarDaySearch || "").trim().toLowerCase();
     const matchItem = (it) =>
       !qNorm ||
@@ -669,18 +690,40 @@ function renderCalendarInspector(byDate) {
       ? bucket.macro.filter((m) => `${m.event_type || ""} ${m.event_name || ""}`.toLowerCase().includes(qNorm))
       : bucket.macro;
 
-    const searchHtml =
-      totalEarn > 6
-        ? `<div class="cal-ins-search-wrap"><input id="cal-ins-filter" class="cal-ins-search mono" type="search" value="${escapeHtml(state.calendarDaySearch || "")}" placeholder="${escapeHtml(t("cal.filter_day_placeholder", { n: totalEarn }))}" autocomplete="off" /></div>`
-        : "";
-
     const macroBlock = macroList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.macro_section"))} (${macroList.length})</div>${macroList.map(renderMacroCard).join("")}</div>` : "";
     const bmoBlock = bmoList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${sessionIconSvg("BMO", 12)}<span>${escapeHtml(t("cal.bmo"))} (${bmoList.length})</span></div>${bmoList.map(renderEarnCard).join("")}</div>` : "";
     const amcBlock = amcList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${sessionIconSvg("AMC", 12)}<span>${escapeHtml(t("cal.amc"))} (${amcList.length})</span></div>${amcList.map(renderEarnCard).join("")}</div>` : "";
     const tbdBlock = tbdList.length ? `<div class="cal-ins-group"><div class="cal-ins-group-lbl">${escapeHtml(t("cal.tbd"))} (${tbdList.length})</div>${tbdList.map(renderEarnCard).join("")}</div>` : "";
 
-    const groupsHtml = `${macroBlock}${bmoBlock}${amcBlock}${tbdBlock}`;
-    html = `${searchHtml}${groupsHtml || `<div class="cal-ins-quiet"><span>${escapeHtml(t("cal.no_events_day"))}</span></div>`}`;
+    return `${macroBlock}${bmoBlock}${amcBlock}${tbdBlock}` || `<div class="cal-ins-quiet"><span>${escapeHtml(t("cal.no_events_day"))}</span></div>`;
+  };
+
+  const bindInspectorCardHandlers = (scopeEl) => {
+    scopeEl.querySelectorAll("[data-cal-ticker]").forEach((btn) => {
+      btn.addEventListener("click", () => openCalendarTicker(btn.dataset.calTicker));
+    });
+    scopeEl.querySelectorAll("[data-cal-macro]").forEach((btn) => {
+      btn.addEventListener("click", () => openCalendarMacro(btn.dataset.calMacro));
+    });
+    scopeEl.querySelectorAll("[data-jump-date]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.jumpDate;
+        if (!target) return;
+        state.calendarAnchorDate = target;
+        state.calendarSelectedDate = target;
+        state.calendarDaySearch = "";
+        loadCalendar(false);
+      });
+    });
+  };
+
+  let html = "";
+  if (total > 0) {
+    const searchHtml =
+      totalEarn > 6
+        ? `<div class="cal-ins-search-wrap"><input id="cal-ins-filter" class="cal-ins-search mono" type="search" value="${escapeHtml(state.calendarDaySearch || "")}" placeholder="${escapeHtml(t("cal.filter_day_placeholder", { n: totalEarn }))}" autocomplete="off" /></div>`
+        : "";
+    html = `${searchHtml}<div id="cal-ins-groups-wrap">${buildGroupsHtml()}</div>`;
   } else {
     const upcomingDates = Array.from(byDate.keys()).sort().filter((d) => d > iso).slice(0, 4);
     const nextCards = [];
@@ -713,33 +756,14 @@ function renderCalendarInspector(byDate) {
   bodyEl.innerHTML = html;
 
   const filterInput = $("cal-ins-filter");
-  if (filterInput) {
+  const groupsWrap = $("cal-ins-groups-wrap");
+  if (filterInput && groupsWrap) {
     filterInput.addEventListener("input", () => {
-      const pos = filterInput.selectionStart;
       state.calendarDaySearch = filterInput.value;
-      renderCalendarInspector(byDate);
-      const nextInput = $("cal-ins-filter");
-      if (nextInput) {
-        nextInput.focus();
-        if (typeof pos === "number") nextInput.setSelectionRange(pos, pos);
-      }
+      groupsWrap.innerHTML = buildGroupsHtml();
+      bindInspectorCardHandlers(groupsWrap);
     });
   }
 
-  bodyEl.querySelectorAll("[data-cal-ticker]").forEach((btn) => {
-    btn.addEventListener("click", () => openCalendarTicker(btn.dataset.calTicker));
-  });
-  bodyEl.querySelectorAll("[data-cal-macro]").forEach((btn) => {
-    btn.addEventListener("click", () => openCalendarMacro(btn.dataset.calMacro));
-  });
-  bodyEl.querySelectorAll("[data-jump-date]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const target = btn.dataset.jumpDate;
-      if (!target) return;
-      state.calendarAnchorDate = target;
-      state.calendarSelectedDate = target;
-      state.calendarDaySearch = "";
-      loadCalendar(false);
-    });
-  });
+  bindInspectorCardHandlers(bodyEl);
 }

@@ -99,10 +99,10 @@ export function closeCommandPalette() {
 
 function buildStaticCommands(queryLower) {
   const macroItems = [
-    { group: "macro", kind: "macro", value: "FOMC", title: "FOMC", sub: "Federal Reserve Rate Decision" },
-    { group: "macro", kind: "macro", value: "CPI", title: "CPI", sub: "Consumer Price Index" },
-    { group: "macro", kind: "macro", value: "NFP", title: "NFP", sub: "Non-Farm Payrolls" },
-    { group: "macro", kind: "macro", value: "PCE", title: "PCE", sub: "Core PCE Inflation" },
+    { group: "macro", kind: "macro", value: "FOMC", title: "FOMC", sub: t("cmd.macro_fomc") },
+    { group: "macro", kind: "macro", value: "CPI", title: "CPI", sub: t("cmd.macro_cpi") },
+    { group: "macro", kind: "macro", value: "NFP", title: "NFP", sub: t("cmd.macro_nfp") },
+    { group: "macro", kind: "macro", value: "PCE", title: "PCE", sub: t("cmd.macro_pce") },
   ];
   const actionItems = [
     { group: "actions", kind: "tab", value: "watchlist", title: t("cmd.open_watchlist"), sub: "5" },

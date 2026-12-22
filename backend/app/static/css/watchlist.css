@@ -45,7 +45,9 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 7px;
-  flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
 }
 
 .wl-list-tabs {
@@ -816,6 +818,26 @@
   .wl-header-bar,
   .wl-action-bar {
     padding: 10px 11px;
+  }
+
+  .wl-header-right {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .wl-meta-badge {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .wl-ticker-cell {
+    min-width: 120px;
+    max-width: 145px;
+  }
+
+  .wl-ticker-name {
+    max-width: 92px;
   }
 
   .wl-add-form {

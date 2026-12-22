@@ -50,7 +50,7 @@ function setSubmitting(next) {
   }
 }
 
-function closeUserMenu() {
+export function closeUserMenu() {
   const menu = $("auth-user-menu");
   const btn = $("auth-user-btn");
   if (menu) menu.classList.add("hidden");
@@ -97,7 +97,7 @@ function setDeleteSubmitting(next) {
   btn.textContent = deleteSubmitting ? t("auth.submitting") : t("auth.delete_confirm_btn");
 }
 
-function applyAuthMode(nextMode) {
+function applyAuthMode(nextMode, { preserveState = false } = {}) {
   authMode = nextMode === "register" ? "register" : "login";
   const isReg = authMode === "register";
 
@@ -128,6 +128,15 @@ function applyAuthMode(nextMode) {
 
   const legalNotice = $("auth-legal-notice");
   if (legalNotice) legalNotice.classList.toggle("hidden", !isReg);
+
+  if (preserveState) {
+    const toggleBtn = $("auth-pwd-toggle");
+    if (pwdInput && toggleBtn) {
+      toggleBtn.textContent = pwdInput.type === "text" ? t("auth.hide_pwd") : t("auth.show_pwd");
+    }
+    setSubmitting(authSubmitting);
+    return;
+  }
 
   resetPasswordVisibility();
   setSubmitting(authSubmitting);
@@ -170,7 +179,7 @@ export function refreshAuthUi() {
     hintPopover.textContent = hintText;
   }
 
-  applyAuthMode(authMode);
+  applyAuthMode(authMode, { preserveState: true });
 }
 
 export function isAuthModalOpen() {

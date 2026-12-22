@@ -120,9 +120,19 @@
     box-shadow: inset -1px 0 0 var(--border), 4px 0 8px -4px rgba(0, 0, 0, 0.55);
   }
 
+  :root[data-theme="light"] .data-table thead th:first-child,
+  :root[data-theme="light"] .data-table tbody tr td:first-child {
+    box-shadow: inset -1px 0 0 var(--border), 4px 0 8px -4px rgba(15, 23, 42, 0.14);
+  }
+
   .screener-row:hover td:first-child,
   .screener-row:focus-visible td:first-child {
     box-shadow: inset 2px 0 0 var(--amber), inset -1px 0 0 var(--border), 4px 0 8px -4px rgba(0, 0, 0, 0.55);
+  }
+
+  :root[data-theme="light"] .screener-row:hover td:first-child,
+  :root[data-theme="light"] .screener-row:focus-visible td:first-child {
+    box-shadow: inset 2px 0 0 var(--amber), inset -1px 0 0 var(--border), 4px 0 8px -4px rgba(15, 23, 42, 0.14);
   }
 }
 
@@ -196,6 +206,9 @@
     overflow-x: auto;
     scrollbar-width: none;
     gap: 2px;
+    padding-right: 12px;
+    -webkit-mask-image: linear-gradient(to right, #000 88%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 88%, transparent 100%);
   }
 
   .mode-tabs::-webkit-scrollbar {
@@ -445,6 +458,76 @@
   .footer {
     padding: 8px 10px;
     font-size: 10.5px;
+  }
+
+  /* Prevent Android/iOS input focus auto-zoom & improve tap ergonomics */
+  input[type="text"],
+  input[type="search"],
+  input[type="email"],
+  input[type="password"],
+  input[type="number"],
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  button,
+  a,
+  select,
+  input {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .screener-cat-tabs,
+  .screener-univ-tabs,
+  .screener-filter-pills,
+  .seg-group {
+    scrollbar-width: none;
+  }
+
+  .screener-cat-tabs::-webkit-scrollbar,
+  .screener-univ-tabs::-webkit-scrollbar,
+  .screener-filter-pills::-webkit-scrollbar,
+  .seg-group::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+@media (max-width: 520px) {
+  .screener-facets-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .screener-facet {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .screener-facet-label {
+    flex: 0 0 88px;
+  }
+
+  .screener-facet-select {
+    flex: 1 1 auto;
+    min-width: 0;
+    width: 100%;
+  }
+
+  .screener-ticker-cell {
+    min-width: 120px;
+    max-width: 145px;
+  }
+
+  .screener-ticker-name {
+    max-width: 90px;
+  }
+}
+
+@media (max-width: 420px) {
+  #market-session-label {
+    display: none;
   }
 }
 
