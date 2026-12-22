@@ -397,6 +397,143 @@
   padding: 0 12px;
 }
 
+/* --- Modern Upcoming Earnings Filter Bar & Logo Rows --- */
+.rail-filter-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background-color: var(--bg-base);
+  border-bottom: 1px solid var(--border);
+}
+
+.rail-filter-seg {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+}
+
+.rail-filter-btn {
+  appearance: none;
+  border: 0;
+  border-radius: var(--radius-pill);
+  height: 20px;
+  padding: 0 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.rail-filter-btn:hover {
+  color: var(--text-primary);
+}
+
+.rail-filter-btn.active {
+  background-color: var(--accent-pill-bg);
+  color: var(--accent-pill-text);
+}
+
+.rail-cal-link {
+  appearance: none;
+  border: 0;
+  padding: 2px 4px;
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.12s ease;
+}
+
+.rail-cal-link:hover {
+  color: var(--text-primary);
+}
+
+.rail-row.rail-earn-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 38px;
+  padding: 0 10px;
+  gap: 6px;
+  background-color: var(--bg-surface-1);
+}
+
+.rail-row.rail-earn-row:nth-child(even) {
+  background-color: var(--bg-surface-1);
+}
+
+.rail-row.rail-earn-row:hover {
+  background-color: var(--bg-surface-2);
+}
+
+.rail-row.rail-earn-row.selected {
+  background-color: var(--pos-bg);
+  box-shadow: inset 2px 0 0 var(--pos);
+}
+
+.rail-earn-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.rail-earn-id .rail-sym {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.rail-watch-star {
+  color: var(--amber);
+  font-size: 10px;
+  line-height: 1;
+}
+
+.rail-sess-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rail-sess-icon.is-bmo {
+  color: var(--amber);
+}
+
+.rail-sess-icon.is-amc {
+  color: #60A5FA;
+}
+
+:root[data-theme="light"] .rail-sess-icon.is-amc {
+  color: #3B82F6;
+}
+
+.rail-earn-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.rail-earn-right .rail-date {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .rail-dday {
   padding: 2px 7px;
   border-radius: var(--radius-pill);

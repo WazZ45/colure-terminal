@@ -64,23 +64,60 @@ export async function loadUpcomingEarnings(days = 60, refresh = false) {
   }
 }
 
+function railSessionIconSvg(sess) {
+  if (sess === "BMO") {
+    return `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>`;
+  }
+  if (sess === "AMC") {
+    return `<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
+  }
+  return "";
+}
+
+export function setUpcomingFilter(mode) {
+  const next = mode === "watch" ? "watch" : "all";
+  state.upcomingFilter = next;
+  document.querySelectorAll("#upcoming-filter-group .rail-filter-btn").forEach((btn) => {
+    const active = btn.dataset.upcomingFilter === next;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+  renderUpcomingList();
+}
+
 export function renderUpcomingList() {
   const listEl = $("upcoming-list");
   const metaEl = $("upcoming-meta");
+  const pinnedSet = new Set(Array.isArray(state.pinnedTickers) ? state.pinnedTickers : []);
+  const filterMode = state.upcomingFilter === "watch" ? "watch" : "all";
+  const items =
+    filterMode === "watch"
+      ? state.upcomingItems.filter((it) => pinnedSet.has(it.ticker))
+      : state.upcomingItems;
+
   if (metaEl && state.upcomingItems.length) {
     metaEl.textContent = t("rail.upcoming_meta", {
       days: state.upcomingWindowDays || 60,
-      count: state.upcomingItems.length,
+      count: filterMode === "watch" ? `${items.length}/${state.upcomingItems.length}` : state.upcomingItems.length,
     });
   }
   if (!state.upcomingItems.length) {
     listEl.innerHTML = `<div class="empty-mini">${escapeHtml(t("rail.empty_earnings"))}</div>`;
     return;
   }
+  if (!items.length) {
+    listEl.innerHTML = `<div class="empty-mini">${escapeHtml(t("rail.empty_earnings_watch"))}</div>`;
+    return;
+  }
 
-  listEl.innerHTML = state.upcomingItems
+  listEl.innerHTML = items
     .map((item) => {
       const selected = item.ticker === state.ticker ? "selected" : "";
+      const isWatched = pinnedSet.has(item.ticker);
+      const sess = String(item.session || "").toUpperCase();
+      const sessCls = sess === "BMO" ? "is-bmo" : sess === "AMC" ? "is-amc" : "";
+      const sessLabel = sess === "BMO" ? t("cal.bmo") : sess === "AMC" ? t("cal.amc") : t("common.tbd");
+      const sessIcon = railSessionIconSvg(sess);
       const days = Number(item.days_until);
       const dCls = Number.isFinite(days)
         ? days <= 5
@@ -91,15 +128,20 @@ export function renderUpcomingList() {
         : "";
       const epsTip = isFiniteNum(item.eps_estimate) ? ` · ${t("earnings.th.eps_est")} $${Number(item.eps_estimate).toFixed(2)}` : "";
       const fmtEarnDate = fmtDateShort(item.earnings_date, t("common.tbd"));
-      const titleTxt = `${item.ticker} (${item.session || t("common.tbd")}) · ${fmtEarnDate}${epsTip}`;
+      const shortDate = fmtEarnDate.replace(/\s*'\d{2}$/, "");
+      const titleTxt = `${item.ticker} (${sessLabel}) · ${fmtEarnDate}${epsTip}`;
       return `
-        <button type="button" class="rail-row ${selected}" data-ticker="${escapeHtml(item.ticker)}" title="${escapeHtml(titleTxt)}">
-          <span class="rail-sym-cell">
+        <button type="button" class="rail-row rail-earn-row ${selected}" data-ticker="${escapeHtml(item.ticker)}" title="${escapeHtml(titleTxt)}">
+          <span class="rail-earn-id">
+            <img class="ticker-logo-xs" src="${escapeHtml(logoUrl(item.ticker))}" alt="" width="18" height="18" loading="lazy" />
             <span class="rail-sym mono">${escapeHtml(item.ticker)}</span>
-            <span class="rail-sess mono">${escapeHtml(item.session || "")}</span>
+            ${isWatched ? '<span class="rail-watch-star" aria-hidden="true">★</span>' : ""}
+            ${sessIcon ? `<span class="rail-sess-icon ${sessCls}" title="${escapeHtml(sessLabel)}">${sessIcon}</span>` : ""}
           </span>
-          <span class="rail-date mono">${escapeHtml(fmtEarnDate)}</span>
-          <span class="rail-dday mono ${dCls}">${escapeHtml(fmtCountdown(item.days_until))}</span>
+          <span class="rail-earn-right">
+            <span class="rail-date mono">${escapeHtml(shortDate)}</span>
+            <span class="rail-dday mono ${dCls}">${escapeHtml(fmtCountdown(item.days_until))}</span>
+          </span>
         </button>
       `;
     })

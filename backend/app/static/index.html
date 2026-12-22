@@ -239,7 +239,7 @@
         <div id="earnings-upcoming-section" class="rail-section rail-upcoming">
           <div class="rail-section-head">
             <div>
-              <h2 class="rail-title" data-i18n="rail.upcoming_catalysts">Upcoming Catalysts</h2>
+              <h2 class="rail-title" data-i18n="rail.upcoming_catalysts">Upcoming Earnings</h2>
               <div id="upcoming-meta" class="rail-sub">60D window</div>
             </div>
             <div class="rail-controls">
@@ -258,10 +258,12 @@
           </div>
 
           <div id="upcoming-list-wrap" class="rail-collapsible">
-            <div class="rail-table-head">
-              <span data-i18n="rail.col.ticker">TICKER</span>
-              <span data-i18n="rail.col.date">DATE</span>
-              <span class="num" title="Days remaining (US Eastern Time)" data-i18n="rail.col.left" data-i18n-title="rail.col.left_title">LEFT</span>
+            <div class="rail-filter-bar">
+              <div id="upcoming-filter-group" class="rail-filter-seg" role="group" aria-label="Filter upcoming earnings" data-i18n-aria="rail.filter_aria">
+                <button type="button" class="rail-filter-btn active" data-upcoming-filter="all" aria-pressed="true" data-i18n="rail.filter_all">All</button>
+                <button type="button" class="rail-filter-btn" data-upcoming-filter="watch" aria-pressed="false" data-i18n="rail.filter_watch">★ Watch</button>
+              </div>
+              <button type="button" id="upcoming-open-calendar-btn" class="rail-cal-link" data-i18n="rail.open_calendar">Calendar ↗</button>
             </div>
 
             <div id="upcoming-list" class="rail-list" aria-live="polite">

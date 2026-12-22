@@ -5,7 +5,7 @@ import { closeCalendarDrawer, jumpCalendarToday, loadCalendar, setCalendarFilter
 import { closeCardModal, handleCardPngDownload, openCardModal, syncTopbarCardActions } from "./js/cards.js";
 import { VALID_SCREENER_CATS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, isValidCustomMacroAsset, isValidTickerSymbol } from "./js/constants.js";
 import { exportEarningsCsv, exportMacroCsv, exportScreenerCsv } from "./js/csv.js";
-import { bindEarningsTableSort, initProMetricsToggle, loadEarningsReport, loadUpcomingEarnings, renderEarningsChart } from "./js/earnings.js";
+import { bindEarningsTableSort, initProMetricsToggle, loadEarningsReport, loadUpcomingEarnings, renderEarningsChart, renderUpcomingList, setUpcomingFilter } from "./js/earnings.js";
 import { bindFundamentalsTableSort, loadFundamentals } from "./js/fundamentals.js";
 import { checkHealth, renderMarketStatusClock } from "./js/health.js";
 import { loadSavedLang, setLang, t } from "./js/i18n.js";
@@ -774,6 +774,10 @@ function init() {
   // Initial load from URL deep-link state
   initLegalModal();
   initWatchlistWorkspace();
+  document.querySelectorAll("#upcoming-filter-group .rail-filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => setUpcomingFilter(btn.dataset.upcomingFilter || "all"));
+  });
+  $("upcoming-open-calendar-btn")?.addEventListener("click", () => setTab("calendar", { historyMode: "push" }));
   bindEarningsTableSort();
   bindFundamentalsTableSort();
   bindMacroTableSort();
@@ -793,6 +797,7 @@ function init() {
         state.pinnedTickers = data.pinned_tickers.slice(0, 50);
         savePinnedTickers();
         renderQuickWatch();
+        if (state.upcomingItems.length) renderUpcomingList();
       }
       const prefs = data?.preferences;
       if (prefs) {
@@ -808,6 +813,7 @@ function init() {
     },
     onSessionCleared: () => {
       renderQuickWatch();
+      if (state.upcomingItems.length) renderUpcomingList();
       handleWatchlistAuthChanged();
     },
   });

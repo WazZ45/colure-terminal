@@ -17,6 +17,7 @@ export const state = {
   currentFundamentals: null,
   upcomingItems: [],
   upcomingWindowDays: 60,
+  upcomingFilter: "all",
   macroUpcomingCache: null,
   macroEvent: "FOMC",
   macroAsset: "SPY",
