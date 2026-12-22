@@ -1,7 +1,6 @@
 /* Catalyst Terminal — Personal Watchlist, Quick Watch Strip & Portable ?watch= Sync */
 
 import { syncAccountWatchlist } from "./auth.js";
-import { renderMiniTrendSparkSvg } from "./charts.js";
 import { DEFAULT_WATCH_SET, DEFAULT_WATCH_TICKERS, PINNED_STORAGE_KEY, isValidCustomMacroAsset, isValidStrictTicker } from "./constants.js";
 import { t } from "./i18n.js";
 import { openEarningsTicker } from "./nav.js";
@@ -95,17 +94,17 @@ export function renderQuickWatch() {
     const chgCls = hasChg ? signClass(q.change_pct) : "";
     const priceStr = hasPrice ? `$${Number(q.spot_price).toFixed(2)}` : "";
     const chgStr = hasChg ? fmtSigned(q.change_pct, 2) : "";
-    const spark = renderMiniTrendSparkSvg(hasChg ? q.change_pct : 0, sym, 40, 16);
+    const companyName = q && typeof q.company_name === "string" ? q.company_name.trim() : "";
     return `
       <span class="watch-card-id">
         <img class="ticker-logo-sm" src="${escapeHtml(logoUrl(sym))}" alt="" width="22" height="22" loading="lazy" />
         <span class="watch-card-left">
           <span class="watch-card-sym mono">${escapeHtml(sym)}</span>
-          ${priceStr ? `<span class="watch-card-price mono">${escapeHtml(priceStr)}</span>` : ""}
+          ${companyName ? `<span class="watch-card-company">${escapeHtml(companyName)}</span>` : ""}
         </span>
       </span>
-      <span class="watch-card-mid" aria-hidden="true">${spark}</span>
       <span class="watch-card-right">
+        ${priceStr ? `<span class="watch-card-price mono">${escapeHtml(priceStr)}</span>` : ""}
         ${chgStr ? `<span class="watch-card-chg mono ${chgCls}">${escapeHtml(chgStr)}</span>` : '<span class="watch-card-chg mono text-muted">—</span>'}
       </span>
     `;
