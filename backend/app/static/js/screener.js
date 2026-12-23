@@ -35,6 +35,7 @@ import {
   escapeHtml,
   fmtAbsPm,
   fmtArrowSigned,
+  fmtCompanyName,
   fmtCountdown,
   fmtDateShort,
   fmtDollarSigned,
@@ -592,7 +593,8 @@ function renderTickerCell(item) {
   const staleTag = item.stale
     ? `<span class="stale-tag mono" title="${escapeHtml(t("common.stale_title"))}">${escapeHtml(t("common.stale"))}</span>`
     : "";
-  const subtitle = item.company_name || item.industry || "";
+  const formattedName = item.company_name ? fmtCompanyName(item.company_name) : "";
+  const subtitle = formattedName || item.industry || "";
   return `
     <td>
       <div class="screener-ticker-row">
@@ -606,7 +608,7 @@ function renderTickerCell(item) {
           ${
             subtitle
               ? `<span class="screener-ticker-name" title="${escapeHtml(
-                  item.industry && item.company_name ? `${item.company_name} · ${item.industry}` : subtitle
+                  item.industry && formattedName ? `${formattedName} · ${item.industry}` : subtitle
                 )}">${escapeHtml(subtitle)}</span>`
               : ""
           }

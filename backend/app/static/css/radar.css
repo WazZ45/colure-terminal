@@ -107,6 +107,7 @@
 
 .radar-meta-badge {
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-muted);
   background: transparent;
   border: none;
@@ -211,6 +212,7 @@
 
 .radar-vix-chip {
   font-size: 11px;
+  font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
   background: transparent;
   border: none;
@@ -234,6 +236,10 @@
 .radar-countdown-meta {
   font-size: 11.5px;
   font-weight: 600;
+  color: var(--text-secondary);
+}
+
+.radar-countdown-meta.is-imminent {
   color: var(--amber);
 }
 
@@ -261,6 +267,14 @@
   font-size: 13px;
   font-weight: 600;
   color: var(--text-primary);
+}
+
+.radar-stat-val.pos {
+  color: var(--pos);
+}
+
+.radar-stat-val.neg {
+  color: var(--neg);
 }
 
 .radar-macro-hint {
@@ -310,8 +324,8 @@
 }
 
 .radar-macro-pill.is-next {
-  background-color: var(--bg-surface-1);
-  border-color: var(--border);
+  background-color: var(--bg-surface-2);
+  border-color: var(--border-strong);
   color: var(--text-primary);
 }
 
@@ -324,6 +338,11 @@
 }
 
 .radar-macro-pill-cd {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.radar-macro-pill-cd.is-imminent {
   color: var(--amber);
   font-weight: 600;
 }

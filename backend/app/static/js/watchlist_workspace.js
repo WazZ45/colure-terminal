@@ -12,6 +12,7 @@ import { syncUrlState } from "./url.js";
 import {
   escapeHtml,
   fmtAbsPm,
+  fmtCompanyName,
   fmtCountdown,
   fmtDateShort,
   fmtPctInt,
@@ -586,7 +587,7 @@ function renderWatchlistTable() {
   tbody.innerHTML = rows
     .map((item, idx) => {
       const sym = String(item.ticker || "").toUpperCase();
-      const company = item.company_name || "";
+      const company = item.company_name ? fmtCompanyName(item.company_name) : "";
       const sector = item.sector ? tSector(item.sector) : "";
       const spotStr = isFiniteNum(item.spot_price) ? `$${Number(item.spot_price).toFixed(2)}` : "—";
       const hasChg = isFiniteNum(item.change_pct);
@@ -1126,7 +1127,7 @@ function renderWlSuggestMenu() {
         data-ticker="${escapeHtml(item.ticker)}"
       >
         <span class="suggest-sym mono">${escapeHtml(item.ticker)}</span>
-        <span class="suggest-name">${escapeHtml(item.company_name || "")}</span>
+        <span class="suggest-name">${escapeHtml(fmtCompanyName(item.company_name || ""))}</span>
       </button>
     `
     )

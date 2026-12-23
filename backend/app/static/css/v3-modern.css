@@ -157,7 +157,7 @@
   bottom: 0;
   height: 2px;
   border-radius: 2px 2px 0 0;
-  background-color: var(--accent-pill-bg);
+  background-color: var(--tab-active-line);
 }
 
 .theme-toggle-btn {
@@ -196,8 +196,9 @@
 }
 
 .lang-btn.active {
-  background-color: var(--accent-pill-bg);
-  color: var(--accent-pill-text);
+  background-color: var(--seg-active-bg);
+  color: var(--seg-active-text);
+  box-shadow: inset 0 0 0 1px var(--seg-active-border);
 }
 
 .btn {
@@ -438,8 +439,8 @@
 }
 
 .rail-filter-btn.active {
-  background-color: var(--accent-pill-bg);
-  color: var(--accent-pill-text);
+  background-color: var(--seg-active-bg);
+  color: var(--seg-active-text);
 }
 
 .rail-cal-link {
@@ -799,8 +800,8 @@
   bottom: -1px;
   left: -1px;
   border-radius: var(--radius-pill);
-  background-color: var(--accent-pill-bg);
-  opacity: 0.72;
+  background-color: var(--text-secondary);
+  opacity: 0.65;
 }
 
 .hero-52w-dot {
@@ -830,6 +831,16 @@
   border: 1px solid var(--border);
   flex-shrink: 0;
   display: block;
+}
+
+:root:not([data-theme="light"]) .ticker-logo-xs,
+:root:not([data-theme="light"]) .ticker-logo-sm,
+:root:not([data-theme="light"]) .ticker-logo-md,
+:root:not([data-theme="light"]) .ticker-logo-lg,
+:root:not([data-theme="light"]) .cal-m-logo {
+  background-color: #DCE3EE;
+  border-color: rgba(148, 163, 184, 0.22);
+  filter: brightness(0.92) contrast(1.04);
 }
 
 .ticker-logo-xs {
@@ -1118,8 +1129,9 @@
 }
 
 .seg-btn.active {
-  background-color: var(--accent-pill-bg);
-  color: var(--accent-pill-text);
+  background-color: var(--seg-active-bg);
+  color: var(--seg-active-text);
+  box-shadow: inset 0 0 0 1px var(--seg-active-border);
 }
 
 .beh-text {
@@ -1536,9 +1548,9 @@
 
 .screener-univ-tab.active,
 .screener-view-tab.active {
-  background-color: var(--accent-pill-bg);
-  color: var(--accent-pill-text);
-  box-shadow: none;
+  background-color: var(--seg-active-bg);
+  color: var(--seg-active-text);
+  box-shadow: inset 0 0 0 1px var(--seg-active-border);
 }
 
 .screener-univ-tab.active .screener-univ-count {

@@ -19,7 +19,7 @@ import { initScenarioSimulator } from "./simulator.js";
 import { $, state } from "./state.js";
 import { getChartPalette } from "./theme.js";
 import { setQuartersControl, syncUrlState } from "./url.js";
-import { escapeHtml, fmtAbsPm, fmtArrowSigned, fmtCountdown, fmtDateShort, fmtDollarSigned, fmtNum, fmtPctFixed, fmtPctInt, fmtSigned, fmtUsdMillionsCompact, fmtVolumeCompact, isFiniteNum, logoUrl, shortQuarter, showToast, signClass } from "./utils.js";
+import { escapeHtml, fmtAbsPm, fmtArrowSigned, fmtCompanyName, fmtCountdown, fmtDateShort, fmtDollarSigned, fmtNum, fmtPctFixed, fmtPctInt, fmtSigned, fmtUsdMillionsCompact, fmtVolumeCompact, isFiniteNum, logoUrl, shortQuarter, showToast, signClass } from "./utils.js";
 import { syncActiveWatch } from "./watchlist.js";
 
 // --- Upcoming Earnings Left Rail ---
@@ -500,12 +500,13 @@ export function renderEarningsReport(report) {
   }
   const companyEl = $("hero-company-name");
   if (companyEl) {
-    const compName =
+    const compName = fmtCompanyName(
       report.company_name ||
       (state.currentFundamentals &&
       state.currentFundamentals.ticker === report.ticker &&
       state.currentFundamentals.company_name) ||
-      "";
+      ""
+    );
     companyEl.textContent = compName;
     companyEl.title = compName;
     companyEl.classList.toggle("hidden", !compName);

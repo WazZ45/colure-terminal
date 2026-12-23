@@ -45,8 +45,8 @@ export function getChartPalette() {
     };
   }
   return {
-    pos: "#10B981",
-    neg: "#F43F5E",
+    pos: "#26B882",
+    neg: "#E05268",
     amber: "#F59E0B",
     amberBandFill: "#F59E0B",
     amberBandOpacity: "0.09",

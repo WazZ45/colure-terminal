@@ -8,7 +8,7 @@ import { loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./macro.j
 import { navigateToTab, openEarningsTicker } from "./nav.js";
 import { $, state } from "./state.js";
 import { syncUrlState } from "./url.js";
-import { escapeHtml, fmtCountdown, fmtDateShort, fmtUsdMillionsCompact, isFiniteNum, logoUrl, showToast } from "./utils.js";
+import { escapeHtml, fmtCompanyName, fmtCountdown, fmtDateShort, fmtUsdMillionsCompact, isFiniteNum, logoUrl, showToast } from "./utils.js";
 
 const FULL_MONTHS = {
   en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
@@ -668,7 +668,7 @@ function renderCalendarInspector(byDate) {
     const sessLabel = sessionLabel(sess, false);
     const mcText = isFiniteNum(it.market_cap_musd) ? fmtUsdMillionsCompact(it.market_cap_musd) : "";
     const metaBits = [];
-    const compName = it.company_name || (q && q.company_name) || "";
+    const compName = fmtCompanyName(it.company_name || (q && q.company_name) || "");
     if (compName) metaBits.push(compName);
     if (isFiniteNum(it.eps_actual)) metaBits.push(t("cal.eps_act", { val: `$${Number(it.eps_actual).toFixed(2)}` }));
     if (isFiniteNum(it.eps_estimate)) metaBits.push(t("cal.eps_est", { val: `$${Number(it.eps_estimate).toFixed(2)}` }));

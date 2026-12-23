@@ -18,6 +18,45 @@ export function logoUrl(ticker) {
   return sym ? `/api/v1/logo/${encodeURIComponent(sym)}` : "";
 }
 
+const COMPANY_LOWER_WORDS = new Set(["of", "and", "the", "in", "for", "de", "du", "la", "van", "von"]);
+const COMPANY_UPPER_WORDS = new Set([
+  "US", "UK", "USA", "NV", "SA", "AG", "SE", "PLC", "LLC", "LP", "LLP",
+  "ETF", "REIT", "AI", "IT", "TV", "IBM", "AMD", "AT&T", "BP", "GE", "GM",
+  "HP", "HSBC", "JPM", "KKR", "LVMH", "MGM", "MSCI", "NXP", "P&G", "PPG",
+  "RTX", "SAP", "SLB", "UBS", "UPS", "USB", "WPP", "TSMC", "ASML",
+]);
+
+function formatCompanySegment(seg, isFirst) {
+  const m = seg.match(/^([^A-Za-z0-9&]*)([A-Za-z0-9&'.]+)([^A-Za-z0-9&]*)$/);
+  if (!m) return seg;
+  const [, lead, core, trail] = m;
+  const cleanCore = core.replace(/\.+$/, "");
+  const up = cleanCore.toUpperCase();
+  if (COMPANY_UPPER_WORDS.has(up)) {
+    return `${lead}${up}${core.endsWith(".") ? "." : ""}${trail}`;
+  }
+  const low = cleanCore.toLowerCase();
+  if (!isFirst && COMPANY_LOWER_WORDS.has(low)) {
+    return `${lead}${low}${core.slice(cleanCore.length)}${trail}`;
+  }
+  return `${lead}${low.charAt(0).toUpperCase()}${low.slice(1)}${core.slice(cleanCore.length)}${trail}`;
+}
+
+export function fmtCompanyName(raw) {
+  const trimmed = String(raw ?? "").trim();
+  if (!trimmed) return "";
+  if (/[a-zçğıöşü]/.test(trimmed)) return trimmed;
+  return trimmed
+    .split(/\s+/)
+    .map((word, idx) =>
+      word
+        .split(/([-/])/)
+        .map((part, pIdx) => (part === "-" || part === "/" ? part : formatCompanySegment(part, idx === 0 && pIdx === 0)))
+        .join("")
+    )
+    .join(" ");
+}
+
 export function isFiniteNum(val) {
   return val !== null && val !== undefined && val !== "" && Number.isFinite(Number(val));
 }

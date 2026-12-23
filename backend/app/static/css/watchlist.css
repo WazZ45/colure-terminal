@@ -94,9 +94,9 @@
 }
 
 .wl-list-pill.active {
-  background-color: var(--accent-pill-bg);
-  color: var(--accent-pill-text);
-  box-shadow: 0 1px 2px rgba(2, 6, 23, 0.18);
+  background-color: var(--seg-active-bg);
+  color: var(--seg-active-text);
+  box-shadow: inset 0 0 0 1px var(--seg-active-border);
 }
 
 .wl-list-star {
@@ -121,8 +121,8 @@
 }
 
 .wl-list-pill.active .wl-list-count {
-  background-color: rgba(255, 255, 255, 0.18);
-  color: var(--accent-pill-text);
+  background-color: rgba(255, 255, 255, 0.14);
+  color: var(--seg-active-text);
 }
 
 .wl-list-manage {

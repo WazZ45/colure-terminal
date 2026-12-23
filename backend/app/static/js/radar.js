@@ -5,7 +5,7 @@ import { loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./macro.j
 import { navigateToTab, openEarningsTicker } from "./nav.js";
 import { $, state } from "./state.js";
 import { syncUrlState } from "./url.js";
-import { escapeHtml, fmtAbsPm, fmtPctInt, fmtSigned, isFiniteNum, logoUrl, showToast, signClass } from "./utils.js";
+import { escapeHtml, fmtAbsPm, fmtCompanyName, fmtPctInt, fmtSigned, isFiniteNum, logoUrl, showToast, signClass } from "./utils.js";
 
 let radarAbortController = null;
 let radarAutoRefreshTimer = null;
@@ -198,7 +198,7 @@ function renderAnomalyRow(item, kind, scaleMax) {
   const daysChip = item.days_until_earnings !== null && item.days_until_earnings !== undefined
     ? formatDaysChip(item.days_until_earnings)
     : "—";
-  const compName = item.company_name ? item.company_name : tSector(item.sector);
+  const compName = item.company_name ? fmtCompanyName(item.company_name) : tSector(item.sector);
   const exceedStr = isFiniteNum(item.exceed_rate_pct) ? `${Math.round(item.exceed_rate_pct)}%` : "—";
   const ivStr = isFiniteNum(item.atm_iv_pct) ? `${Number(item.atm_iv_pct).toFixed(0)}%` : "—";
   const expNote = item.is_pure_implied ? "" : ` <span class="radar-exp-note" title="${escapeHtml(t("radar.expiry_tag"))}">Exp</span>`;
@@ -263,7 +263,7 @@ function renderMacroPulse(pulse, upcomingList) {
   const regimeKey = `radar.regime.${pulse.vix_regime || "unknown"}`;
   const regimeLabel = t(regimeKey);
   const vixInlineHtml = isFiniteNum(pulse.current_vix)
-    ? `<span class="radar-vix-chip mono">${escapeHtml(t("radar.vix_now", { val: Number(pulse.current_vix).toFixed(1) }))} · ${escapeHtml(regimeLabel)}${pulse.vix_regime_range ? ` (${escapeHtml(pulse.vix_regime_range)})` : ""}</span>`
+    ? `<span class="radar-vix-chip">${escapeHtml(t("radar.vix_now", { val: Number(pulse.current_vix).toFixed(1) }))} · ${escapeHtml(regimeLabel)}${pulse.vix_regime_range ? ` (${escapeHtml(pulse.vix_regime_range)})` : ""}</span>`
     : "";
   const evName = String(pulse.event_name || "");
   const evType = String(pulse.event_type || "");
@@ -324,15 +324,18 @@ function renderMacroPulse(pulse, upcomingList) {
   const pillsHtml = (upcomingList || [])
     .map((ev) => {
       const activeCls = ev.event_type === pulse.event_type && ev.release_date === pulse.release_date ? "is-next" : "";
+      const imminentCls = isFiniteNum(ev.days_until) && Number(ev.days_until) <= 3 ? "is-imminent" : "";
       return `
         <button type="button" class="radar-macro-pill ${activeCls}" data-macro-event="${escapeHtml(ev.event_type)}">
           <span class="mono radar-macro-pill-ev">${escapeHtml(ev.event_type)}</span>
           <span class="mono radar-macro-pill-dt">${escapeHtml(formatShortDate(ev.release_date))}</span>
-          <span class="mono radar-macro-pill-cd">${escapeHtml(formatDaysChip(ev.days_until))}</span>
+          <span class="mono radar-macro-pill-cd ${imminentCls}">${escapeHtml(formatDaysChip(ev.days_until))}</span>
         </button>
       `;
     })
     .join("");
+
+  const pulseImminentCls = isFiniteNum(pulse.days_until) && Number(pulse.days_until) <= 3 ? "is-imminent" : "";
 
   card.innerHTML = `
     <div class="radar-macro-left">
@@ -342,7 +345,7 @@ function renderMacroPulse(pulse, upcomingList) {
       </div>
       <div class="radar-macro-head">
         <span class="radar-macro-title">${escapeHtml(macroTitle)}</span>
-        <span class="radar-countdown-meta mono">${escapeHtml(formatDaysChip(pulse.days_until))}, ${escapeHtml(pulse.release_time_et)}</span>
+        <span class="radar-countdown-meta mono ${pulseImminentCls}">${escapeHtml(formatDaysChip(pulse.days_until))}, ${escapeHtml(pulse.release_time_et)}</span>
       </div>
       ${statsHtml}
     </div>
@@ -471,7 +474,7 @@ function renderScorecardTable() {
               <img class="ticker-logo-sm" src="${escapeHtml(logoUrl(it.ticker))}" alt="" width="20" height="20" loading="lazy" />
               <div class="radar-sc-names">
                 <span class="radar-sym mono">${escapeHtml(it.ticker)}</span>
-                <span class="radar-sc-sub">${escapeHtml(it.company_name || tSector(it.sector))}</span>
+                <span class="radar-sc-sub">${escapeHtml(it.company_name ? fmtCompanyName(it.company_name) : tSector(it.sector))}</span>
               </div>
             </div>
           </td>
