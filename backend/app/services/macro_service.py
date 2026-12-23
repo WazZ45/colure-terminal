@@ -259,6 +259,41 @@ class MacroService:
         self.cache.set(cache_key, response.model_dump(), ttl_seconds=max(self.ttl_seconds, 21600))
         return response
 
+    def prewarm_radar_macro(self, *, force_refresh: bool = False) -> dict[str, int]:
+        """Pre-warm SPY macro catalyst studies (next upcoming event first) for Radar Pulse."""
+        summary = {"warmed": 0, "skipped": 0, "failed": 0}
+        ordered_events: list[str] = []
+        seen: set[str] = set()
+
+        try:
+            upcoming = self.get_upcoming_macro(days=90, force_refresh=force_refresh)
+            for item in upcoming.items:
+                ev = str(item.event_type).upper()
+                if ev in SUPPORTED_EVENT_TYPES and ev not in seen:
+                    seen.add(ev)
+                    ordered_events.append(ev)
+        except Exception as exc:
+            logger.warning("Macro prewarm upcoming calendar lookup failed: %s", exc)
+
+        for ev in SUPPORTED_EVENT_TYPES:
+            if ev not in seen:
+                seen.add(ev)
+                ordered_events.append(ev)
+
+        for ev_type in ordered_events:
+            cache_key = f"macro:report:{ev_type}:SPY:vmin=none:vmax=none"
+            if not force_refresh and self.cache.get(cache_key) is not None:
+                summary["skipped"] += 1
+                continue
+            try:
+                self.get_macro_report(event_type=ev_type, asset="SPY", force_refresh=force_refresh)
+                summary["warmed"] += 1
+            except Exception as exc:
+                summary["failed"] += 1
+                logger.warning("Macro prewarm failed for %s/SPY: %s", ev_type, exc)
+
+        return summary
+
     def _fetch_daily_bars(self, symbol: str, start_date: str) -> list[DailyBar]:
         """Fetch daily OHLC bars via crumb-free Yahoo v8 chart with yfinance fallback."""
         try:

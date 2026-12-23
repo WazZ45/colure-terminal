@@ -6,7 +6,7 @@ import calendar as py_calendar
 from datetime import date
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.models.earnings import (
     CalendarEarningsResponse,
@@ -19,6 +19,9 @@ from app.models.earnings import (
 from app.services.earnings_service import EarningsService, TickerNotFoundError, us_market_today
 from app.services.providers import ProviderError
 from app.services.providers.sec_earnings_fast import search_cached_tickers
+from app.services.warmup import is_warmup_in_progress
+
+PUBLIC_CACHE_CONTROL = "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/earnings", tags=["Earnings Analytics"])
@@ -36,11 +39,17 @@ def get_earnings_service() -> EarningsService:
     summary="Upcoming earnings calendar for tracked liquid US equities",
 )
 def get_upcoming_earnings(
+    response: Response,
     days: int = Query(default=60, ge=1, le=120, description="Lookahead window in calendar days"),
     refresh: bool = Query(default=False, description="Bypass cache and refresh calendar"),
     service: EarningsService = Depends(get_earnings_service),
 ) -> UpcomingEarningsResponse:
-    return service.get_upcoming_earnings(days=days, force_refresh=refresh)
+    result = service.get_upcoming_earnings(days=days, force_refresh=refresh)
+    if refresh or is_warmup_in_progress() or not result.items:
+        response.headers["Cache-Control"] = "no-store"
+    else:
+        response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
+    return result
 
 
 @router.get(
@@ -49,6 +58,7 @@ def get_upcoming_earnings(
     summary="Market-wide US earnings calendar across a date range (up to 45 days)",
 )
 def get_earnings_calendar(
+    response: Response,
     start: str | None = Query(default=None, description="Start date (YYYY-MM-DD); defaults to 1st of current month"),
     end: str | None = Query(default=None, description="End date (YYYY-MM-DD); defaults to end of current month"),
     refresh: bool = Query(default=False, description="Bypass per-day cache and re-fetch"),
@@ -73,11 +83,16 @@ def get_earnings_calendar(
     if (end_dt - start_dt).days > 45:
         raise HTTPException(status_code=400, detail="Calendar range cannot exceed 45 calendar days.")
 
-    return service.get_earnings_calendar(
+    result = service.get_earnings_calendar(
         start_date=start_dt,
         end_date=end_dt,
         force_refresh=refresh,
     )
+    if refresh or is_warmup_in_progress() or not result.items:
+        response.headers["Cache-Control"] = "no-store"
+    else:
+        response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
+    return result
 
 
 @router.get(
@@ -86,6 +101,7 @@ def get_earnings_calendar(
     summary="Zero-latency equity & catalyst screener across 5,000+ US stocks",
 )
 def get_earnings_screener(
+    response: Response,
     quarters: int = Query(default=12, ge=1, le=20, description="Number of historical quarters bucket"),
     universe: str = Query(default="catalyst", description="'catalyst' (deep studies) or 'all' (5,000+ US equities)"),
     page: int | None = Query(default=None, ge=1, description="Page number (1-indexed)"),
@@ -120,9 +136,10 @@ def get_earnings_screener(
         if tickers.strip()
         else None
     )
-    return service.get_screener(
+    api_universe = "all" if universe.strip().lower() == "all" else "catalyst"
+    result = service.get_screener(
         quarters=quarters,
-        universe="all" if universe.strip().lower() == "all" else "catalyst",
+        universe=api_universe,
         page=page,
         page_size=page_size,
         search=search,
@@ -149,6 +166,13 @@ def get_earnings_screener(
         sort=sort,
         sort_dir=dir,
     )
+    warming = is_warmup_in_progress()
+    result.warming_up = warming
+    if warming or result.total_universe == 0 or (api_universe != "all" and result.cached_count == 0):
+        response.headers["Cache-Control"] = "no-store"
+    else:
+        response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
+    return result
 
 
 @router.get(

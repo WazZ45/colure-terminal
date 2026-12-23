@@ -762,7 +762,7 @@ function init() {
   document.querySelectorAll("#radar-window-group .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => setRadarWindow(btn.dataset.radarWindow));
   });
-  document.querySelectorAll("#radar-scorecard-filters .filter-pill").forEach((btn) => {
+  document.querySelectorAll("#radar-scorecard-filters .seg-btn").forEach((btn) => {
     btn.addEventListener("click", () => setRadarScorecardFilter(btn.dataset.scFilter));
   });
   $("radar-refresh-btn")?.addEventListener("click", () => loadRadar(true));

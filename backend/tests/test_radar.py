@@ -378,11 +378,13 @@ def test_radar_api_seo_route_sitemap_and_empty_cache(tmp_path: Path) -> None:
 
         r_ok = client.get("/api/v1/radar")
         assert r_ok.status_code == 200
+        assert r_ok.headers.get("cache-control") == "no-store"
         body: dict[str, Any] = r_ok.json()
         assert body["summary"]["studied_tickers"] == 0
         assert body["rich_options"] == []
         assert body["cheap_options"] == []
         assert body["recent_scorecard"] == []
+        assert body["warming_up"] is False
 
         r_bad = client.get("/api/v1/radar?window_days=999")
         assert r_bad.status_code == 422
@@ -442,15 +444,130 @@ def test_static_radar_frontend_wiring_and_i18n() -> None:
     assert ".radar-anomalies-grid" in styles_css
     assert "radial-gradient" not in styles_css
 
+    assert 'id="radar-scorecard-filters" class="seg-group"' in index_html
+    assert 'filter-pill' not in index_html.split('id="radar-scorecard-filters"')[1].split('</div>')[0]
+
     for key in (
         '"tab.radar":',
         '"page.title_radar":',
         '"radar.title":',
+        '"radar.refresh":',
+        '"radar.toast_refreshed":',
         '"radar.rich_title":',
         '"radar.cheap_title":',
         '"radar.streaks_title":',
         '"radar.sc_title":',
-        '"radar.verdict.exceeded":',
-        '"radar.verdict.contained":',
+        '"radar.meta_warming":',
+        '"radar.meta_warming_empty":',
     ):
         assert i18n_js.count(key) >= 2, f"Expected EN & TR entries for {key}"
+
+    assert "scheduleRadarAutoRefresh" in radar_js
+
+
+def test_radar_and_screener_cache_control_during_and_after_warmup(tmp_path: Path) -> None:
+    """Verify Cloudflare-safe Cache-Control headers & warming_up flag across cold/warming/ready states."""
+    from app.api.v1.earnings import get_earnings_service
+    from app.services.warmup import mark_warmup_finished, mark_warmup_started, reset_warmup_state
+
+    ecache = SQLiteCache(tmp_path / "e_cc.sqlite3")
+    mcache = SQLiteCache(tmp_path / "m_cc.sqlite3")
+    esvc = EarningsService(cache=ecache, stale_while_revalidate=False)
+    msvc = MacroService(cache=mcache)
+    rsvc = RadarService(earnings_service=esvc, macro_service=msvc)
+
+    rep = _mk_report("NVDA", next_in_days=5, implied_move=9.0, avg_realized=6.0, valuation="Rich")
+    ecache.set("earnings:NVDA:q12", rep.model_dump(), ttl_seconds=3600)
+
+    # Pre-seed SPY macro report for every supported event so macro_pulse.has_cached_study is True
+    for ev_type in ("FOMC", "CPI", "NFP", "PCE"):
+        mrep = MacroReportResponse(
+            event_type=ev_type,  # type: ignore[arg-type]
+            event_name=ev_type,
+            asset="SPY",
+            as_of=us_market_today().isoformat(),
+            summary=MacroSummary(events_analyzed=1, avg_abs_move_pct=1.0, up_rate_pct=100.0),
+            events=[
+                MacroEventReaction(
+                    event_date=(us_market_today() - timedelta(days=30)).isoformat(),
+                    reaction_date=(us_market_today() - timedelta(days=30)).isoformat(),
+                    vix_prior_close=17.5,
+                    day1_move_pct=1.0,
+                    abs_move_pct=1.0,
+                    drift_5d_pct=0.5,
+                )
+            ],
+        )
+        mcache.set(f"macro:report:{ev_type}:SPY:vmin=none:vmax=none", mrep.model_dump(), ttl_seconds=3600)
+
+    app.dependency_overrides[get_radar_service] = lambda: rsvc
+    app.dependency_overrides[get_earnings_service] = lambda: esvc
+    try:
+        client = TestClient(app)
+
+        mark_warmup_started("warming_radar")
+        r_warm = client.get("/api/v1/radar")
+        assert r_warm.status_code == 200
+        assert r_warm.headers.get("cache-control") == "no-store"
+        assert r_warm.json()["warming_up"] is True
+
+        s_warm = client.get("/api/v1/earnings/screener?universe=catalyst&quarters=12")
+        assert s_warm.status_code == 200
+        assert s_warm.headers.get("cache-control") == "no-store"
+        assert s_warm.json()["warming_up"] is True
+
+        mark_warmup_finished()
+        r_ready = client.get("/api/v1/radar")
+        assert r_ready.status_code == 200
+        assert r_ready.headers.get("cache-control") == "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
+        assert r_ready.json()["warming_up"] is False
+
+        s_ready = client.get("/api/v1/earnings/screener?universe=catalyst&quarters=12")
+        assert s_ready.status_code == 200
+        assert s_ready.headers.get("cache-control") == "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
+        assert s_ready.json()["warming_up"] is False
+    finally:
+        reset_warmup_state()
+        app.dependency_overrides.pop(get_radar_service, None)
+        app.dependency_overrides.pop(get_earnings_service, None)
+
+
+def test_macro_prewarm_radar_warms_missing_and_skips_cached(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify MacroService.prewarm_radar_macro warms missing SPY studies and skips cached ones."""
+    mcache = SQLiteCache(tmp_path / "m_prewarm.sqlite3")
+    msvc = MacroService(cache=mcache)
+
+    calls: list[str] = []
+
+    def _fake_get_macro_report(event_type: str, asset: str = "SPY", force_refresh: bool = False) -> MacroReportResponse:
+        calls.append(f"{event_type}:{asset}")
+        rep = MacroReportResponse(
+            event_type=event_type,  # type: ignore[arg-type]
+            event_name=event_type,
+            asset=asset,
+            as_of=us_market_today().isoformat(),
+            summary=MacroSummary(events_analyzed=0),
+            events=[],
+        )
+        mcache.set(f"macro:report:{event_type}:{asset}:vmin=none:vmax=none", rep.model_dump(), ttl_seconds=3600)
+        return rep
+
+    # Seed FOMC as already cached
+    seed = MacroReportResponse(
+        event_type="FOMC",
+        event_name="FOMC",
+        asset="SPY",
+        as_of=us_market_today().isoformat(),
+        summary=MacroSummary(events_analyzed=0),
+        events=[],
+    )
+    mcache.set("macro:report:FOMC:SPY:vmin=none:vmax=none", seed.model_dump(), ttl_seconds=3600)
+
+    monkeypatch.setattr(msvc, "get_macro_report", _fake_get_macro_report)
+
+    summary = msvc.prewarm_radar_macro(force_refresh=False)
+    assert summary["skipped"] == 1
+    assert summary["warmed"] == 3
+    assert summary["failed"] == 0
+    assert "FOMC:SPY" not in calls
+    assert set(calls) == {"CPI:SPY", "NFP:SPY", "PCE:SPY"}

@@ -68,13 +68,14 @@ jobs:
         env:
           PYTHONPATH: backend
           CACHE_DB_PATH: data/cache.sqlite3
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           EARNINGS_CACHE_TTL_SECONDS: "86400"
           INPUT_TICKERS: ${{ github.event.inputs.tickers }}
           INPUT_QUARTERS: ${{ github.event.inputs.quarters || '12' }}
           INPUT_DELAY: ${{ github.event.inputs.delay || '1.5' }}
           INPUT_FORCE_REFRESH: ${{ github.event.inputs.force_refresh || 'true' }}
         run: |
-          ARGS=(--quarters "$INPUT_QUARTERS" --delay "$INPUT_DELAY" --include-upcoming --allow-partial)
+          ARGS=(--quarters "$INPUT_QUARTERS" --delay "$INPUT_DELAY" --include-upcoming --include-macro --include-directory --allow-partial)
           if [ -n "$INPUT_TICKERS" ]; then
             ARGS+=(--tickers "$INPUT_TICKERS")
           else

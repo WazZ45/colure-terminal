@@ -4,7 +4,15 @@ import { DEFAULT_WATCH_TICKERS } from "./constants.js";
 import { state } from "./state.js";
 import { renderQuickWatch } from "./watchlist.js";
 
-export async function hydrateLeaderQuotes() {
+const RIBBON_MAX_RETRIES = 3;
+const RIBBON_RETRY_MS = 5000;
+let ribbonRetryTimer = null;
+
+export async function hydrateLeaderQuotes(attempt = 0) {
+  if (ribbonRetryTimer) {
+    clearTimeout(ribbonRetryTimer);
+    ribbonRetryTimer = null;
+  }
   const symbols = Array.from(new Set([...DEFAULT_WATCH_TICKERS, ...state.pinnedTickers]));
   if (!symbols.length) return;
   try {
@@ -18,9 +26,13 @@ export async function hydrateLeaderQuotes() {
     if (!resp.ok) return;
     const data = await resp.json();
     const items = Array.isArray(data.items) ? data.items : [];
+    let hasSpotPrice = false;
     items.forEach((it) => {
       const sym = String(it.ticker || "").toUpperCase();
       if (!sym) return;
+      if (it.spot_price !== null && it.spot_price !== undefined && Number(it.spot_price) > 0) {
+        hasSpotPrice = true;
+      }
       state.tickerQuotes[sym] = {
         spot_price: it.spot_price,
         change_pct: it.change_pct,
@@ -29,6 +41,12 @@ export async function hydrateLeaderQuotes() {
       };
     });
     renderQuickWatch();
+    if ((!items.length || !hasSpotPrice) && attempt < RIBBON_MAX_RETRIES) {
+      ribbonRetryTimer = setTimeout(() => {
+        ribbonRetryTimer = null;
+        hydrateLeaderQuotes(attempt + 1);
+      }, RIBBON_RETRY_MS);
+    }
   } catch {
     // Non-blocking decorative enhancement; keep static layout intact
   }

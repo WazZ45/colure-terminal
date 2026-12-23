@@ -395,6 +395,8 @@ export function navigateToTickerFromScreener(sym) {
 }
 
 let screenerAutoRefreshTimer = null;
+let screenerAutoRefreshAttempts = 0;
+const SCREENER_MAX_AUTO_REFRESH = 12;
 
 export function clearScreenerAutoRefresh() {
   if (screenerAutoRefreshTimer) {
@@ -405,22 +407,30 @@ export function clearScreenerAutoRefresh() {
 
 export function scheduleScreenerAutoRefresh() {
   clearScreenerAutoRefresh();
-  const watchlistSize = Number(state.screenerMeta.watchlist_size || 0);
-  const catalystCount = Number(state.screenerMeta.catalyst_count || state.screenerMeta.cached_count || 0);
-  if (
-    state.activeTab !== "screener" ||
-    state.screenerUniverse !== "catalyst" ||
-    watchlistSize <= 0 ||
-    catalystCount >= watchlistSize
-  ) {
+  if (state.activeTab !== "screener" || screenerAutoRefreshAttempts >= SCREENER_MAX_AUTO_REFRESH) {
     return;
   }
+  const warming = Boolean(state.screenerMeta.warming_up);
+  const totalUniverse = Number(state.screenerMeta.total_universe || 0);
+  const watchlistSize = Number(state.screenerMeta.watchlist_size || 0);
+  const catalystCount = Number(state.screenerMeta.catalyst_count || state.screenerMeta.cached_count || 0);
+
+  let delayMs = 0;
+  if (warming || totalUniverse === 0) {
+    delayMs = 5000;
+  } else if (state.screenerUniverse === "catalyst" && watchlistSize > 0 && catalystCount < watchlistSize) {
+    delayMs = 8000;
+  } else {
+    return;
+  }
+
+  screenerAutoRefreshAttempts += 1;
   screenerAutoRefreshTimer = setTimeout(() => {
     screenerAutoRefreshTimer = null;
     if (state.activeTab === "screener" && !state.screenerLoading) {
-      loadScreener(state.quarters, false);
+      loadScreener(state.quarters, false, { silentAuto: true });
     }
-  }, 8000);
+  }, delayMs);
 }
 
 function buildScreenerApiUrl(quarters) {
@@ -446,8 +456,11 @@ function buildScreenerApiUrl(quarters) {
   return `/api/v1/earnings/screener?quarters=${encodeURIComponent(quarters)}&${params.toString()}`;
 }
 
-export async function loadScreener(quarters = state.quarters, notify = false) {
+export async function loadScreener(quarters = state.quarters, notify = false, { silentAuto = false } = {}) {
   const q = Number(quarters) || 12;
+  if (!silentAuto) {
+    screenerAutoRefreshAttempts = 0;
+  }
   if (screenerAbortController) {
     screenerAbortController.abort();
   }
@@ -499,6 +512,7 @@ export async function loadScreener(quarters = state.quarters, notify = false) {
       page: Number(data.page ?? 1),
       page_size: Number(data.page_size ?? state.screenerPageSize ?? 50),
       total_pages: Number(data.total_pages ?? 1),
+      warming_up: Boolean(data.warming_up),
     };
     state.screenerPage = state.screenerMeta.page;
 

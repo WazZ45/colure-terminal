@@ -1,12 +1,44 @@
 /* Catalyst Radar — Daily Options Pricing Anomalies, Streaks, Macro Pulse & Post-Earnings Scorecard */
 
-import { t, tGapBehavior, tSector, tValuation } from "./i18n.js";
+import { t, tGapBehavior, tSector } from "./i18n.js";
+import { loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./macro.js";
 import { navigateToTab, openEarningsTicker } from "./nav.js";
 import { $, state } from "./state.js";
 import { syncUrlState } from "./url.js";
-import { escapeHtml, fmtAbsPm, fmtPctInt, fmtSigned, isFiniteNum, logoUrl, signClass } from "./utils.js";
+import { escapeHtml, fmtAbsPm, fmtPctInt, fmtSigned, isFiniteNum, logoUrl, showToast, signClass } from "./utils.js";
 
 let radarAbortController = null;
+let radarAutoRefreshTimer = null;
+let radarAutoRefreshAttempts = 0;
+const RADAR_MAX_AUTO_REFRESH = 12;
+const RADAR_AUTO_REFRESH_MS = 4000;
+
+export function clearRadarAutoRefresh() {
+  if (radarAutoRefreshTimer) {
+    clearTimeout(radarAutoRefreshTimer);
+    radarAutoRefreshTimer = null;
+  }
+}
+
+function scheduleRadarAutoRefresh(data) {
+  clearRadarAutoRefresh();
+  if (!data || state.activeTab !== "radar" || radarAutoRefreshAttempts >= RADAR_MAX_AUTO_REFRESH) {
+    return;
+  }
+  const studied = Number(data.summary?.studied_tickers || 0);
+  const warming = Boolean(data.warming_up);
+  const needsMacroWhileWarming = Boolean(data.macro_pulse && !data.macro_pulse.has_cached_study && warming);
+  if (!warming && studied > 0 && !needsMacroWhileWarming) {
+    return;
+  }
+  radarAutoRefreshAttempts += 1;
+  radarAutoRefreshTimer = setTimeout(() => {
+    radarAutoRefreshTimer = null;
+    if (state.activeTab === "radar" && !state.radarLoading) {
+      loadRadar(false, { silent: true });
+    }
+  }, RADAR_AUTO_REFRESH_MS);
+}
 
 function formatDaysChip(daysUntil) {
   if (!isFiniteNum(daysUntil)) return "—";
@@ -26,6 +58,7 @@ function formatShortDate(iso) {
 function openTickerStudy(ticker) {
   const sym = String(ticker || "").trim().toUpperCase();
   if (!sym) return;
+  state.ticker = sym;
   navigateToTab("earnings", { historyMode: null, autoLoad: false });
   openEarningsTicker(sym, state.quarters, false);
   syncUrlState("push");
@@ -42,17 +75,10 @@ function openMacroStudy(eventType) {
   navigateToTab("macro", { historyMode: null, autoLoad: false });
   if (!state.macroLoadedOnce) {
     state.macroLoadedOnce = true;
-    import("./macro.js").then((mod) => {
-      mod.loadMacroUpcoming();
-      mod.syncMacroControls();
-      mod.loadMacroReport();
-    });
-  } else {
-    import("./macro.js").then((mod) => {
-      mod.syncMacroControls();
-      mod.loadMacroReport();
-    });
+    loadMacroUpcoming();
   }
+  syncMacroControls();
+  loadMacroReport();
   syncUrlState("push");
 }
 
@@ -79,14 +105,18 @@ export function syncRadarControls() {
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
-  document.querySelectorAll("#radar-scorecard-filters .filter-pill").forEach((btn) => {
+  document.querySelectorAll("#radar-scorecard-filters .seg-btn").forEach((btn) => {
     const active = (btn.dataset.scFilter || "all") === state.radarScorecardFilter;
     btn.classList.toggle("active", active);
     btn.setAttribute("aria-pressed", active ? "true" : "false");
   });
 }
 
-export async function loadRadar(force = false) {
+export async function loadRadar(force = false, { silent = false } = {}) {
+  clearRadarAutoRefresh();
+  if (!silent) {
+    radarAutoRefreshAttempts = 0;
+  }
   if (radarAbortController) {
     radarAbortController.abort();
   }
@@ -97,14 +127,21 @@ export async function loadRadar(force = false) {
   const emptyEl = $("radar-empty");
   const contentEl = $("radar-content");
   const metaBadge = $("radar-meta-badge");
+  const refreshBtn = $("radar-refresh-btn");
 
-  if (!state.radarData || force) {
+  if (!silent && !state.radarData) {
     if (loadingEl) loadingEl.classList.remove("hidden");
     if (contentEl) contentEl.classList.add("hidden");
   }
-  if (errorEl) errorEl.classList.add("hidden");
-  if (emptyEl) emptyEl.classList.add("hidden");
-  if (metaBadge) metaBadge.textContent = t("radar.meta_loading");
+  if (!silent && refreshBtn && force) {
+    refreshBtn.disabled = true;
+    refreshBtn.setAttribute("aria-busy", "true");
+  }
+  if (!silent) {
+    if (errorEl) errorEl.classList.add("hidden");
+    if (emptyEl) emptyEl.classList.add("hidden");
+    if (metaBadge) metaBadge.textContent = t("radar.meta_loading");
+  }
   state.radarLoading = true;
 
   try {
@@ -123,77 +160,95 @@ export async function loadRadar(force = false) {
     state.radarData = data;
     state.radarLoadedOnce = true;
     renderRadar();
+    scheduleRadarAutoRefresh(data);
+    if (force && !silent) {
+      showToast(t("radar.toast_refreshed"), "success");
+    }
   } catch (err) {
     if (err && err.name === "AbortError") return;
-    if (loadingEl) loadingEl.classList.add("hidden");
-    if (contentEl) contentEl.classList.add("hidden");
-    if (errorEl) {
-      const msgEl = $("radar-error-text");
-      if (msgEl) msgEl.textContent = t("radar.err_desc");
-      errorEl.classList.remove("hidden");
+    if (!silent) {
+      if (loadingEl) loadingEl.classList.add("hidden");
+      if (contentEl) contentEl.classList.add("hidden");
+      if (errorEl) {
+        const msgEl = $("radar-error-text");
+        if (msgEl) msgEl.textContent = t("radar.err_desc");
+        errorEl.classList.remove("hidden");
+      }
+      if (metaBadge) metaBadge.textContent = t("radar.meta_error");
     }
-    if (metaBadge) metaBadge.textContent = t("radar.meta_error");
   } finally {
     state.radarLoading = false;
+    if (refreshBtn) {
+      refreshBtn.disabled = false;
+      refreshBtn.removeAttribute("aria-busy");
+    }
   }
 }
 
-function renderAnomalyRow(item, kind) {
+function renderAnomalyRow(item, kind, scaleMax) {
   const imp = Number(item.implied_move_pct) || 0;
   const real = Number(item.avg_realized_move_pct) || 0;
-  const maxVal = Math.max(imp, real, 1);
+  const maxVal = Math.max(Number(scaleMax) || 0, imp, real, 1);
   const impW = Math.min(100, Math.round((imp / maxVal) * 100));
   const realW = Math.min(100, Math.round((real / maxVal) * 100));
   const prem = Number(item.premium_pct) || 0;
   const premStr = `${prem > 0 ? "+" : ""}${prem.toFixed(0)}%`;
   const isRich = kind === "rich";
-  const badgeCls = isRich ? "radar-pill-rich" : "radar-pill-cheap";
-  const valLabel = tValuation(item.valuation_vs_history, true);
+  const edgeCls = isRich ? "neg" : "pos";
   const daysChip = item.days_until_earnings !== null && item.days_until_earnings !== undefined
     ? formatDaysChip(item.days_until_earnings)
     : "—";
   const compName = item.company_name ? item.company_name : tSector(item.sector);
   const exceedStr = isFiniteNum(item.exceed_rate_pct) ? `${Math.round(item.exceed_rate_pct)}%` : "—";
   const ivStr = isFiniteNum(item.atm_iv_pct) ? `${Number(item.atm_iv_pct).toFixed(0)}%` : "—";
+  const expNote = item.is_pure_implied ? "" : ` <span class="radar-exp-note" title="${escapeHtml(t("radar.expiry_tag"))}">Exp</span>`;
 
   return `
     <button type="button" class="radar-edge-row" data-ticker="${escapeHtml(item.ticker)}">
-      <div class="radar-edge-top">
-        <div class="radar-edge-id">
-          <img class="ticker-logo-sm" src="${escapeHtml(logoUrl(item.ticker))}" alt="" width="24" height="24" loading="lazy" />
-          <div class="radar-edge-names">
-            <div class="radar-edge-sym-line">
-              <span class="radar-sym mono">${escapeHtml(item.ticker)}</span>
-              <span class="radar-date-chip mono">${escapeHtml(daysChip)}</span>
-              ${item.next_earnings_date ? `<span class="radar-sub-date mono">${escapeHtml(formatShortDate(item.next_earnings_date))}</span>` : ""}
-            </div>
-            <span class="radar-comp">${escapeHtml(compName)}</span>
-          </div>
-        </div>
-        <div class="radar-edge-right">
-          <span class="radar-prem-badge mono ${badgeCls}">${escapeHtml(premStr)}</span>
-          <span class="radar-val-tag ${badgeCls}">${escapeHtml(valLabel)}</span>
+      <div class="radar-edge-id">
+        <img class="ticker-logo-sm" src="${escapeHtml(logoUrl(item.ticker))}" alt="" width="22" height="22" loading="lazy" />
+        <div class="radar-edge-names">
+          <span class="radar-sym mono">${escapeHtml(item.ticker)}${expNote}</span>
+          <span class="radar-comp">${escapeHtml(compName)}</span>
         </div>
       </div>
-      <div class="radar-bars">
-        <div class="radar-bar-line">
-          <span class="radar-bar-lbl">${escapeHtml(t("radar.implied"))}</span>
+      <div class="radar-earn-cell">
+        <span class="radar-earn-date mono">${escapeHtml(item.next_earnings_date ? formatShortDate(item.next_earnings_date) : "—")}</span>
+        <span class="radar-earn-days mono">${escapeHtml(daysChip)}</span>
+      </div>
+      <div class="radar-move-pair">
+        <div class="radar-move-nums mono">
+          <span class="radar-move-imp">±${imp.toFixed(1)}%</span>
+          <span class="radar-move-sep">/</span>
+          <span class="radar-move-real">±${real.toFixed(1)}%</span>
+        </div>
+        <div class="radar-micro-bars">
           <div class="radar-bar-track"><div class="radar-bar-fill ${isRich ? "fill-rich" : "fill-cheap"}" style="width:${impW}%"></div></div>
-          <span class="radar-bar-num mono">±${imp.toFixed(1)}%</span>
-        </div>
-        <div class="radar-bar-line">
-          <span class="radar-bar-lbl">${escapeHtml(t("radar.realized"))}</span>
           <div class="radar-bar-track"><div class="radar-bar-fill fill-ref" style="width:${realW}%"></div></div>
-          <span class="radar-bar-num mono">±${real.toFixed(1)}%</span>
         </div>
       </div>
-      <div class="radar-edge-foot mono">
-        <span>${escapeHtml(t("radar.iv_short"))}: ${escapeHtml(ivStr)}</span>
-        <span>${escapeHtml(t("radar.exceed_short"))}: ${escapeHtml(exceedStr)}</span>
-        <span>${escapeHtml(item.is_pure_implied ? t("radar.pure_tag") : t("radar.expiry_tag"))}</span>
-      </div>
+      <span class="radar-cell-num mono">${escapeHtml(ivStr)}</span>
+      <span class="radar-cell-num mono">${escapeHtml(exceedStr)}</span>
+      <span class="radar-edge-val mono ${edgeCls}">${escapeHtml(premStr)}</span>
     </button>
   `;
+}
+
+function renderAnomalyList(items, kind, scaleMax) {
+  if (!items.length) {
+    return `<div class="radar-list-empty">${escapeHtml(t(kind === "rich" ? "radar.rich_empty" : "radar.cheap_empty"))}</div>`;
+  }
+  const head = `
+    <div class="radar-edge-head">
+      <span>${escapeHtml(t("radar.col_ticker"))}</span>
+      <span>${escapeHtml(t("radar.col_earnings"))}</span>
+      <span>${escapeHtml(t("radar.col_implied_real"))}</span>
+      <span class="num">${escapeHtml(t("radar.col_iv"))}</span>
+      <span class="num">${escapeHtml(t("radar.col_hit"))}</span>
+      <span class="num">${escapeHtml(t("radar.col_edge"))}</span>
+    </div>
+  `;
+  return head + items.map((it) => renderAnomalyRow(it, kind, scaleMax)).join("");
 }
 
 function renderMacroPulse(pulse, upcomingList) {
@@ -207,9 +262,12 @@ function renderMacroPulse(pulse, upcomingList) {
 
   const regimeKey = `radar.regime.${pulse.vix_regime || "unknown"}`;
   const regimeLabel = t(regimeKey);
-  const vixBadge = isFiniteNum(pulse.current_vix)
-    ? `${t("radar.vix_now", { val: Number(pulse.current_vix).toFixed(1) })} · ${regimeLabel}${pulse.vix_regime_range ? ` (${pulse.vix_regime_range})` : ""}`
-    : t("radar.vix_pending");
+  const vixInlineHtml = isFiniteNum(pulse.current_vix)
+    ? `<span class="radar-vix-chip mono">${escapeHtml(t("radar.vix_now", { val: Number(pulse.current_vix).toFixed(1) }))} · ${escapeHtml(regimeLabel)}${pulse.vix_regime_range ? ` (${escapeHtml(pulse.vix_regime_range)})` : ""}</span>`
+    : "";
+  const evName = String(pulse.event_name || "");
+  const evType = String(pulse.event_type || "");
+  const macroTitle = evName.toLowerCase().includes(evType.toLowerCase()) ? evName : `${evType}: ${evName}`;
 
   let statsHtml = "";
   if (pulse.has_cached_study && pulse.regime_sample_size > 0) {
@@ -280,18 +338,18 @@ function renderMacroPulse(pulse, upcomingList) {
     <div class="radar-macro-left">
       <div class="radar-macro-eyebrow">
         <span class="radar-kicker">${escapeHtml(t("radar.macro_kicker"))}</span>
-        <span class="radar-vix-chip mono">${escapeHtml(vixBadge)}</span>
+        ${vixInlineHtml}
       </div>
       <div class="radar-macro-head">
-        <span class="radar-macro-title">${escapeHtml(pulse.event_type)} — ${escapeHtml(pulse.event_name)}</span>
-        <span class="radar-countdown-pill mono">${escapeHtml(formatDaysChip(pulse.days_until))} · ${escapeHtml(pulse.release_time_et)}</span>
+        <span class="radar-macro-title">${escapeHtml(macroTitle)}</span>
+        <span class="radar-countdown-meta mono">${escapeHtml(formatDaysChip(pulse.days_until))}, ${escapeHtml(pulse.release_time_et)}</span>
       </div>
       ${statsHtml}
     </div>
     <div class="radar-macro-right">
       <div class="radar-macro-pills">${pillsHtml}</div>
       <button type="button" class="radar-btn radar-macro-cta" data-macro-event="${escapeHtml(pulse.event_type)}">
-        ${escapeHtml(t("radar.macro_cta", { event: pulse.event_type }))} →
+        ${escapeHtml(t("radar.macro_cta", { event: pulse.event_type }))}
       </button>
     </div>
   `;
@@ -335,25 +393,25 @@ function renderStreakCard(st) {
     toneCls = Number(st.metric_value) >= 0 ? "tone-pos" : "tone-neg";
   }
 
-  const upcomingChip =
+  const upcomingMeta =
     st.days_until_earnings !== null && st.days_until_earnings !== undefined && st.days_until_earnings >= 0
-      ? `<span class="radar-date-chip mono">${escapeHtml(formatDaysChip(st.days_until_earnings))}</span>`
+      ? `<span class="radar-streak-days mono">${escapeHtml(formatDaysChip(st.days_until_earnings))}</span>`
       : "";
 
   return `
     <button type="button" class="radar-streak-card ${toneCls}" data-ticker="${escapeHtml(st.ticker)}">
       <div class="radar-streak-top">
         <div class="radar-edge-id">
-          <img class="ticker-logo-sm" src="${escapeHtml(logoUrl(st.ticker))}" alt="" width="22" height="22" loading="lazy" />
+          <img class="ticker-logo-sm" src="${escapeHtml(logoUrl(st.ticker))}" alt="" width="20" height="20" loading="lazy" />
           <span class="radar-sym mono">${escapeHtml(st.ticker)}</span>
         </div>
-        ${upcomingChip}
+        ${upcomingMeta}
       </div>
-      <div class="radar-streak-badge mono">${escapeHtml(badgeText)}</div>
+      <div class="radar-streak-badge">${escapeHtml(badgeText)}</div>
       <div class="radar-streak-desc">${escapeHtml(desc)}</div>
-      <div class="radar-streak-meta mono">
+      <div class="radar-streak-meta">
         <span>${escapeHtml(tSector(st.sector))}</span>
-        ${isFiniteNum(st.avg_realized_move_pct) ? `<span>±${Number(st.avg_realized_move_pct).toFixed(1)}%</span>` : ""}
+        ${isFiniteNum(st.avg_realized_move_pct) ? `<span class="mono">±${Number(st.avg_realized_move_pct).toFixed(1)}%</span>` : ""}
       </div>
     </button>
   `;
@@ -475,10 +533,18 @@ export function renderRadar() {
     (data.recent_scorecard && data.recent_scorecard.length > 0);
 
   if (metaBadge) {
-    metaBadge.textContent = t("radar.meta_ready", {
-      studied: s.studied_tickers || 0,
-      asOf: data.as_of || "—",
-    });
+    const studiedCount = s.studied_tickers || 0;
+    if (data.warming_up) {
+      metaBadge.textContent =
+        studiedCount > 0
+          ? t("radar.meta_warming", { studied: studiedCount })
+          : t("radar.meta_warming_empty");
+    } else {
+      metaBadge.textContent = t("radar.meta_ready", {
+        studied: studiedCount,
+        asOf: data.as_of || "—",
+      });
+    }
   }
 
   if (!hasAnything) {
@@ -490,13 +556,42 @@ export function renderRadar() {
   if (emptyEl) emptyEl.classList.add("hidden");
   if (contentEl) contentEl.classList.remove("hidden");
 
+  const richItems = Array.isArray(data.rich_options) ? data.rich_options : [];
+  const cheapItems = Array.isArray(data.cheap_options) ? data.cheap_options : [];
+  const allEdgeItems = [...richItems, ...cheapItems];
+  const globalMaxMove = Math.max(
+    1,
+    ...allEdgeItems.map((it) => Math.max(Number(it.implied_move_pct) || 0, Number(it.avg_realized_move_pct) || 0))
+  );
+
   // KPI strip
-  if ($("radar-kpi-upcoming")) $("radar-kpi-upcoming").textContent = String(s.upcoming_in_window ?? 0);
-  if ($("radar-kpi-upcoming-sub")) {
-    $("radar-kpi-upcoming-sub").textContent =
-      data.window_days > 0
-        ? t("radar.kpi_upcoming_sub_win", { d: data.window_days })
-        : t("radar.kpi_upcoming_sub_all");
+  const isExpandedEmptyWindow =
+    Boolean(data.window_fallback) && data.window_days > 0 && (s.upcoming_in_window ?? 0) === 0;
+  if (isExpandedEmptyWindow) {
+    const validDays = allEdgeItems
+      .map((it) => (isFiniteNum(it.days_until_earnings) && Number(it.days_until_earnings) >= 0 ? Number(it.days_until_earnings) : null))
+      .filter((d) => d !== null);
+    const nearestDays = validDays.length ? Math.min(...validDays) : null;
+    if ($("radar-kpi-upcoming")) {
+      $("radar-kpi-upcoming").textContent = nearestDays !== null ? formatDaysChip(nearestDays) : "0";
+    }
+    if ($("radar-kpi-upcoming-sub")) {
+      $("radar-kpi-upcoming-sub").textContent = t("radar.kpi_upcoming_sub_next", { d: data.window_days });
+    }
+    if ($("radar-kpi-split-sub")) {
+      $("radar-kpi-split-sub").textContent = t("radar.kpi_split_sub_expanded");
+    }
+  } else {
+    if ($("radar-kpi-upcoming")) $("radar-kpi-upcoming").textContent = String(s.upcoming_in_window ?? 0);
+    if ($("radar-kpi-upcoming-sub")) {
+      $("radar-kpi-upcoming-sub").textContent =
+        data.window_days > 0
+          ? t("radar.kpi_upcoming_sub_win", { d: data.window_days })
+          : t("radar.kpi_upcoming_sub_all");
+    }
+    if ($("radar-kpi-split-sub")) {
+      $("radar-kpi-split-sub").textContent = t("radar.kpi_split_sub");
+    }
   }
   if ($("radar-kpi-split")) {
     $("radar-kpi-split").textContent = `${s.rich_count ?? 0} / ${s.cheap_count ?? 0}`;
@@ -522,13 +617,13 @@ export function renderRadar() {
   // Macro Pulse
   renderMacroPulse(data.macro_pulse, data.upcoming_macro);
 
-  // Rich & Cheap Anomalies
+  // Rich & Cheap Anomalies (shared scale dense tables)
+  if ($("radar-rich-count")) $("radar-rich-count").textContent = String(richItems.length);
+  if ($("radar-cheap-count")) $("radar-cheap-count").textContent = String(cheapItems.length);
+
   const richList = $("radar-rich-list");
   if (richList) {
-    const items = Array.isArray(data.rich_options) ? data.rich_options : [];
-    richList.innerHTML = items.length
-      ? items.map((it) => renderAnomalyRow(it, "rich")).join("")
-      : `<div class="radar-list-empty">${escapeHtml(t("radar.rich_empty"))}</div>`;
+    richList.innerHTML = renderAnomalyList(richItems, "rich", globalMaxMove);
     richList.querySelectorAll(".radar-edge-row").forEach((btn) => {
       btn.addEventListener("click", () => openTickerStudy(btn.dataset.ticker));
     });
@@ -536,10 +631,7 @@ export function renderRadar() {
 
   const cheapList = $("radar-cheap-list");
   if (cheapList) {
-    const items = Array.isArray(data.cheap_options) ? data.cheap_options : [];
-    cheapList.innerHTML = items.length
-      ? items.map((it) => renderAnomalyRow(it, "cheap")).join("")
-      : `<div class="radar-list-empty">${escapeHtml(t("radar.cheap_empty"))}</div>`;
+    cheapList.innerHTML = renderAnomalyList(cheapItems, "cheap", globalMaxMove);
     cheapList.querySelectorAll(".radar-edge-row").forEach((btn) => {
       btn.addEventListener("click", () => openTickerStudy(btn.dataset.ticker));
     });

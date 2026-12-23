@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -208,7 +208,6 @@
         <div class="radar-toolbar">
           <div class="radar-toolbar-left">
             <h1 class="radar-heading" data-i18n="radar.title">Catalyst Radar</h1>
-            <p class="radar-sub" data-i18n="radar.subtitle">Options pricing anomalies, repeatable earnings streaks, next macro regime &amp; recent scorecard</p>
           </div>
           <div class="radar-toolbar-right">
             <div id="radar-window-group" class="seg-group" role="group" aria-label="Lookahead window">
@@ -251,7 +250,7 @@
             <div class="radar-kpi-card">
               <span class="radar-kpi-lbl" data-i18n="radar.kpi_split">Rich / Cheap Split</span>
               <span id="radar-kpi-split" class="radar-kpi-val mono">—</span>
-              <span class="radar-kpi-sub" data-i18n="radar.kpi_split_sub">Overpriced vs underpriced</span>
+              <span id="radar-kpi-split-sub" class="radar-kpi-sub" data-i18n="radar.kpi_split_sub">Overpriced vs underpriced</span>
             </div>
             <div class="radar-kpi-card">
               <span class="radar-kpi-lbl" data-i18n="radar.kpi_ratio">Avg Move / Expected</span>
@@ -276,7 +275,7 @@
                   <h2 class="panel-title" data-i18n="radar.rich_title">Overpriced Options</h2>
                   <span class="radar-panel-sub" data-i18n="radar.rich_sub">Implied move exceeds history · IV crush watch</span>
                 </div>
-                <span class="radar-tag-rich" data-i18n="radar.tag_rich">RICH</span>
+                <span id="radar-rich-count" class="radar-panel-count mono"></span>
               </div>
               <div id="radar-rich-list" class="radar-edge-list"></div>
             </section>
@@ -287,7 +286,7 @@
                   <h2 class="panel-title" data-i18n="radar.cheap_title">Underpriced Options</h2>
                   <span class="radar-panel-sub" data-i18n="radar.cheap_sub">Implied move below history · breakout / straddle watch</span>
                 </div>
-                <span class="radar-tag-cheap" data-i18n="radar.tag_cheap">CHEAP</span>
+                <span id="radar-cheap-count" class="radar-panel-count mono"></span>
               </div>
               <div id="radar-cheap-list" class="radar-edge-list"></div>
             </section>
@@ -310,11 +309,11 @@
                 <span class="radar-panel-sub" data-i18n="radar.sc_sub">Expected vs. actual Day-1 reaction across recent prints</span>
               </div>
               <div class="radar-sc-controls">
-                <div id="radar-scorecard-filters" class="filter-pills" role="group" aria-label="Scorecard filter">
-                  <button type="button" class="filter-pill active" data-sc-filter="all" aria-pressed="true" data-i18n="radar.sc_filter_all">All</button>
-                  <button type="button" class="filter-pill" data-sc-filter="exceeded" aria-pressed="false" data-i18n="radar.sc_filter_exceeded">Exceeded</button>
-                  <button type="button" class="filter-pill" data-sc-filter="inline" aria-pressed="false" data-i18n="radar.sc_filter_inline">Inline</button>
-                  <button type="button" class="filter-pill" data-sc-filter="contained" aria-pressed="false" data-i18n="radar.sc_filter_contained">Contained</button>
+                <div id="radar-scorecard-filters" class="seg-group" role="group" aria-label="Scorecard filter">
+                  <button type="button" class="seg-btn active" data-sc-filter="all" aria-pressed="true" data-i18n="radar.sc_filter_all">All</button>
+                  <button type="button" class="seg-btn" data-sc-filter="exceeded" aria-pressed="false" data-i18n="radar.sc_filter_exceeded">Exceeded</button>
+                  <button type="button" class="seg-btn" data-sc-filter="inline" aria-pressed="false" data-i18n="radar.sc_filter_inline">Inline</button>
+                  <button type="button" class="seg-btn" data-sc-filter="contained" aria-pressed="false" data-i18n="radar.sc_filter_contained">Contained</button>
                 </div>
                 <div class="radar-legend mono">
                   <span><span class="radar-src-tag src-opt" data-i18n="radar.src_opt">OPT</span> <span data-i18n="radar.src_opt_desc">Pre-earnings options</span></span>

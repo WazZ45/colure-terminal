@@ -7,10 +7,12 @@
   justify-content: flex-start;
   flex-wrap: wrap;
   gap: 10px 20px;
-  padding: 8px 12px;
-  background-color: var(--bg-surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
+  padding: 2px 0 12px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .toolbar-group {

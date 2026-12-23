@@ -227,6 +227,7 @@ class ScreenerResponse(BaseModel):
     page: int = 1
     page_size: int = 50
     total_pages: int = 1
+    warming_up: bool = False
     items: list[ScreenerRow]
 
 

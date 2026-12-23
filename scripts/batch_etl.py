@@ -307,6 +307,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Also pre-warm the upcoming earnings calendar cache",
     )
     parser.add_argument(
+        "--include-macro",
+        action="store_true",
+        help="Also pre-warm SPY macro catalyst studies for Radar Macro Pulse",
+    )
+    parser.add_argument(
+        "--include-directory",
+        action="store_true",
+        help="Also pre-warm the Nasdaq US equity market directory",
+    )
+    parser.add_argument(
         "--upcoming-days",
         type=int,
         default=60,
@@ -356,6 +366,27 @@ def main(argv: Sequence[str] | None = None) -> int:
         include_upcoming=args.include_upcoming,
         upcoming_days=args.upcoming_days,
     )
+
+    if args.include_directory:
+        try:
+            dir_cnt = service.warm_market_directory(force_refresh=args.force_refresh)
+            logger.info("Warmed market directory (%d equities).", dir_cnt)
+        except Exception as exc:
+            logger.warning("Failed to warm market directory: %s", exc)
+
+    if args.include_macro:
+        try:
+            from app.services.macro_service import MacroService
+
+            macro_svc = MacroService(cache=cache, ttl_seconds=args.ttl)
+            macro_summary = macro_svc.prewarm_radar_macro(force_refresh=args.force_refresh)
+            logger.info("Warmed SPY macro pulse studies: %s", macro_summary)
+        except Exception as exc:
+            logger.warning("Failed to warm SPY macro pulse studies: %s", exc)
+
+    if cache.remote_enabled:
+        flushed = cache.flush_remote(timeout=30.0)
+        logger.info("Flushed cache updates to remote PostgreSQL L2 (ok=%s).", flushed)
 
     if summary.failed == 0:
         return 0

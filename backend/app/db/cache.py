@@ -1,31 +1,346 @@
 """
-Lightweight SQLite JSON cache with TTL support.
+Hybrid L1 (local SQLite WAL) + optional L2 (PostgreSQL / Neon) JSON cache with TTL support.
 
-Designed with a minimal key-value interface (get / set / clear) so swapping to
-PostgreSQL or Redis in production requires changing only this adapter.
+All runtime reads hit local SQLite (<5ms) so Radar/Screener stay zero-latency and
+never burn PostgreSQL compute quota per request. When ``DATABASE_URL`` is configured,
+boot hydration pulls recent cache rows once in a single streaming query, and writes
+coalesce asynchronously in a background daemon thread.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import os
 import sqlite3
+import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 logger = logging.getLogger(__name__)
 
+_PG_INIT_STATEMENTS: tuple[str, ...] = (
+    """
+    CREATE TABLE IF NOT EXISTS api_cache (
+        cache_key TEXT PRIMARY KEY,
+        payload TEXT NOT NULL,
+        expires_at DOUBLE PRECISION NOT NULL,
+        updated_at DOUBLE PRECISION NOT NULL
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_api_cache_updated_at ON api_cache(updated_at)",
+)
+
+_SYNCER_REGISTRY_LOCK = threading.Lock()
+_SYNCER_REGISTRY: dict[tuple[str, str], _PostgresCacheSyncer] = {}
+
+
+def _normalize_postgres_url(url: str) -> str:
+    """Normalize `postgres://` scheme and ensure `sslmode=require` for non-local hosts (e.g. Neon)."""
+    cleaned = (url or "").strip()
+    if not cleaned:
+        return ""
+    parsed = urlsplit(cleaned)
+    scheme = parsed.scheme.lower()
+    if scheme == "postgres":
+        scheme = "postgresql"
+    if scheme != "postgresql":
+        return cleaned
+
+    host = (parsed.hostname or "").lower()
+    query_pairs = parse_qsl(parsed.query, keep_blank_values=True)
+    has_sslmode = any(k.lower() == "sslmode" for k, _ in query_pairs)
+    if not has_sslmode and host and host not in ("localhost", "127.0.0.1", "::1"):
+        query_pairs.append(("sslmode", "require"))
+    return urlunsplit((scheme, parsed.netloc, parsed.path, urlencode(query_pairs), parsed.fragment))
+
+
+def _is_postgres_url(url: str) -> bool:
+    return url.strip().lower().startswith(("postgres://", "postgresql://"))
+
+
+class _PostgresCacheSyncer:
+    """Coalescing background daemon worker that mirrors SQLite cache writes to PostgreSQL."""
+
+    _DEBOUNCE_SECONDS = 0.4
+    _HYDRATE_BATCH_SIZE = 50
+
+    def __init__(
+        self,
+        database_url: str,
+        connect_fn: Callable[[], Any] | None = None,
+    ) -> None:
+        self.database_url = database_url
+        self._connect_fn = connect_fn
+        self._lock = threading.Lock()
+        self._cond = threading.Condition(self._lock)
+        self._wake = threading.Event()
+        # key -> ("set", payload_str, expires_at, updated_at) | ("delete",)
+        self._pending: dict[str, tuple[Any, ...]] = {}
+        self._flush_requested = False
+        self._flushing = False
+        self._worker: threading.Thread | None = None
+
+    def _connect(self) -> Any:
+        if self._connect_fn is not None:
+            return self._connect_fn()
+        import psycopg  # Lazy import so local SQLite deployments do not need psycopg installed
+
+        try:
+            return psycopg.connect(self.database_url, connect_timeout=8)
+        except psycopg.OperationalError:
+            # Single retry for transient Neon free-tier compute wake-up from auto-suspend
+            time.sleep(0.6)
+            return psycopg.connect(self.database_url, connect_timeout=8)
+
+    def _ensure_schema(self, conn: Any) -> None:
+        with conn.cursor() as cur:
+            for stmt in _PG_INIT_STATEMENTS:
+                cur.execute(stmt)
+        conn.commit()
+
+    def _ensure_worker_locked(self) -> None:
+        if self._worker is None or not self._worker.is_alive():
+            self._worker = threading.Thread(
+                target=self._run_loop,
+                name="pg-cache-sync",
+                daemon=True,
+            )
+            self._worker.start()
+
+    def enqueue_set(self, key: str, payload_str: str, expires_at: float, updated_at: float) -> None:
+        with self._lock:
+            self._pending[key] = ("set", payload_str, float(expires_at), float(updated_at))
+            self._ensure_worker_locked()
+        self._wake.set()
+
+    def enqueue_delete(self, key: str) -> None:
+        with self._lock:
+            self._pending[key] = ("delete",)
+            self._ensure_worker_locked()
+        self._wake.set()
+
+    def flush(self, timeout: float = 15.0) -> bool:
+        """Request immediate flush and wait until pending writes finish (or timeout)."""
+        deadline = time.monotonic() + max(0.0, timeout)
+        with self._cond:
+            if not self._pending and not self._flushing:
+                return True
+            self._flush_requested = True
+            self._ensure_worker_locked()
+            self._wake.set()
+            while self._pending or self._flushing:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                self._cond.wait(timeout=remaining)
+            return True
+
+    def _run_loop(self) -> None:
+        while True:
+            self._wake.wait()
+            with self._lock:
+                skip_debounce = self._flush_requested
+            if not skip_debounce:
+                time.sleep(self._DEBOUNCE_SECONDS)
+            with self._cond:
+                self._wake.clear()
+                if not self._pending:
+                    self._flush_requested = False
+                    self._cond.notify_all()
+                    continue
+                batch = self._pending
+                self._pending = {}
+                self._flush_requested = False
+                self._flushing = True
+
+            try:
+                self._flush_batch(batch)
+            except Exception as exc:
+                logger.warning("Background PostgreSQL cache sync failed (%d ops dropped): %s", len(batch), exc)
+            finally:
+                with self._cond:
+                    self._flushing = False
+                    self._cond.notify_all()
+
+    def _flush_batch(self, batch: dict[str, tuple[Any, ...]]) -> None:
+        if not batch:
+            return
+        conn = self._connect()
+        try:
+            self._ensure_schema(conn)
+            with conn.cursor() as cur:
+                for key, op in batch.items():
+                    if op[0] == "set":
+                        _, payload_str, expires_at, updated_at = op
+                        cur.execute(
+                            """
+                            INSERT INTO api_cache (cache_key, payload, expires_at, updated_at)
+                            VALUES (%s, %s, %s, %s)
+                            ON CONFLICT(cache_key) DO UPDATE SET
+                                payload = EXCLUDED.payload,
+                                expires_at = EXCLUDED.expires_at,
+                                updated_at = EXCLUDED.updated_at
+                            WHERE EXCLUDED.updated_at >= api_cache.updated_at
+                            """,
+                            (key, payload_str, expires_at, updated_at),
+                        )
+                    elif op[0] == "delete":
+                        cur.execute(
+                            "DELETE FROM api_cache WHERE cache_key = %s",
+                            (key,),
+                        )
+            conn.commit()
+        except Exception:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
+            raise
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+
+    def hydrate_into_sqlite(
+        self,
+        sqlite_connect_fn: Callable[[], sqlite3.Connection],
+        *,
+        max_age_days: int = 30,
+    ) -> int:
+        """Stream recent L2 cache entries from PostgreSQL into local SQLite L1 cache."""
+        cutoff = time.time() - max(1, max_age_days) * 86400.0
+        total_loaded = 0
+        conn = None
+        try:
+            conn = self._connect()
+            self._ensure_schema(conn)
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT cache_key, payload, expires_at, updated_at
+                    FROM api_cache
+                    WHERE updated_at >= %s
+                    """,
+                    (cutoff,),
+                )
+                with sqlite_connect_fn() as sq_conn:
+                    while True:
+                        rows = cur.fetchmany(self._HYDRATE_BATCH_SIZE)
+                        if not rows:
+                            break
+                        sq_rows: list[tuple[str, str, float, float]] = []
+                        for row in rows:
+                            if isinstance(row, dict):
+                                sq_rows.append(
+                                    (
+                                        str(row["cache_key"]),
+                                        str(row["payload"]),
+                                        float(row["expires_at"]),
+                                        float(row["updated_at"]),
+                                    )
+                                )
+                            else:
+                                sq_rows.append(
+                                    (str(row[0]), str(row[1]), float(row[2]), float(row[3]))
+                                )
+                        sq_conn.executemany(
+                            """
+                            INSERT INTO api_cache (cache_key, payload, expires_at, updated_at)
+                            VALUES (?, ?, ?, ?)
+                            ON CONFLICT(cache_key) DO UPDATE SET
+                                payload = excluded.payload,
+                                expires_at = excluded.expires_at,
+                                updated_at = excluded.updated_at
+                            WHERE excluded.updated_at > api_cache.updated_at
+                            """,
+                            sq_rows,
+                        )
+                        total_loaded += len(sq_rows)
+                    sq_conn.commit()
+            return total_loaded
+        except Exception as exc:
+            logger.warning("Remote PostgreSQL cache hydration failed; continuing with local SQLite: %s", exc)
+            return 0
+        finally:
+            if conn is not None:
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+
+def _get_or_create_syncer(
+    db_path: Path,
+    database_url: str,
+    connect_fn: Callable[[], Any] | None = None,
+) -> _PostgresCacheSyncer:
+    norm_url = _normalize_postgres_url(database_url)
+    if connect_fn is not None:
+        # Tests supplying an explicit mock connector get an isolated syncer instance.
+        return _PostgresCacheSyncer(norm_url, connect_fn=connect_fn)
+    key = (str(db_path.resolve()), norm_url)
+    with _SYNCER_REGISTRY_LOCK:
+        existing = _SYNCER_REGISTRY.get(key)
+        if existing is None:
+            existing = _PostgresCacheSyncer(norm_url)
+            _SYNCER_REGISTRY[key] = existing
+        return existing
+
 
 class SQLiteCache:
-    def __init__(self, db_path: Path) -> None:
+    def __init__(
+        self,
+        db_path: Path,
+        *,
+        database_url: str | None = None,
+        enable_remote_sync: bool = True,
+        remote_connect_fn: Callable[[], Any] | None = None,
+    ) -> None:
         self.db_path = db_path
         self._init_db()
+
+        if database_url is None:
+            if os.getenv("PYTEST_CURRENT_TEST") is not None:
+                raw_url = ""
+            else:
+                raw_url = os.getenv("DATABASE_URL", "").strip()
+        else:
+            raw_url = database_url.strip()
+
+        self._remote_syncer: _PostgresCacheSyncer | None = None
+        if enable_remote_sync and raw_url and _is_postgres_url(raw_url):
+            self._remote_syncer = _get_or_create_syncer(
+                self.db_path,
+                raw_url,
+                connect_fn=remote_connect_fn,
+            )
+
+    @property
+    def remote_enabled(self) -> bool:
+        """Return True when L2 PostgreSQL sync/hydration is active."""
+        return self._remote_syncer is not None
+
+    def hydrate_from_remote(self, max_age_days: int = 30) -> int:
+        """Pull recent cache rows from PostgreSQL L2 into local SQLite L1 cache."""
+        if self._remote_syncer is None:
+            return 0
+        return self._remote_syncer.hydrate_into_sqlite(self._connect, max_age_days=max_age_days)
+
+    def flush_remote(self, timeout: float = 15.0) -> bool:
+        """Flush any queued background writes to PostgreSQL L2 cache."""
+        if self._remote_syncer is None:
+            return True
+        return self._remote_syncer.flush(timeout=timeout)
 
     def _connect(self) -> sqlite3.Connection:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(str(self.db_path), timeout=10.0)
         conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA busy_timeout = 5000;")
         return conn
 
     def _init_db(self) -> None:
@@ -147,11 +462,15 @@ class SQLiteCache:
                 (key, payload_str, expires_at, now),
             )
             conn.commit()
+        if self._remote_syncer is not None:
+            self._remote_syncer.enqueue_set(key, payload_str, expires_at, now)
 
     def delete(self, key: str) -> None:
         with self._connect() as conn:
             conn.execute("DELETE FROM api_cache WHERE cache_key = ?", (key,))
             conn.commit()
+        if self._remote_syncer is not None:
+            self._remote_syncer.enqueue_delete(key)
 
     def list_keys_by_prefix(self, prefix: str, suffix: str = "") -> list[str]:
         """Return cached keys starting with ``prefix`` (and optionally ending with ``suffix``)."""

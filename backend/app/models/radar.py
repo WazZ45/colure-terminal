@@ -104,6 +104,7 @@ class RadarResponse(BaseModel):
     window_fallback: bool = False
     scorecard_window_days: int = 45
     scorecard_fallback: bool = False
+    warming_up: bool = False
     summary: RadarSummary
     macro_pulse: RadarMacroPulse | None = None
     upcoming_macro: list[RadarUpcomingMacroItem] = Field(default_factory=list)

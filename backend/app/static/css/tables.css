@@ -161,10 +161,21 @@
 .fundamentals-summary {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-  padding: 12px;
-  background-color: var(--bg-base);
+  gap: 0;
+  padding: 0;
+  background-color: var(--bg-surface-1);
   border-bottom: 1px solid var(--border);
+}
+
+.fundamentals-summary .kpi-board-card {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 11px 14px;
+}
+
+.fundamentals-summary .kpi-board-card + .kpi-board-card {
+  border-left: 1px solid var(--border-subtle);
 }
 
 .fundamentals-split {

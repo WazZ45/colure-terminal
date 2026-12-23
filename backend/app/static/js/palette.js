@@ -22,6 +22,8 @@ export function initCommandPalette(callbacks = {}) {
   if (!modal || !input) return;
 
   if (triggerBtn) {
+    const isMac = /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform || navigator.userAgent || "");
+    triggerBtn.textContent = isMac ? "⌘K" : "Ctrl K";
     triggerBtn.addEventListener("click", () => openCommandPalette());
   }
   if (backdrop) {

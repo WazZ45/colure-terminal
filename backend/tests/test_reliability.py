@@ -973,3 +973,106 @@ def test_upcoming_hydration_drops_past_us_eastern_releases_and_flags_eod_refresh
     assert hydrated.as_of == "2026-12-11"
     assert [i.ticker for i in hydrated.items] == ["MU"]
     assert hydrated.items[0].days_until == 6
+
+
+def test_sqlite_cache_hybrid_l2_hydrate_write_delete_and_fallback(tmp_path: Path) -> None:
+    """Verify SQLiteCache L1+L2 sync hydrates fresher rows, mirrors set/delete, and survives remote outages."""
+    import json
+    import time
+
+    remote_rows: dict[str, tuple[str, float, float]] = {}
+    now = time.time()
+    remote_rows["remote:fresh"] = (json.dumps({"v": "from_pg"}), now + 3600, now)
+    remote_rows["conflict:key"] = (json.dumps({"v": "older_pg"}), now + 3600, now - 100)
+
+    class _FakeCursor:
+        def __init__(self, store: dict[str, tuple[str, float, float]]) -> None:
+            self._store = store
+            self._rows: list[tuple[str, str, float, float]] = []
+
+        def __enter__(self) -> "_FakeCursor":
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+        def execute(self, sql: str, params: tuple[Any, ...] = ()) -> None:
+            norm = " ".join(sql.split()).upper()
+            if norm.startswith("CREATE "):
+                return
+            if norm.startswith("SELECT CACHE_KEY, PAYLOAD"):
+                cutoff = float(params[0]) if params else 0.0
+                self._rows = [
+                    (k, v[0], v[1], v[2])
+                    for k, v in self._store.items()
+                    if v[2] >= cutoff
+                ]
+            elif norm.startswith("INSERT INTO API_CACHE"):
+                k, payload_str, exp, upd = params
+                existing = self._store.get(str(k))
+                if existing is None or float(upd) >= existing[2]:
+                    self._store[str(k)] = (str(payload_str), float(exp), float(upd))
+            elif norm.startswith("DELETE FROM API_CACHE"):
+                self._store.pop(str(params[0]), None)
+
+        def fetchmany(self, size: int) -> list[tuple[str, str, float, float]]:
+            batch = self._rows[:size]
+            self._rows = self._rows[size:]
+            return batch
+
+    class _FakeConn:
+        def __init__(self, store: dict[str, tuple[str, float, float]]) -> None:
+            self._store = store
+
+        def cursor(self) -> _FakeCursor:
+            return _FakeCursor(self._store)
+
+        def commit(self) -> None:
+            return None
+
+        def rollback(self) -> None:
+            return None
+
+        def close(self) -> None:
+            return None
+
+    db_path = tmp_path / "hybrid.sqlite3"
+    cache = SQLiteCache(
+        db_path,
+        database_url="postgresql://user:pass@example.neon.tech/db",
+        remote_connect_fn=lambda: _FakeConn(remote_rows),
+    )
+    assert cache.remote_enabled is True
+
+    # Seed a fresher local conflict entry before hydrating
+    cache.set("conflict:key", {"v": "newer_local"}, ttl_seconds=3600)
+    assert cache.flush_remote(timeout=5.0) is True
+    # Reset remote conflict entry back to older timestamp to ensure hydrate doesn't overwrite newer local
+    remote_rows["conflict:key"] = (json.dumps({"v": "older_pg"}), now + 3600, now - 500)
+
+    loaded = cache.hydrate_from_remote()
+    assert loaded == 2
+    assert cache.get("remote:fresh") == {"v": "from_pg"}
+    assert cache.get("conflict:key") == {"v": "newer_local"}
+
+    # Async write-through & delete mirrored on flush
+    cache.set("local:new", {"ok": True}, ttl_seconds=3600)
+    cache.delete("remote:fresh")
+    assert cache.flush_remote(timeout=5.0) is True
+    assert "local:new" in remote_rows
+    assert json.loads(remote_rows["local:new"][0]) == {"ok": True}
+    assert "remote:fresh" not in remote_rows
+
+    # Remote failure degrades gracefully without breaking local SQLite reads/writes
+    def _boom() -> Any:
+        raise RuntimeError("Neon unreachable")
+
+    broken_cache = SQLiteCache(
+        tmp_path / "broken.sqlite3",
+        database_url="postgresql://user:pass@example.neon.tech/db",
+        remote_connect_fn=_boom,
+    )
+    assert broken_cache.hydrate_from_remote() == 0
+    broken_cache.set("still:works", {"x": 1}, ttl_seconds=3600)
+    assert broken_cache.flush_remote(timeout=5.0) is True
+    assert broken_cache.get("still:works") == {"x": 1}

@@ -11,16 +11,17 @@
   margin: 0 auto;
 }
 
-/* --- Multi-Watchlist Header & Selector Bar --- */
+/* --- Multi-Watchlist Header & Selector Bar (Flat on canvas) --- */
 .wl-header-bar {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 11px 14px;
-  background-color: var(--bg-surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--card-shadow), var(--surface-highlight);
+  padding: 2px 0 12px;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .wl-header-row {
@@ -144,12 +145,12 @@
 
 .wl-meta-badge {
   font-size: 11px;
-  font-weight: 600;
-  color: var(--text-secondary);
-  background-color: var(--bg-input);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  padding: 3px 10px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
   white-space: nowrap;
 }
 
@@ -244,8 +245,7 @@
   border-radius: var(--radius-md);
   background-color: var(--bg-surface-1);
   border: 1px solid var(--border);
-  border-left: 3px solid var(--accent-pill-bg);
-  box-shadow: var(--card-shadow);
+  box-shadow: none;
 }
 
 .wl-guest-copy {
@@ -261,11 +261,11 @@
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  padding: 2px 7px;
-  border-radius: var(--radius-pill);
-  background-color: var(--amber-bg);
-  border: 1px solid var(--amber-border);
-  color: var(--amber);
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
+  border: none;
+  color: var(--text-muted);
   white-space: nowrap;
 }
 
@@ -293,26 +293,26 @@
 .wl-upcoming-pill {
   display: inline-flex;
   align-items: center;
-  height: 24px;
-  padding: 0 9px;
+  height: auto;
+  padding: 0;
   font-size: 11px;
-  font-weight: 700;
-  border-radius: var(--radius-pill);
-  background-color: var(--bg-input);
-  border: 1px solid var(--border);
+  font-weight: 600;
+  border-radius: 0;
+  background-color: transparent;
+  border: none;
   color: var(--text-secondary);
   white-space: nowrap;
 }
 
 .wl-upcoming-pill.is-near {
-  background-color: var(--amber-bg);
-  border-color: var(--amber-border);
+  background-color: transparent;
+  border: none;
   color: var(--amber);
 }
 
 .wl-upcoming-pill.is-urgent {
-  background-color: var(--neg-bg);
-  border-color: var(--neg-border);
+  background-color: transparent;
+  border: none;
   color: var(--neg);
 }
 
@@ -355,18 +355,18 @@
   opacity: 0.75;
 }
 
-/* --- Quick Add Ticker + Filter Action Bar --- */
+/* --- Quick Add Ticker + Filter Action Bar (Flat on canvas) --- */
 .wl-action-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 10px 14px;
-  padding: 10px 14px;
-  background-color: var(--bg-surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--card-shadow), var(--surface-highlight);
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .wl-add-form {
@@ -544,7 +544,7 @@
 
 .wl-row:hover td:first-child {
   background-color: var(--bg-surface-2);
-  box-shadow: inset 2px 0 0 var(--amber), inset -1px 0 0 var(--border);
+  box-shadow: inset -1px 0 0 var(--border);
 }
 
 .wl-ticker-cell {
@@ -600,19 +600,19 @@
 .wl-chg-pill {
   font-size: 10.5px;
   font-weight: 700;
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  background-color: var(--bg-surface-2);
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
   color: var(--text-secondary);
 }
 
 .wl-chg-pill.pos {
-  background-color: var(--pos-bg);
+  background-color: transparent;
   color: var(--pos);
 }
 
 .wl-chg-pill.neg {
-  background-color: var(--neg-bg);
+  background-color: transparent;
   color: var(--neg);
 }
 
@@ -629,21 +629,21 @@
 }
 
 .wl-dday-pill {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: var(--radius-pill);
-  background-color: var(--bg-surface-2);
-  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--text-muted);
 }
 
 .wl-dday-pill.dday-urgent {
-  background-color: var(--neg-bg);
+  background-color: transparent;
   color: var(--neg);
 }
 
 .wl-dday-pill.dday-near {
-  background-color: var(--amber-bg);
+  background-color: transparent;
   color: var(--amber);
 }
 

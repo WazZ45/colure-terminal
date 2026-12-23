@@ -24,7 +24,7 @@ from app.api.v1.earnings import get_earnings_service, router as earnings_router
 from app.api.v1.fundamentals import router as fundamentals_router
 from app.api.v1.legal_pages import router as legal_pages_router
 from app.api.v1.logos import router as logos_router
-from app.api.v1.macro import router as macro_router
+from app.api.v1.macro import get_macro_service, router as macro_router
 from app.api.v1.macro_cards import router as macro_cards_router
 from app.api.v1.radar import router as radar_router
 from app.api.v1.watchlists import router as watchlists_router
@@ -34,6 +34,7 @@ from app.models.earnings import HealthResponse
 from app.services.macro_service import MACRO_ASSET_PATTERN, SUPPORTED_EVENT_TYPES
 from app.services.providers.yahoo_direct import warmup_yahoo_direct_crumb
 from app.services.rust_bridge import get_rust_engine
+from app.services.warmup import mark_warmup_finished, mark_warmup_started, set_warmup_phase
 from app.services.seo import (
     build_robots_txt,
     build_seo_context,
@@ -62,33 +63,50 @@ def _warmup_yfinance_session() -> None:
 
 
 def _startup_background_warmup() -> None:
-    """Pre-establish Yahoo crumb and politely warm cold SQLite cache for Screener & Quick Watch."""
+    """Radar-first background warmup: Yahoo crumb -> Radar equities -> Macro Pulse -> Directory -> SEC bulk."""
     from app.services.memory import trim_process_memory
 
     try:
-        _warmup_yfinance_session()
-    except Exception as exc:
-        logger.warning("Startup Yahoo crumb warm-up failed: %s", exc)
-    try:
-        count = get_earnings_service().warm_market_directory()
-        logger.info("Startup Nasdaq market directory warm-up complete (%d equities)", count)
-    except Exception as exc:
-        logger.warning("Startup market directory warm-up failed: %s", exc)
-    trim_process_memory()
-    try:
-        from app.services.sec_bulk_frames import warm_sec_bulk_fundamentals
+        try:
+            _warmup_yfinance_session()
+        except Exception as exc:
+            logger.warning("Startup Yahoo crumb warm-up failed: %s", exc)
+        try:
+            set_warmup_phase("warming_radar")
+            summary = get_earnings_service().prewarm_cold_cache()
+            logger.info("Startup cold-cache pre-warm complete: %s", summary)
+        except Exception as exc:
+            logger.warning("Startup cold-cache pre-warm failed: %s", exc)
+        trim_process_memory()
+        try:
+            set_warmup_phase("warming_macro")
+            macro_summary = get_macro_service().prewarm_radar_macro()
+            logger.info("Startup SPY macro pulse warm-up complete: %s", macro_summary)
+        except Exception as exc:
+            logger.warning("Startup macro pulse warm-up failed: %s", exc)
+        trim_process_memory()
+        try:
+            set_warmup_phase("warming_directory")
+            count = get_earnings_service().warm_market_directory()
+            logger.info("Startup Nasdaq market directory warm-up complete (%d equities)", count)
+        except Exception as exc:
+            logger.warning("Startup market directory warm-up failed: %s", exc)
+        trim_process_memory()
+        try:
+            set_warmup_phase("warming_fundamentals")
+            from app.services.sec_bulk_frames import warm_sec_bulk_fundamentals
 
-        bulk_cnt = warm_sec_bulk_fundamentals(get_earnings_service().cache)
-        logger.info("Startup SEC bulk fundamentals warm-up complete (%d tickers)", bulk_cnt)
-    except Exception as exc:
-        logger.warning("Startup SEC bulk fundamentals warm-up failed: %s", exc)
-    trim_process_memory()
-    try:
-        summary = get_earnings_service().prewarm_cold_cache()
-        logger.info("Startup cold-cache pre-warm complete: %s", summary)
-    except Exception as exc:
-        logger.warning("Startup cold-cache pre-warm failed: %s", exc)
-    trim_process_memory()
+            bulk_cnt = warm_sec_bulk_fundamentals(get_earnings_service().cache)
+            logger.info("Startup SEC bulk fundamentals warm-up complete (%d tickers)", bulk_cnt)
+        except Exception as exc:
+            logger.warning("Startup SEC bulk fundamentals warm-up failed: %s", exc)
+        trim_process_memory()
+        try:
+            get_earnings_service().cache.flush_remote(timeout=15.0)
+        except Exception as exc:
+            logger.warning("Startup remote L2 cache flush failed: %s", exc)
+    finally:
+        mark_warmup_finished()
 
 
 def _resolve_public_base_url(request: Request) -> str:
@@ -143,6 +161,15 @@ def _assert_persistent_db_guardrail() -> None:
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     _assert_persistent_db_guardrail()
     if os.getenv("PYTEST_CURRENT_TEST") is None and os.getenv("CATALYST_DISABLE_WARMUP") != "1":
+        mark_warmup_started("hydrating_remote")
+        hydrated = 0
+        try:
+            hydrated = get_earnings_service().cache.hydrate_from_remote()
+            if hydrated > 0:
+                logger.info("Boot L2 cache hydration complete (%d rows loaded from PostgreSQL)", hydrated)
+        except Exception as exc:
+            logger.warning("Boot L2 cache hydration skipped: %s", exc)
+        set_warmup_phase("warming_radar", hydrated_rows=hydrated)
         threading.Thread(
             target=_startup_background_warmup,
             name="catalyst-warmup",

@@ -37,7 +37,7 @@
   background-color: var(--bg-surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  box-shadow: var(--surface-highlight);
+  box-shadow: none;
 }
 
 .th-left,
@@ -108,48 +108,56 @@
 }
 
 .status-tag {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  padding: 2px 6px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 0 3px;
+  border-radius: 0;
+  border: none;
+  background-color: transparent;
   text-transform: uppercase;
 }
 
 .status-live {
   color: var(--pos);
-  border-color: var(--pos-border);
-  background-color: var(--pos-bg);
+  border: none;
+  background-color: transparent;
 }
 
 .status-cached {
-  color: var(--text-secondary);
-  border-color: var(--border-strong);
-  background-color: var(--bg-surface-2);
+  color: var(--text-muted);
+  border: none;
+  background-color: transparent;
 }
 
-/* BoardUI Hero KPI Cards (4 Spacious Stat Cards with Embedded Micro-Charts) */
+/* Unified Hairline KPI Strip */
 .kpi-board-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
+  gap: 0;
+  background-color: var(--bg-surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  overflow: hidden;
   min-width: 0;
   max-width: 100%;
 }
 
 .kpi-board-card {
-  background-color: var(--bg-surface-1);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  box-shadow: var(--surface-highlight);
-  padding: 11px 13px 12px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 12px 15px;
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
   max-width: 100%;
-  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.kpi-board-card + .kpi-board-card {
+  border-left: 1px solid var(--border-subtle);
 }
 
 .kpi-val-row {
@@ -160,13 +168,9 @@
   min-width: 0;
 }
 
-.kpi-board-card:hover {
-  border-color: var(--border-strong);
-}
-
 .kpi-board-card.metric-accent {
-  border-color: rgba(229, 169, 59, 0.34);
-  box-shadow: var(--surface-highlight), inset 0 2px 0 rgba(229, 169, 59, 0.55);
+  border-color: transparent;
+  box-shadow: none;
 }
 
 .kpi-board-body {
@@ -241,7 +245,7 @@
   background-color: var(--bg-surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
-  box-shadow: var(--surface-highlight);
+  box-shadow: none;
   overflow: hidden;
   min-width: 0;
   max-width: 100%;
@@ -272,14 +276,14 @@
 }
 
 .pro-strip-badge {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.08em;
-  color: var(--amber);
-  background-color: var(--amber-bg);
-  border: 1px solid var(--amber-border);
-  border-radius: 4px;
-  padding: 1px 6px;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
   flex-shrink: 0;
 }
 
@@ -360,7 +364,7 @@
 }
 
 .metric-cell.metric-accent {
-  box-shadow: inset 2px 0 0 var(--amber);
+  box-shadow: none;
 }
 
 .metric-head {
