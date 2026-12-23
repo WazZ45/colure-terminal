@@ -9,7 +9,6 @@ import { bindEarningsTableSort, initProMetricsToggle, loadEarningsReport, loadUp
 import { bindFundamentalsTableSort, loadFundamentals } from "./js/fundamentals.js";
 import { checkHealth, renderMarketStatusClock } from "./js/health.js";
 import { loadSavedLang, setLang, t } from "./js/i18n.js";
-import { exportEarningsHeroIcs } from "./js/ics.js";
 import { closeLegalModal, initLegalModal, isLegalModalOpen } from "./js/legal.js";
 import { bindMacroTableSort, loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./js/macro.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./js/palette.js";
@@ -367,10 +366,9 @@ function init() {
     });
   });
 
-  // Card Preview & Viral Share Modal + Hero ICS Export
+  // Card Preview & Viral Share Modal
   $("earnings-share-btn")?.addEventListener("click", openCardModal);
   $("macro-share-btn")?.addEventListener("click", openCardModal);
-  $("earnings-ics-btn")?.addEventListener("click", () => exportEarningsHeroIcs(state.currentReport));
   $("modal-copy-url-btn")?.addEventListener("click", () => copyShareUrl($("modal-copy-url-btn")));
   $("modal-copy-png-btn")?.addEventListener("click", () => copyCardPngToClipboard($("modal-copy-png-btn")));
   $("modal-share-x-btn")?.addEventListener("click", openShareOnX);
@@ -766,6 +764,11 @@ function init() {
     btn.addEventListener("click", () => setRadarScorecardFilter(btn.dataset.scFilter));
   });
   $("radar-refresh-btn")?.addEventListener("click", () => loadRadar(true));
+  $("radar-share-btn")?.addEventListener("click", openCardModal);
+  const radarDownloadCardBtn = $("radar-download-card-btn");
+  if (radarDownloadCardBtn) {
+    radarDownloadCardBtn.addEventListener("click", (e) => handleCardPngDownload(e, radarDownloadCardBtn));
+  }
   $("radar-retry-btn")?.addEventListener("click", () => loadRadar(true));
   $("radar-goto-screener-btn")?.addEventListener("click", () => setTab("screener", { historyMode: "push" }));
 

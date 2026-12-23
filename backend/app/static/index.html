@@ -218,6 +218,8 @@
               <button type="button" class="seg-btn" data-radar-window="0" aria-pressed="false" data-i18n="radar.win_all">All</button>
             </div>
             <span id="radar-meta-badge" class="radar-meta-badge" data-i18n="radar.meta_loading">Loading...</span>
+            <button type="button" id="radar-share-btn" class="radar-btn" disabled data-i18n="share.btn">Share</button>
+            <a id="radar-download-card-btn" class="radar-btn disabled" href="#" aria-disabled="true" tabindex="-1" data-i18n="topbar.export_png">Export PNG</a>
             <button type="button" id="radar-refresh-btn" class="radar-btn" data-i18n="radar.refresh">Refresh</button>
           </div>
         </div>
@@ -600,19 +602,6 @@
                 <span id="hero-cache-badge" class="status-tag status-live mono">LIVE</span>
                 <button type="button" class="btn btn-ghost btn-xs" id="refresh-btn" title="Bypass cache and fetch fresh data" data-i18n="common.refresh" data-i18n-title="common.refresh_title">
                   Refresh
-                </button>
-                <button
-                  type="button"
-                  id="earnings-ics-btn"
-                  class="btn btn-ghost btn-xs ics-action-btn hidden"
-                  disabled
-                  title="Add earnings to calendar (.ics)"
-                  aria-label="Add earnings to calendar (.ics)"
-                >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
-                  </svg>
-                  <span data-i18n="ics.add_btn">Add .ics</span>
                 </button>
                 <button
                   type="button"
@@ -2248,6 +2237,19 @@
         <div class="seg-group auth-mode-tabs" role="group">
           <button type="button" id="auth-tab-login" class="seg-btn active" data-auth-mode="login" aria-pressed="true" data-i18n="auth.sign_in">Sign In</button>
           <button type="button" id="auth-tab-register" class="seg-btn" data-auth-mode="register" aria-pressed="false" data-i18n="auth.create_account">Create Account</button>
+        </div>
+
+        <div id="auth-google-section" class="auth-oauth-section hidden">
+          <button type="button" id="auth-google-btn" class="btn auth-google-btn">
+            <svg class="auth-google-icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+            </svg>
+            <span data-i18n="auth.continue_google">Continue with Google</span>
+          </button>
+          <div class="auth-divider"><span data-i18n="auth.or_divider">or</span></div>
         </div>
 
         <form id="auth-form" class="auth-form" novalidate>

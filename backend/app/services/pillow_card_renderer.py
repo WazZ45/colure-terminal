@@ -11,12 +11,15 @@ from __future__ import annotations
 from collections.abc import Mapping
 from datetime import datetime
 from functools import lru_cache
+import hashlib
 from io import BytesIO
 import math
 from pathlib import Path
 from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
+
+from app.api.v1.logos import _FALLBACK_PALETTE, get_cached_logo_png_bytes, prefetch_logo_pngs
 
 # ---------------------------------------------------------------------------
 # Canvas & Institutional Color System (BoardUI x Kobra Dark)
@@ -344,8 +347,159 @@ def _encode_png(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
+def _hex_to_rgb(hex_str: str) -> RGB:
+    cleaned = hex_str.strip().lstrip("#")
+    if len(cleaned) != 6:
+        return TEXT_SECONDARY
+    try:
+        return (int(cleaned[0:2], 16), int(cleaned[2:4], 16), int(cleaned[4:6], 16))
+    except ValueError:
+        return TEXT_SECONDARY
+
+
+def _get_card_palette(theme: str = "light") -> dict[str, RGB]:
+    is_dark = str(theme or "light").strip().lower() == "dark"
+    if is_dark:
+        return {
+            "is_dark": (1, 1, 1),
+            "bg": (11, 16, 27),
+            "surface": (17, 24, 39),
+            "plot_bg": (14, 20, 34),
+            "divider": (35, 48, 70),
+            "grid": (26, 36, 54),
+            "zero": (74, 92, 122),
+            "ink": (241, 245, 249),
+            "secondary": (148, 163, 184),
+            "muted": (110, 128, 155),
+            "dim": (86, 102, 128),
+            "pos": (38, 184, 130),
+            "neg": (224, 82, 104),
+            "amber": (245, 158, 11),
+            "iv_band": _blend((245, 158, 11), (11, 16, 27), 0.09),
+            "logo_tile": (246, 248, 251),
+            "logo_border": (45, 58, 82),
+        }
+    return {
+        "is_dark": (0, 0, 0),
+        "bg": (255, 255, 255),
+        "surface": (248, 250, 252),
+        "plot_bg": (250, 251, 253),
+        "divider": (226, 232, 240),
+        "grid": (237, 242, 247),
+        "zero": (148, 163, 184),
+        "ink": (15, 23, 42),
+        "secondary": (71, 85, 105),
+        "muted": (100, 116, 139),
+        "dim": (148, 163, 184),
+        "pos": (5, 150, 105),
+        "neg": (225, 29, 72),
+        "amber": (217, 119, 6),
+        "iv_band": _blend((245, 158, 11), (255, 255, 255), 0.10),
+        "logo_tile": (248, 250, 252),
+        "logo_border": (226, 232, 240),
+    }
+
+
+def _draw_editorial_footer(draw: ImageDraw.ImageDraw, left_note: str, pal: dict[str, RGB]) -> None:
+    pad_x = 96
+    y_line = 1234
+    cy = 1274
+    draw.line([(pad_x, y_line), (CARD_WIDTH - pad_x, y_line)], fill=pal["divider"], width=2)
+    _draw_text_vcenter(draw, pad_x, cy, left_note, _get_font("sans_reg", 21), pal["muted"], anchor_x="l")
+    _draw_text_vcenter(draw, CARD_WIDTH - pad_x, cy, "colure.", _get_font("sans_bold", 32), pal["ink"], anchor_x="r")
+
+
+def _draw_company_logo(
+    img: Image.Image,
+    draw: ImageDraw.ImageDraw,
+    ticker: str,
+    x: int,
+    y: int,
+    size: int,
+    radius: int,
+    *,
+    logo_png: bytes | None = None,
+    palette: dict[str, RGB] | None = None,
+) -> None:
+    """Composite a crisp anti-aliased rounded company logo PNG onto `img`, or a monogram fallback."""
+    pal = palette or _get_card_palette("dark")
+    is_dark = pal["is_dark"][0] == 1
+    sym = str(ticker or "?").strip().upper() or "?"
+    tile_rgb = pal["logo_tile"]
+    border_rgb = pal["logo_border"]
+
+    if logo_png:
+        try:
+            with Image.open(BytesIO(logo_png)) as raw_logo:
+                logo_rgba = raw_logo.convert("RGBA")
+                tile = Image.new("RGBA", (size, size), (tile_rgb[0], tile_rgb[1], tile_rgb[2], 255))
+                pad = max(5, size // 9)
+                max_inner = max(8, size - pad * 2)
+                logo_rgba.thumbnail((max_inner, max_inner), Image.Resampling.LANCZOS)
+                paste_x = (size - logo_rgba.width) // 2
+                paste_y = (size - logo_rgba.height) // 2
+                tile.paste(logo_rgba, (paste_x, paste_y), logo_rgba)
+
+                mask_hi = Image.new("L", (size * 2, size * 2), 0)
+                ImageDraw.Draw(mask_hi).rounded_rectangle(
+                    [0, 0, size * 2 - 1, size * 2 - 1],
+                    radius=radius * 2,
+                    fill=255,
+                )
+                mask = mask_hi.resize((size, size), Image.Resampling.LANCZOS)
+                img.paste(tile.convert("RGB"), (x, y), mask)
+                draw.rounded_rectangle(
+                    [x, y, x + size - 1, y + size - 1],
+                    radius=radius,
+                    outline=border_rgb,
+                    width=2,
+                )
+                return
+        except Exception:
+            pass
+
+    digest = hashlib.sha256(sym.encode("ascii", errors="ignore")).digest()
+    fg_hex, bg_hex = _FALLBACK_PALETTE[digest[0] % len(_FALLBACK_PALETTE)]
+    fg_rgb = _hex_to_rgb(fg_hex)
+    bg_rgb = _blend(fg_rgb, pal["surface"], 0.22) if is_dark else _hex_to_rgb(bg_hex)
+    bd_rgb = _blend(fg_rgb, pal["divider"], 0.45) if is_dark else _blend(fg_rgb, bg_rgb, 0.18)
+    draw.rounded_rectangle(
+        [x, y, x + size - 1, y + size - 1],
+        radius=radius,
+        fill=bg_rgb,
+        outline=bd_rgb,
+        width=2,
+    )
+    label = sym[:4]
+    if len(label) <= 2:
+        f_sz = max(16, int(size * 0.36))
+    elif len(label) == 3:
+        f_sz = max(14, int(size * 0.29))
+    else:
+        f_sz = max(12, int(size * 0.23))
+    _draw_text_vcenter(
+        draw,
+        x + size / 2.0,
+        y + size / 2.0,
+        label,
+        _get_font("mono_bold", f_sz),
+        fg_rgb,
+        anchor_x="m",
+    )
+
+
+def _fmt_editorial_date(iso: str | None) -> str:
+    if not iso or iso == "TBD":
+        return ""
+    try:
+        dt = datetime.strptime(str(iso), "%Y-%m-%d")
+        return dt.strftime("%b %d, %Y")
+    except ValueError:
+        return str(iso)
+
+
 # ---------------------------------------------------------------------------
-# 1. Earnings Memory Card Renderer (2400 x 1350)
+# 1. Earnings Memory Card Renderer (2400 x 1350 · Clean Editorial Print)
 # ---------------------------------------------------------------------------
 
 
@@ -354,7 +508,10 @@ def _draw_earnings_bar_chart(
     box: tuple[int, int, int, int],
     events_chrono: list[dict[str, Any]],
     implied_move: float | None,
+    *,
+    palette: dict[str, RGB] | None = None,
 ) -> None:
+    pal = palette or _get_card_palette("light")
     x1, y1, x2, y2 = box
     if not events_chrono:
         _draw_text_vcenter(
@@ -362,16 +519,16 @@ def _draw_earnings_bar_chart(
             (x1 + x2) / 2.0,
             (y1 + y2) / 2.0,
             "No historical earnings events available",
-            _get_font("sans_reg", 28),
-            TEXT_MUTED,
+            _get_font("sans_reg", 30),
+            pal["muted"],
             anchor_x="m",
         )
         return
 
-    pad_l = 104
-    pad_r = 166 if (implied_move is not None and implied_move > 0) else 34
+    pad_l = 96
+    pad_r = 166 if (implied_move is not None and implied_move > 0) else 24
     pad_t = 44
-    pad_b = 64
+    pad_b = 62
 
     plot_l = x1 + pad_l
     plot_r = x2 - pad_r
@@ -392,24 +549,22 @@ def _draw_earnings_bar_chart(
         step = 5.0
     else:
         step = 2.0
-    y_lim = max(step * 2.0, math.ceil((max_abs * 1.15) / step) * step)
+    y_lim = max(step * 2.0, math.ceil((max_abs * 1.16) / step) * step)
 
     def y_of(v: float) -> float:
         return plot_t + (y_lim - v) / (2.0 * y_lim) * plot_h
 
     zero_y = y_of(0.0)
 
-    # Amber IV implied move shaded band (drawn underneath gridlines and bars)
+    # Soft implied-move expected band underneath gridlines and bars
     if implied_move is not None and implied_move > 0:
-        y_top = y_of(implied_move)
-        y_bot = y_of(-implied_move)
         draw.rectangle(
-            [plot_l, y_top, plot_r, y_bot],
-            fill=_blend(AMBER, BG_CARD, 0.075),
+            [plot_l, y_of(implied_move), plot_r, y_of(-implied_move)],
+            fill=pal["iv_band"],
         )
 
-    # Horizontal gridlines + y-axis ticks
-    font_y = _get_font("mono_reg", 20)
+    # Clean horizontal gridlines + crisp zero axis
+    font_y = _get_font("mono_reg", 21)
     tick_count = int(round(y_lim / step))
     for k in range(-tick_count, tick_count + 1):
         tick = k * step
@@ -417,34 +572,32 @@ def _draw_earnings_bar_chart(
         is_zero = k == 0
         draw.line(
             [(plot_l, yy), (plot_r, yy)],
-            fill=ZERO_LINE if is_zero else GRID_LINE,
+            fill=pal["zero"] if is_zero else pal["grid"],
             width=3 if is_zero else 2,
         )
         lbl = "0%" if is_zero else f"{int(round(tick)):+d}%"
-        _draw_text_vcenter(draw, plot_l - 16, yy, lbl, font_y, TEXT_DIM, anchor_x="r")
+        _draw_text_vcenter(draw, plot_l - 20, yy, lbl, font_y, pal["muted"], anchor_x="r")
 
-    # Dashed amber IV lines + right-edge labels
+    # Dashed implied move bounds + right-edge labels
     if implied_move is not None and implied_move > 0:
         y_top = y_of(implied_move)
         y_bot = y_of(-implied_move)
-        _draw_dashed_hline(draw, plot_l, plot_r, y_top, AMBER, width=3, dash=14, gap=10)
-        _draw_dashed_hline(draw, plot_l, plot_r, y_bot, AMBER, width=3, dash=14, gap=10)
-
-        font_iv = _get_font("mono_bold", 21)
-        _draw_text_vcenter(draw, plot_r + 14, y_top, f"+{implied_move:.1f}% IV", font_iv, AMBER, anchor_x="l")
-        _draw_text_vcenter(draw, plot_r + 14, y_bot, f"-{implied_move:.1f}% IV", font_iv, AMBER, anchor_x="l")
+        _draw_dashed_hline(draw, plot_l, plot_r, y_top, pal["amber"], width=3, dash=14, gap=10)
+        _draw_dashed_hline(draw, plot_l, plot_r, y_bot, pal["amber"], width=3, dash=14, gap=10)
+        font_iv = _get_font("mono_bold", 22)
+        _draw_text_vcenter(draw, plot_r + 18, y_top, f"+{implied_move:.1f}% IV", font_iv, pal["amber"], anchor_x="l")
+        _draw_text_vcenter(draw, plot_r + 18, y_bot, f"-{implied_move:.1f}% IV", font_iv, pal["amber"], anchor_x="l")
 
     n = len(events_chrono)
     slot_w = plot_w / n
-    bar_w = min(72.0, max(20.0, slot_w * 0.62))
+    bar_w = min(104.0, max(28.0, slot_w * 0.60))
     peak_idx = max(range(n), key=lambda idx: abs(values[idx])) if n >= 4 else -1
 
-    val_font_size = 18 if n >= 15 else (20 if n >= 11 else 22)
+    val_font_size = 20 if n >= 15 else (23 if n >= 11 else 25)
     font_val = _get_font("mono_bold", val_font_size)
-    x_font_size = 17 if n >= 15 else (19 if n >= 11 else 21)
+    x_font_size = 18 if n >= 15 else (21 if n >= 11 else 22)
     font_x = _get_font("sans_reg", x_font_size)
 
-    # Determine x-axis label indices without colliding last two labels
     if n <= 12:
         labeled_x = set(range(n))
     else:
@@ -463,69 +616,66 @@ def _draw_earnings_bar_chart(
         yv = y_of(v)
         by1 = min(yv, zero_y)
         by2 = max(yv, zero_y)
-        if by2 - by1 < 5.0:
+        if by2 - by1 < 6.0:
             if v >= 0:
-                by1 = zero_y - 5.0
+                by1 = zero_y - 6.0
                 by2 = zero_y
             else:
                 by1 = zero_y
-                by2 = zero_y + 5.0
+                by2 = zero_y + 6.0
 
         is_pos = v >= 0
         exceeds = implied_move is not None and abs(v) > implied_move
-        base_col = EMERALD if is_pos else ROSE
-        fill_col = base_col if (exceeds or i == peak_idx) else _blend(base_col, BG_CARD, 0.82)
+        base_col = pal["pos"] if is_pos else pal["neg"]
+        fill_col = base_col if (exceeds or i == peak_idx or implied_move is None) else _blend(base_col, pal["bg"], 0.78)
 
         corners = (True, True, False, False) if is_pos else (False, False, True, True)
-        rad = min(7, int(bar_w / 4), max(2, int((by2 - by1) / 2)))
+        rad = min(8, int(bar_w / 4), max(2, int((by2 - by1) / 2)))
         draw.rounded_rectangle(
             [bx1, by1, bx2, by2],
             radius=rad,
             fill=fill_col,
-            outline=_blend(TEXT_PRIMARY, fill_col, 0.35) if i == peak_idx else None,
-            width=2 if i == peak_idx else 0,
             corners=corners,
         )
 
-        # Crisp value label with charcoal stroke halo
+        # Clean tabular value label above/below bar
         val_txt = f"{v:+.1f}%"
-        ly = (by1 - 18.0) if is_pos else (by2 + 18.0)
-        ly = max(y1 + 16.0, min(plot_b - 8.0, ly))
-        v_color = EMERALD_BRIGHT if is_pos else ROSE_BRIGHT
+        ly = (by1 - 24.0) if is_pos else (by2 + 24.0)
+        ly = max(y1 + 18.0, min(plot_b - 10.0, ly))
         _draw_text_vcenter(
             draw,
             cx,
             ly,
             val_txt,
             font_val,
-            v_color,
+            base_col,
             anchor_x="m",
             stroke_width=4,
-            stroke_fill=BG_CARD,
+            stroke_fill=pal["bg"],
         )
 
-        # Quarter label on x-axis
         if i in labeled_x:
             q_lbl = _short_date(str(ev.get("earnings_date") or ""))
-            _draw_text_vcenter(draw, cx, plot_b + 30.0, q_lbl, font_x, TEXT_MUTED, anchor_x="m")
+            _draw_text_vcenter(draw, cx, plot_b + 34.0, q_lbl, font_x, pal["secondary"], anchor_x="m")
 
 
-def render_earnings_card_png_pillow(report: Mapping[str, Any] | Any) -> bytes:
-    """Render an EarningsReportResponse (dict or Pydantic model) to 2400x1350 retina PNG bytes."""
-    from app.services.card_renderer import build_editorial_hook
-
+def render_earnings_card_png_pillow(
+    report: Mapping[str, Any] | Any,
+    *,
+    theme: str = "light",
+) -> bytes:
+    """Render a calm, Swiss-editorial 2400x1350 Earnings Memory PNG card (light or dark)."""
+    pal = _get_card_palette(theme)
     data = _normalize_report(report)
     raw_ticker = str(data.get("ticker") or "N/A").strip().upper()
     company_name = str(data.get("company_name") or "").strip()
     spot = data.get("spot_price")
-    spot_str = f"${float(spot):,.2f}" if spot is not None else "N/A"
+    spot_f = float(spot) if spot is not None else None
+    spot_str = f"${spot_f:,.2f}" if spot_f is not None else "N/A"
     as_of = str(data.get("as_of") or "N/A").strip()
 
     s: dict[str, Any] = dict(data.get("summary") or {})
     opt: dict[str, Any] = dict(data.get("options_implied") or {})
-    greeks: dict[str, Any] | None = (
-        dict(opt["atm_greeks"]) if isinstance(opt.get("atm_greeks"), Mapping) else None
-    )
     events: list[dict[str, Any]] = list(data.get("events") or [])
     events_chrono = list(reversed(events))
 
@@ -535,14 +685,14 @@ def render_earnings_card_png_pillow(report: Mapping[str, Any] | Any) -> bytes:
     display_implied_f = float(display_implied) if display_implied is not None else None
     implied_title = "PURE IMPLIED MOVE" if pure_iv_move is not None else "IMPLIED MOVE"
 
-    dte = opt.get("dte_days")
-    exp_date = opt.get("selected_expiry")
-    next_earn = str(opt.get("next_earnings_date") or "TBD")
-    atm_strike = opt.get("atm_strike")
-    straddle = opt.get("straddle_price")
-    straddle_pct = opt.get("straddle_pct")
-    post_iv = opt.get("post_earnings_atm_iv")
+    next_earn_raw = str(opt.get("next_earnings_date") or "").strip()
+    next_earn_fmt = _fmt_editorial_date(next_earn_raw)
     val_tag = str(opt.get("valuation_vs_history") or "N/A")
+
+    avg_real = s.get("avg_realized_move_pct")
+    avg_real_f = float(avg_real) if avg_real is not None else None
+    med_real = s.get("median_realized_move_pct")
+    peak_v = max((abs(float(e.get("day1_move_pct") or 0.0)) for e in events), default=None)
 
     n = len(events)
     up_days = sum(1 for e in events if float(e.get("day1_move_pct") or 0.0) > 0)
@@ -554,396 +704,186 @@ def render_earnings_card_png_pillow(report: Mapping[str, Any] | Any) -> bytes:
     )
     exceed_pct = round(exceed_count / n * 100) if n else 0
 
-    gap_events = [e for e in events if e.get("gap_behavior") != "Flat Open"]
-    follow_through = sum(1 for e in gap_events if str(e.get("gap_behavior", "")).endswith("& Go"))
-    ft_pct = round(follow_through / len(gap_events) * 100) if gap_events else None
+    logo_png = get_cached_logo_png_bytes(raw_ticker)
 
-    hook_text = build_editorial_hook(
-        ticker=raw_ticker,
-        summary=s,
-        opt=opt,
-        events=events,
-        display_implied=display_implied_f,
-        up_days=up_days,
-        exceed_count=exceed_count,
-        ft_pct=ft_pct,
-    )
-
-    img = Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), BG_CANVAS)
+    img = Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), pal["bg"])
     draw = ImageDraw.Draw(img)
 
-    # Top institutional amber accent stripe
-    draw.rectangle([0, 0, CARD_WIDTH, 6], fill=AMBER)
+    pad_x = 96
+    content_right = CARD_WIDTH - pad_x
 
-    pad_x = 56
+    # --- 1. Flat Masthead (y = 68..218) ---
+    _draw_company_logo(img, draw, raw_ticker, pad_x, 76, 84, 20, logo_png=logo_png, palette=pal)
 
-    # --- Header (y = 30..202) ---
-    right_x = CARD_WIDTH - pad_x
-    font_spot = _get_font("mono_bold", 50)
-    font_asof = _get_font("mono_reg", 20)
-    spot_w = draw.textlength(spot_str, font=font_spot)
-    asof_txt = f"As of {as_of}"
-    asof_w = draw.textlength(asof_txt, font=font_asof)
-    right_col_w = max(spot_w, asof_w) + 32
+    f_spot = _get_font("mono_bold", 58)
+    f_asof = _get_font("mono_reg", 21)
+    right_col_w = max(draw.textlength(spot_str, font=f_spot), draw.textlength(f"As of {as_of}", font=f_asof)) + 40
+    _draw_text_vcenter(draw, content_right, 98, spot_str, f_spot, pal["ink"], anchor_x="r")
+    _draw_text_vcenter(draw, content_right, 148, f"As of {as_of}", f_asof, pal["muted"], anchor_x="r")
 
-    _draw_text_vcenter(draw, right_x, 58, spot_str, font_spot, TEXT_PRIMARY, anchor_x="r")
-    _draw_text_vcenter(draw, right_x, 104, asof_txt, font_asof, TEXT_MUTED, anchor_x="r")
+    tx = pad_x + 108
+    f_sym = _get_font("sans_bold", 62)
+    _draw_text_vcenter(draw, tx, 98, raw_ticker, f_sym, pal["ink"], anchor_x="l")
+    sym_w = draw.textlength(raw_ticker, font=f_sym)
 
-    # Eyebrow row: colure. wordmark | TICKER | Company Name | NEXT EARNINGS
-    cur_x = _draw_brand_badge(draw, pad_x, 32, badge_w=54, badge_h=44, ct_size=22, title_size=20)
-    cur_x += 22
-    draw.line([(cur_x, 38), (cur_x, 70)], fill=BORDER_STRONG, width=2)
-    cur_x += 22
-
-    cur_x = _draw_pill(
-        draw,
-        cur_x,
-        30,
-        raw_ticker,
-        _get_font("mono_bold", 28),
-        bg=BG_ELEVATED,
-        border=BORDER_STRONG,
-        fg=TEXT_PRIMARY,
-        pad_x=20,
-        height=48,
-        radius=8,
-    )
-    cur_x += 18
-
-    next_pill_txt = f"NEXT EARNINGS: {next_earn}"
-    next_pill_font = _get_font("mono_bold", 19)
-    next_pill_w = int(math.ceil(draw.textlength(next_pill_txt, font=next_pill_font))) + 34
-
-    max_eyebrow_x = right_x - right_col_w
     if company_name:
-        avail_name_w = max_eyebrow_x - cur_x - next_pill_w - 28
-        if avail_name_w > 120:
-            name_font = _get_font("sans_reg", 24)
-            trimmed_name = _truncate_to_width(draw, company_name, name_font, avail_name_w)
-            _draw_text_vcenter(draw, cur_x, 54, trimmed_name, name_font, TEXT_SECONDARY, anchor_x="l")
-            cur_x += draw.textlength(trimmed_name, font=name_font) + 20
-
-    if cur_x + next_pill_w <= max_eyebrow_x + 40:
-        _draw_pill(
-            draw,
-            cur_x,
-            34,
-            next_pill_txt,
-            next_pill_font,
-            bg=_blend(AMBER, BG_CANVAS, 0.12),
-            border=_blend(AMBER, BG_CANVAS, 0.55),
-            fg=AMBER,
-            pad_x=16,
-            height=40,
-            radius=8,
-        )
-
-    # Editorial hook headline
-    hook_max_w = CARD_WIDTH - pad_x * 2 - right_col_w
-    hook_font, fitted_hook = _fit_font_and_text(draw, hook_text, "sans_bold", 38, 28, hook_max_w)
-    _draw_text_vcenter(draw, pad_x, 152, fitted_hook, hook_font, TEXT_PRIMARY, anchor_x="l")
-
-    draw.line([(pad_x, 200), (CARD_WIDTH - pad_x, 200)], fill=BORDER, width=2)
-
-    # --- Main Body Split: Left 64% Chart Panel | Right 36% 2x2 KPIs + ATM Options & Greeks ---
-    body_top = 224
-    body_bot = 1248
-    gap = 28
-    left_x1 = pad_x
-    left_x2 = 1516  # 1460px (~63.8%)
-    right_x1 = left_x2 + gap
-    right_x2 = CARD_WIDTH - pad_x  # 800px (~36.2%)
-
-    # Left Card: Historical Day-1 Move (%) Chart + Recent 4-Quarter Strip
-    draw.rounded_rectangle(
-        [left_x1, body_top, left_x2, body_bot],
-        radius=16,
-        fill=BG_CARD,
-        outline=BORDER,
-        width=2,
-    )
-    _draw_top_rounded_header(draw, left_x1 + 1, body_top + 1, left_x2 - 1, body_top + 68, 15, BG_ELEVATED, BORDER)
-
-    _draw_text_vcenter(
-        draw,
-        left_x1 + 26,
-        body_top + 35,
-        "HISTORICAL DAY-1 EARNINGS MOVE (%)",
-        _get_font("sans_bold", 21),
-        TEXT_PRIMARY,
-        anchor_x="l",
-    )
-    chart_meta = (
-        f"Dashed ±{display_implied_f:.1f}% Implied · Exceeded {exceed_count}/{n} ({exceed_pct}%)"
-        if display_implied_f is not None and n
-        else f"Last {n} Quarters · Close-to-Close"
-    )
-    _draw_text_vcenter(
-        draw,
-        left_x2 - 26,
-        body_top + 35,
-        chart_meta,
-        _get_font("mono_reg", 19),
-        TEXT_MUTED,
-        anchor_x="r",
-    )
-
-    strip_top = 1104
-    _draw_earnings_bar_chart(
-        draw,
-        (left_x1 + 12, body_top + 74, left_x2 - 12, strip_top - 6),
-        events_chrono,
-        display_implied_f,
-    )
-
-    # Recent 4-quarter strip at bottom of left panel
-    draw.rounded_rectangle(
-        [left_x1 + 1, strip_top, left_x2 - 1, body_bot - 1],
-        radius=15,
-        fill=BG_RECESSED,
-        corners=(False, False, True, True),
-    )
-    draw.line([(left_x1, strip_top), (left_x2, strip_top)], fill=BORDER, width=2)
-    draw.rounded_rectangle([left_x1, body_top, left_x2, body_bot], radius=16, outline=BORDER, width=2)
-
-    recent_four = events[:4]
-    if recent_four:
-        cell_w = (left_x2 - left_x1) / 4.0
-        for idx, ev in enumerate(recent_four):
-            cx1 = left_x1 + idx * cell_w
-            cx2 = cx1 + cell_w
-            if idx > 0:
-                draw.line([(cx1, strip_top), (cx1, body_bot)], fill=BORDER, width=2)
-
-            d1 = float(ev.get("day1_move_pct") or 0.0)
-            gap_v = float(ev.get("gap_pct") or 0.0)
-            ev_date = str(ev.get("earnings_date") or "")
-            beh = str(ev.get("gap_behavior") or "Flat Open")
-            beh_short = {
-                "Gap-Up & Go": "Gap-Up Go",
-                "Gap-Up & Fade": "Gap-Up Fade",
-                "Gap-Down & Go": "Gap-Dn Go",
-                "Gap-Down & Bounce": "Gap-Dn Bnc",
-            }.get(beh, "Flat")
-
-            _draw_text_vcenter(draw, cx1 + 22, strip_top + 32, ev_date, _get_font("mono_reg", 18), TEXT_MUTED, anchor_x="l")
-            _draw_text_vcenter(draw, cx2 - 22, strip_top + 32, beh_short, _get_font("sans_semi", 18), TEXT_SECONDARY, anchor_x="r")
-            d1_col = EMERALD if d1 >= 0 else ROSE
-            _draw_text_vcenter(draw, cx1 + 22, strip_top + 78, _fmt_signed(d1, "%", 1), _get_font("mono_bold", 30), d1_col, anchor_x="l")
-            _draw_text_vcenter(draw, cx1 + 22, strip_top + 116, f"Gap {_fmt_signed(gap_v, '%', 1)}", _get_font("mono_reg", 18), TEXT_DIM, anchor_x="l")
-    else:
-        _draw_text_vcenter(
-            draw,
-            (left_x1 + left_x2) / 2.0,
-            (strip_top + body_bot) / 2.0,
-            "No recent quarters available",
-            _get_font("sans_reg", 22),
-            TEXT_MUTED,
-            anchor_x="m",
-        )
-
-    # --- Right Column: 2x2 KPI Cards (y = 224..880) + ATM Options & Greeks Strip (y = 902..1248) ---
-    kpi_gap = 20
-    kpi_w = (right_x2 - right_x1 - kpi_gap) // 2  # 390px
-    kpi_h = 318
-    row1_y = body_top
-    row2_y = body_top + kpi_h + kpi_gap  # 562
-
-    def _kpi_shell(kx: int, ky: int, accent: RGB | None = None) -> tuple[int, int, int, int]:
-        kx2 = kx + kpi_w
-        ky2 = ky + kpi_h
-        draw.rounded_rectangle([kx, ky, kx2, ky2], radius=16, fill=BG_CARD, outline=BORDER, width=2)
-        if accent is not None:
-            draw.rounded_rectangle(
-                [kx + 2, ky + 18, kx + 8, ky2 - 18],
-                radius=3,
-                fill=accent,
+        avail_name_w = content_right - right_col_w - (tx + sym_w + 26)
+        if avail_name_w > 140:
+            f_comp = _get_font("sans_reg", 29)
+            _draw_text_vcenter(
+                draw,
+                tx + sym_w + 26,
+                104,
+                _truncate_to_width(draw, company_name, f_comp, avail_name_w),
+                f_comp,
+                pal["secondary"],
+                anchor_x="l",
             )
-        return kx, ky, kx2, ky2
 
-    # KPI 1 (Top-Left): Implied Move + Rich/Fair/Cheap Pill
-    k1x1, k1y1, k1x2, _ = _kpi_shell(right_x1, row1_y, accent=AMBER)
-    _draw_text_vcenter(draw, k1x1 + 26, k1y1 + 42, implied_title, _get_font("sans_bold", 18), TEXT_MUTED, anchor_x="l")
-
-    tag_colors: dict[str, tuple[RGB, RGB, RGB]] = {
-        "Rich": (_blend(ROSE, BG_CARD, 0.16), _blend(ROSE, BG_CARD, 0.55), ROSE),
-        "Cheap": (_blend(EMERALD, BG_CARD, 0.16), _blend(EMERALD, BG_CARD, 0.55), EMERALD),
-        "Fair": (_blend(AMBER, BG_CARD, 0.16), _blend(AMBER, BG_CARD, 0.55), AMBER),
-    }
-    t_bg, t_bd, t_fg = tag_colors.get(val_tag, (BG_ELEVATED, BORDER_STRONG, TEXT_MUTED))
-    pill_font = _get_font("mono_bold", 18)
-    pill_w = int(math.ceil(draw.textlength(val_tag.upper(), font=pill_font))) + 28
-    _draw_pill(
-        draw,
-        k1x2 - 22 - pill_w,
-        k1y1 + 22,
-        val_tag.upper(),
-        pill_font,
-        bg=t_bg,
-        border=t_bd,
-        fg=t_fg,
-        pad_x=14,
-        height=38,
-        radius=8,
-    )
-
-    implied_str = _fmt_abs_pm(display_implied_f, "%", 2)
-    _draw_text_vcenter(draw, k1x1 + 26, k1y1 + 140, implied_str, _get_font("mono_bold", 54), AMBER, anchor_x="l")
-
-    exp_line = f"Exp {exp_date} ({dte} DTE)" if (exp_date and dte is not None) else "No active expiry"
-    strad_line = (
-        f"Straddle ${float(straddle):.2f} ({float(straddle_pct):.1f}%)"
-        if (straddle is not None and straddle_pct is not None)
-        else "Options chain unavailable"
-    )
+    sub_parts: list[str] = []
+    if next_earn_fmt:
+        sub_parts.append(f"Next earnings {next_earn_fmt}")
+    sub_parts.append(f"{n} quarters analyzed" if n else "Earnings reaction history")
     _draw_text_vcenter(
         draw,
-        k1x1 + 26,
-        k1y1 + 224,
-        _truncate_to_width(draw, exp_line, _get_font("mono_reg", 19), kpi_w - 48),
-        _get_font("mono_reg", 19),
-        TEXT_SECONDARY,
-        anchor_x="l",
-    )
-    _draw_text_vcenter(
-        draw,
-        k1x1 + 26,
-        k1y1 + 266,
-        _truncate_to_width(draw, strad_line, _get_font("mono_reg", 19), kpi_w - 48),
-        _get_font("mono_reg", 19),
-        TEXT_MUTED,
+        tx,
+        150,
+        "  ·  ".join(sub_parts),
+        _get_font("sans_reg", 22),
+        pal["muted"],
         anchor_x="l",
     )
 
-    # KPI 2 (Top-Right): Avg / Med Realized
-    k2x1, k2y1, _, _ = _kpi_shell(right_x1 + kpi_w + kpi_gap, row1_y)
-    _draw_text_vcenter(draw, k2x1 + 24, k2y1 + 42, "AVG / MED REALIZED", _get_font("sans_bold", 18), TEXT_MUTED, anchor_x="l")
-    avg_real_str = _fmt_abs_pm(s.get("avg_realized_move_pct"), "%", 2)
-    med_real_str = _fmt_abs_pm(s.get("median_realized_move_pct"), "%", 2)
-    _draw_text_vcenter(draw, k2x1 + 24, k2y1 + 140, avg_real_str, _get_font("mono_bold", 54), TEXT_PRIMARY, anchor_x="l")
-    _draw_text_vcenter(draw, k2x1 + 24, k2y1 + 224, f"Median: {med_real_str}", _get_font("mono_reg", 20), TEXT_SECONDARY, anchor_x="l")
-    peak_v = max((abs(float(e.get("day1_move_pct") or 0.0)) for e in events), default=None)
-    peak_txt = f"Peak: ±{peak_v:.1f}% ({n} Qtrs)" if peak_v is not None else "0 Quarters Analyzed"
-    _draw_text_vcenter(draw, k2x1 + 24, k2y1 + 266, peak_txt, _get_font("mono_reg", 19), TEXT_MUTED, anchor_x="l")
+    draw.line([(pad_x, 218), (content_right, 218)], fill=pal["divider"], width=2)
 
-    # KPI 3 (Bottom-Left): Exceedance Rate / Beat vs Up
-    k3x1, k3y1, _, _ = _kpi_shell(right_x1, row2_y)
-    beat_rate_str = _fmt_pct_int(s.get("eps_beat_rate_pct"))
-    if display_implied_f is not None and n > 0:
-        _draw_text_vcenter(draw, k3x1 + 24, k3y1 + 42, "EXCEEDANCE RATE", _get_font("sans_bold", 18), TEXT_MUTED, anchor_x="l")
-        _draw_text_vcenter(draw, k3x1 + 24, k3y1 + 140, f"{exceed_pct}%", _get_font("mono_bold", 54), TEXT_PRIMARY, anchor_x="l")
-        _draw_text_vcenter(draw, k3x1 + 24, k3y1 + 224, f"Exceeded IV: {exceed_count}/{n} Qtrs", _get_font("mono_reg", 20), TEXT_SECONDARY, anchor_x="l")
-        _draw_text_vcenter(draw, k3x1 + 24, k3y1 + 266, f"Beat {beat_rate_str} · Up {up_pct}% ({up_days}/{n})", _get_font("mono_reg", 19), TEXT_MUTED, anchor_x="l")
+    # --- 2. Four Flat Headline Metrics Directly on Canvas (y = 248..396) ---
+    col_w = (CARD_WIDTH - 2 * pad_x) / 4.0
+
+    # Col 1: Implied Move
+    if display_implied_f is not None:
+        m1_val = f"±{display_implied_f:.1f}%"
+        m1_col = pal["amber"]
+        if avg_real_f is not None and avg_real_f > 0:
+            prem = ((display_implied_f - avg_real_f) / avg_real_f) * 100.0
+            if val_tag == "Rich":
+                m1_sub, m1_sub_col = f"Rich vs. history ({prem:+.0f}%)", pal["neg"]
+            elif val_tag == "Cheap":
+                m1_sub, m1_sub_col = f"Cheap vs. history ({prem:+.0f}%)", pal["pos"]
+            else:
+                m1_sub, m1_sub_col = f"Fair vs. history ({prem:+.0f}%)", pal["muted"]
+        else:
+            m1_sub, m1_sub_col = "Options-implied earnings move", pal["muted"]
     else:
-        _draw_text_vcenter(draw, k3x1 + 24, k3y1 + 42, "EPS BEAT VS UP", _get_font("sans_bold", 18), TEXT_MUTED, anchor_x="l")
-        _draw_text_vcenter(draw, k3x1 + 24, k3y1 + 140, beat_rate_str, _get_font("mono_bold", 54), TEXT_PRIMARY, anchor_x="l")
-        _draw_text_vcenter(draw, k3x1 + 24, k3y1 + 224, f"Green Closes: {up_days}/{n} ({up_pct}%)", _get_font("mono_reg", 20), TEXT_SECONDARY, anchor_x="l")
-        fade_str = _fmt_pct_int(s.get("gap_up_fade_rate_pct"))
-        bounce_str = _fmt_pct_int(s.get("gap_down_bounce_rate_pct"))
-        _draw_text_vcenter(draw, k3x1 + 24, k3y1 + 266, f"Fade {fade_str} · Bounce {bounce_str}", _get_font("mono_reg", 19), TEXT_MUTED, anchor_x="l")
+        m1_val, m1_col, m1_sub, m1_sub_col = "N/A", pal["dim"], "Options chain unavailable", pal["muted"]
 
-    # KPI 4 (Bottom-Right): 5D / 20D Drift
-    k4x1, k4y1, _, _ = _kpi_shell(right_x1 + kpi_w + kpi_gap, row2_y)
-    _draw_text_vcenter(draw, k4x1 + 24, k4y1 + 42, "5D / 20D DRIFT", _get_font("sans_bold", 18), TEXT_MUTED, anchor_x="l")
+    # Col 2: Avg Realized Move
+    m2_val = f"±{avg_real_f:.1f}%" if avg_real_f is not None else "N/A"
+    m2_sub_parts: list[str] = []
+    if med_real is not None:
+        m2_sub_parts.append(f"Median ±{float(med_real):.1f}%")
+    if peak_v is not None:
+        m2_sub_parts.append(f"Peak ±{peak_v:.1f}%")
+    m2_sub = "  ·  ".join(m2_sub_parts) if m2_sub_parts else "No realized moves"
+
+    # Col 3: Exceeded Implied (or EPS Beat Rate)
+    beat_val = s.get("eps_beat_rate_pct")
+    beat_txt = f"{float(beat_val):.0f}% EPS beat" if beat_val is not None else ""
+    if display_implied_f is not None and n > 0:
+        m3_lbl = "EXCEEDED IMPLIED"
+        m3_val = f"{exceed_pct}%"
+        m3_sub = f"{exceed_count} of {n} quarters" + (f"  ·  {beat_txt}" if beat_txt else "")
+    else:
+        m3_lbl = "EPS BEAT RATE"
+        m3_val = f"{float(beat_val):.0f}%" if beat_val is not None else "N/A"
+        m3_sub = f"Up rate {up_pct}% ({up_days}/{n})" if n else "No quarterly history"
+
+    # Col 4: Avg 5D Drift
     d5_val = s.get("avg_drift_5d_pct")
     d20_val = s.get("avg_drift_20d_pct")
-    d5_col = (
-        EMERALD
+    m4_val = _fmt_signed(d5_val, "%", 1)
+    m4_col = (
+        pal["pos"]
         if (d5_val is not None and float(d5_val) > 0)
-        else (ROSE if (d5_val is not None and float(d5_val) < 0) else TEXT_PRIMARY)
+        else (pal["neg"] if (d5_val is not None and float(d5_val) < 0) else pal["ink"])
     )
-    _draw_text_vcenter(draw, k4x1 + 24, k4y1 + 140, _fmt_signed(d5_val, "%", 1), _get_font("mono_bold", 54), d5_col, anchor_x="l")
-    _draw_text_vcenter(draw, k4x1 + 24, k4y1 + 224, "5D Avg Drift (T0 → T+5)", _get_font("mono_reg", 19), TEXT_SECONDARY, anchor_x="l")
-    _draw_text_vcenter(draw, k4x1 + 24, k4y1 + 266, f"20D Avg Drift: {_fmt_signed(d20_val, '%', 1)}", _get_font("mono_reg", 19), TEXT_MUTED, anchor_x="l")
+    m4_sub_parts: list[str] = []
+    if d20_val is not None:
+        m4_sub_parts.append(f"20D {_fmt_signed(d20_val, '%', 1)}")
+    if n:
+        m4_sub_parts.append(f"Up {up_pct}%")
+    m4_sub = "  ·  ".join(m4_sub_parts) if m4_sub_parts else "Post-earnings drift"
 
-    # --- ATM OPTIONS & GREEKS Strip (y = 902..1248) ---
-    g_top = 902
-    g_bot = body_bot
-    draw.rounded_rectangle([right_x1, g_top, right_x2, g_bot], radius=16, fill=BG_CARD, outline=BORDER, width=2)
-    _draw_top_rounded_header(draw, right_x1 + 1, g_top + 1, right_x2 - 1, g_top + 58, 15, BG_ELEVATED, BORDER)
-
-    _draw_text_vcenter(draw, right_x1 + 24, g_top + 30, "ATM OPTIONS & GREEKS", _get_font("sans_bold", 19), TEXT_PRIMARY, anchor_x="l")
-    g_exp_lbl = f"Exp {exp_date} · {dte} DTE" if (exp_date and dte is not None) else "Options Snapshot"
-    _draw_text_vcenter(draw, right_x2 - 24, g_top + 30, g_exp_lbl, _get_font("mono_reg", 18), TEXT_MUTED, anchor_x="r")
-
-    has_greeks = (
-        greeks is not None
-        and isinstance(greeks.get("call"), Mapping)
-        and isinstance(greeks.get("put"), Mapping)
-    )
-
-    if opt:
-        mid_top = g_top + 60
-        burn_top = g_bot - 110
-        mid_y = (mid_top + burn_top) // 2
-        mid_x = (right_x1 + right_x2) // 2
-
-        draw.line([(mid_x, mid_top), (mid_x, burn_top)], fill=BORDER, width=2)
-        draw.line([(right_x1, mid_y), (right_x2, mid_y)], fill=BORDER, width=2)
-
-        strike_txt = f"${float(atm_strike):.2f}" if atm_strike is not None else "N/A"
-        strad_txt = (
-            f"${float(straddle):.2f} ({float(straddle_pct):.1f}%)"
-            if (straddle is not None and straddle_pct is not None)
-            else (f"${float(straddle):.2f}" if straddle is not None else "N/A")
-        )
-        if has_greeks:
-            c_g = greeks["call"]  # type: ignore[index]
-            p_g = greeks["put"]   # type: ignore[index]
-            delta_txt = f"{float(c_g['delta']):+.2f} / {float(p_g['delta']):+.2f}"
-        else:
-            delta_txt = "N/A"
-        iv_txt = f"{float(post_iv) * 100.0:.1f}%" if post_iv is not None else "N/A"
-
-        cells = [
-            (right_x1, mid_top, "STRIKE", strike_txt),
-            (mid_x, mid_top, "STRADDLE", strad_txt),
-            (right_x1, mid_y, "CALL / PUT DELTA", delta_txt),
-            (mid_x, mid_y, "ATM IV", iv_txt),
-        ]
-        for cx, cy, lbl, val in cells:
-            _draw_text_vcenter(draw, cx + 22, cy + 28, lbl, _get_font("sans_bold", 16), TEXT_MUTED, anchor_x="l")
-            _draw_text_vcenter(draw, cx + 22, cy + 62, val, _get_font("mono_bold", 24), TEXT_PRIMARY, anchor_x="l")
-
-        # Bottom Straddle Daily Theta Burn strip
-        draw.rounded_rectangle(
-            [right_x1 + 1, burn_top, right_x2 - 1, g_bot - 1],
-            radius=15,
-            fill=_blend(ROSE, BG_CARD, 0.06),
-            corners=(False, False, True, True),
-        )
-        draw.line([(right_x1, burn_top), (right_x2, burn_top)], fill=BORDER, width=2)
-        draw.rounded_rectangle([right_x1 + 2, burn_top + 14, right_x1 + 8, g_bot - 14], radius=3, fill=ROSE)
-
-        _draw_text_vcenter(draw, right_x1 + 24, burn_top + 36, "STRADDLE DAILY THETA BURN", _get_font("sans_bold", 17), AMBER, anchor_x="l")
-        if has_greeks:
-            burn = float(greeks.get("straddle_theta_daily") or 0.0)  # type: ignore[union-attr]
-            s_vega = float(greeks.get("straddle_vega_per_1pct") or 0.0)  # type: ignore[union-attr]
-            burn_str = f"-${abs(burn):.2f}/day" if burn < 0 else f"${burn:.2f}/day"
-            _draw_text_vcenter(draw, right_x1 + 24, burn_top + 74, f"Straddle Vega: ${s_vega:.2f} / 1% IV", _get_font("mono_reg", 18), TEXT_MUTED, anchor_x="l")
-            _draw_text_vcenter(draw, right_x2 - 24, burn_top + 55, burn_str, _get_font("mono_bold", 34), ROSE, anchor_x="r")
-        else:
-            _draw_text_vcenter(draw, right_x1 + 24, burn_top + 74, "Greeks unavailable for this expiry", _get_font("sans_reg", 19), TEXT_MUTED, anchor_x="l")
-            _draw_text_vcenter(draw, right_x2 - 24, burn_top + 55, "N/A", _get_font("mono_bold", 30), TEXT_MUTED, anchor_x="r")
-        draw.rounded_rectangle([right_x1, g_top, right_x2, g_bot], radius=16, outline=BORDER, width=2)
-    else:
+    metrics = [
+        (implied_title, m1_val, m1_col, m1_sub, m1_sub_col),
+        ("AVG REALIZED MOVE", m2_val, pal["ink"], m2_sub, pal["muted"]),
+        (m3_lbl, m3_val, pal["ink"], m3_sub, pal["muted"]),
+        ("AVG 5D DRIFT", m4_val, m4_col, m4_sub, pal["muted"]),
+    ]
+    for i, (lbl, val, vcol, sub, scol) in enumerate(metrics):
+        mx = pad_x + i * col_w + (36 if i > 0 else 0)
+        if i > 0:
+            vx = pad_x + i * col_w
+            draw.line([(vx, 260), (vx, 384)], fill=pal["divider"], width=2)
+        _draw_text_vcenter(draw, mx, 270, lbl, _get_font("sans_bold", 18), pal["muted"], anchor_x="l")
+        _draw_text_vcenter(draw, mx, 326, val, _get_font("mono_bold", 58), vcol, anchor_x="l")
         _draw_text_vcenter(
             draw,
-            (right_x1 + right_x2) / 2.0,
-            (g_top + 58 + g_bot) / 2.0,
-            "Options chain & ATM Greeks unavailable",
-            _get_font("sans_reg", 24),
-            TEXT_MUTED,
-            anchor_x="m",
+            mx,
+            378,
+            _truncate_to_width(draw, sub, _get_font("sans_reg", 20), col_w - 48),
+            _get_font("sans_reg", 20),
+            scol,
+            anchor_x="l",
         )
-        draw.rounded_rectangle([right_x1, g_top, right_x2, g_bot], radius=16, outline=BORDER, width=2)
 
-    _draw_footer(draw, "Market data & options analytics · Not financial advice")
+    draw.line([(pad_x, 414), (content_right, 414)], fill=pal["divider"], width=2)
+
+    # --- 3. Full-Width Hero Historical Day-1 Earnings Bar Chart (y = 446..1208) ---
+    _draw_text_vcenter(
+        draw,
+        pad_x,
+        470,
+        "Historical Day-1 Earnings Moves",
+        _get_font("sans_bold", 29),
+        pal["ink"],
+        anchor_x="l",
+    )
+
+    f_leg = _get_font("sans_reg", 20)
+    lx = content_right
+    if display_implied_f is not None and display_implied_f > 0:
+        leg_iv = f"±{display_implied_f:.1f}% Implied Move"
+        _draw_text_vcenter(draw, lx, 470, leg_iv, f_leg, pal["secondary"], anchor_x="r")
+        lx -= draw.textlength(leg_iv, font=f_leg) + 12
+        draw.line([(lx - 26, 470), (lx, 470)], fill=pal["amber"], width=4)
+        lx -= 54
+    _draw_text_vcenter(draw, lx, 470, "Negative", f_leg, pal["secondary"], anchor_x="r")
+    lx -= draw.textlength("Negative", font=f_leg) + 10
+    draw.ellipse([lx - 14, 463, lx, 477], fill=pal["neg"])
+    lx -= 40
+    _draw_text_vcenter(draw, lx, 470, "Positive", f_leg, pal["secondary"], anchor_x="r")
+    lx -= draw.textlength("Positive", font=f_leg) + 10
+    draw.ellipse([lx - 14, 463, lx, 477], fill=pal["pos"])
+
+    _draw_earnings_bar_chart(
+        draw,
+        (pad_x, 512, content_right, 1204),
+        events_chrono,
+        display_implied_f,
+        palette=pal,
+    )
+
+    # --- 4. Quiet Editorial Footer ---
+    _draw_editorial_footer(
+        draw,
+        f"colure.com/earnings/{raw_ticker}  ·  Historical earnings reaction & Black-Scholes implied move  ·  Not investment advice",
+        pal,
+    )
     return _encode_png(img)
 
 
 # ---------------------------------------------------------------------------
-# 2. Macro Catalyst Backtest Card Renderer (2400 x 1350)
+# 2. Macro Catalyst Backtest Card Renderer (2400 x 1350 · Clean Editorial Print)
 # ---------------------------------------------------------------------------
 
 
@@ -953,7 +893,9 @@ def _draw_macro_bar_chart(
     events_chrono: list[dict[str, Any]],
     *,
     is_bps: bool,
+    palette: dict[str, RGB] | None = None,
 ) -> None:
+    pal = palette or _get_card_palette("light")
     x1, y1, x2, y2 = box
     if not events_chrono:
         _draw_text_vcenter(
@@ -962,15 +904,15 @@ def _draw_macro_bar_chart(
             (y1 + y2) / 2.0,
             "No historical macro events match the selected filter",
             _get_font("sans_reg", 30),
-            TEXT_MUTED,
+            pal["muted"],
             anchor_x="m",
         )
         return
 
-    pad_l = 128 if is_bps else 104
-    pad_r = 40
-    pad_t = 48
-    pad_b = 70
+    pad_l = 128 if is_bps else 96
+    pad_r = 28
+    pad_t = 44
+    pad_b = 62
 
     plot_l = x1 + pad_l
     plot_r = x2 - pad_r
@@ -1010,8 +952,8 @@ def _draw_macro_bar_chart(
 
     zero_y = y_of(0.0)
 
-    # Horizontal gridlines & y-axis labels
-    font_y = _get_font("mono_reg", 20)
+    # Clean horizontal gridlines & crisp zero axis
+    font_y = _get_font("mono_reg", 21)
     tick_count = int(round(y_lim / step))
     for k in range(-tick_count, tick_count + 1):
         tick = k * step
@@ -1019,7 +961,7 @@ def _draw_macro_bar_chart(
         is_zero = k == 0
         draw.line(
             [(plot_l, yy), (plot_r, yy)],
-            fill=ZERO_LINE if is_zero else GRID_LINE,
+            fill=pal["zero"] if is_zero else pal["grid"],
             width=3 if is_zero else 2,
         )
         if is_bps:
@@ -1030,20 +972,20 @@ def _draw_macro_bar_chart(
             lbl = f"{tick:+.1f}%"
         else:
             lbl = f"{int(round(tick)):+d}%"
-        _draw_text_vcenter(draw, plot_l - 16, yy, lbl, font_y, TEXT_DIM, anchor_x="r")
+        _draw_text_vcenter(draw, plot_l - 20, yy, lbl, font_y, pal["muted"], anchor_x="r")
 
     n = len(events_chrono)
     slot_w = plot_w / n
-    bar_w = min(84.0, max(28.0, slot_w * 0.58))
+    bar_w = min(92.0, max(28.0, slot_w * 0.60))
     peak_idx = max(range(n), key=lambda idx: abs(values[idx])) if n >= 4 else -1
 
-    # Choose value font size guaranteed to fit cleanly inside each bar slot
+    # Fit value labels cleanly inside each bar slot without collisions
     sample_lbl = f"{max_abs:+.1f} bps" if is_bps else f"{max_abs:+.1f}%"
-    val_size = 22
-    while val_size > 15 and draw.textlength(sample_lbl, font=_get_font("mono_bold", val_size)) > slot_w - 10:
+    val_size = 23 if n <= 12 else 21
+    while val_size > 15 and draw.textlength(sample_lbl, font=_get_font("mono_bold", val_size)) > slot_w - 8:
         val_size -= 1
     font_val = _get_font("mono_bold", val_size)
-    font_date = _get_font("sans_reg", 19 if n <= 16 else 17)
+    font_date = _get_font("sans_reg", 21 if n <= 12 else 18)
 
     for i, ev in enumerate(events_chrono):
         v = values[i]
@@ -1053,53 +995,55 @@ def _draw_macro_bar_chart(
         yv = y_of(v)
         by1 = min(yv, zero_y)
         by2 = max(yv, zero_y)
-        if by2 - by1 < 5.0:
+        if by2 - by1 < 6.0:
             if v >= 0:
-                by1 = zero_y - 5.0
+                by1 = zero_y - 6.0
                 by2 = zero_y
             else:
                 by1 = zero_y
-                by2 = zero_y + 5.0
+                by2 = zero_y + 6.0
 
         is_pos = v >= 0
-        base_col = EMERALD if is_pos else ROSE
-        fill_col = base_col if (i == peak_idx or i == n - 1) else _blend(base_col, BG_CARD, 0.84)
+        base_col = pal["pos"] if is_pos else pal["neg"]
+        fill_col = base_col if (i == peak_idx or i == n - 1) else _blend(base_col, pal["bg"], 0.80)
         corners = (True, True, False, False) if is_pos else (False, False, True, True)
-        rad = min(7, int(bar_w / 4), max(2, int((by2 - by1) / 2)))
+        rad = min(8, int(bar_w / 4), max(2, int((by2 - by1) / 2)))
 
         draw.rounded_rectangle(
             [bx1, by1, bx2, by2],
             radius=rad,
             fill=fill_col,
-            outline=_blend(TEXT_PRIMARY, fill_col, 0.35) if i == peak_idx else None,
-            width=2 if i == peak_idx else 0,
             corners=corners,
         )
 
         val_txt = f"{v:+.1f} bps" if is_bps else f"{v:+.1f}%"
-        ly = (by1 - 20.0) if is_pos else (by2 + 20.0)
-        ly = max(y1 + 18.0, min(plot_b - 8.0, ly))
-        v_color = EMERALD_BRIGHT if is_pos else ROSE_BRIGHT
+        ly = (by1 - 24.0) if is_pos else (by2 + 24.0)
+        ly = max(y1 + 18.0, min(plot_b - 10.0, ly))
         _draw_text_vcenter(
             draw,
             cx,
             ly,
             val_txt,
             font_val,
-            v_color,
+            base_col,
             anchor_x="m",
             stroke_width=4,
-            stroke_fill=BG_CARD,
+            stroke_fill=pal["bg"],
         )
 
         d_lbl = _short_date(str(ev.get("event_date") or ""))
-        _draw_text_vcenter(draw, cx, plot_b + 34.0, d_lbl, font_date, TEXT_MUTED, anchor_x="m")
+        _draw_text_vcenter(draw, cx, plot_b + 34.0, d_lbl, font_date, pal["secondary"], anchor_x="m")
 
 
-def render_macro_card_png_pillow(report: Mapping[str, Any] | Any) -> bytes:
-    """Render a MacroReportResponse (dict or Pydantic model) to 2400x1350 retina PNG bytes."""
-    from app.services.macro_card_renderer import _format_vix_regime, build_macro_editorial_hook
+def render_macro_card_png_pillow(
+    report: Mapping[str, Any] | Any,
+    *,
+    theme: str = "light",
+) -> bytes:
+    """Render a calm, Swiss-editorial 2400x1350 Macro Catalyst PNG card (light or dark)."""
+    from app.services.macro_card_renderer import _format_vix_regime
 
+    pal = _get_card_palette(theme)
     data = _normalize_report(report)
     raw_event_type = str(data.get("event_type") or "MACRO").strip().upper()
     raw_event_name = str(data.get("event_name") or raw_event_type).strip()
@@ -1136,225 +1080,343 @@ def render_macro_card_png_pillow(report: Mapping[str, Any] | Any) -> bytes:
     drift_5d_val = summary.get("avg_drift_5d_pct")
 
     vix_samples = [float(e["vix_prior_close"]) for e in events if e.get("vix_prior_close") is not None]
-    avg_vix_str = f"Avg T-1 VIX: {sum(vix_samples) / len(vix_samples):.1f}" if vix_samples else "T-1 VIX: N/A"
+    avg_vix_str = f"Avg T-1 VIX {sum(vix_samples) / len(vix_samples):.1f}" if vix_samples else "T-1 VIX N/A"
+    regime_note = vix_pill_text if vix_pill_text is not None else "All VIX regimes"
 
-    hook_text = build_macro_editorial_hook(data)
-
-    img = Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), BG_CANVAS)
+    img = Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), pal["bg"])
     draw = ImageDraw.Draw(img)
 
-    # Top institutional amber accent stripe
-    draw.rectangle([0, 0, CARD_WIDTH, 6], fill=AMBER)
+    pad_x = 96
+    content_right = CARD_WIDTH - pad_x
 
-    pad_x = 56
-    right_x = CARD_WIDTH - pad_x
-
-    # --- Header (y = 30..202) ---
+    # --- 1. Flat Masthead (y = 68..218) ---
+    f_asof = _get_font("mono_reg", 21)
+    f_brand = _get_font("sans_bold", 38)
     asof_txt = f"As of {raw_as_of}"
-    regime_note = vix_pill_text if vix_pill_text is not None else "T-1 VIX: All Regimes"
-    font_asof = _get_font("mono_bold", 24)
-    font_regime = _get_font("mono_reg", 20)
-    right_col_w = max(draw.textlength(asof_txt, font=font_asof), draw.textlength(regime_note, font=font_regime)) + 36
+    right_col_w = max(draw.textlength("colure.", font=f_brand), draw.textlength(asof_txt, font=f_asof)) + 40
+    _draw_text_vcenter(draw, content_right, 96, "colure.", f_brand, pal["ink"], anchor_x="r")
+    _draw_text_vcenter(draw, content_right, 150, asof_txt, f_asof, pal["muted"], anchor_x="r")
 
-    _draw_text_vcenter(draw, right_x, 50, asof_txt, font_asof, TEXT_PRIMARY, anchor_x="r")
-    _draw_text_vcenter(
-        draw,
-        right_x,
-        88,
-        regime_note,
-        font_regime,
-        BLUE_VIX if vix_pill_text is not None else TEXT_MUTED,
-        anchor_x="r",
-    )
+    pair_title = f"{raw_event_type} × {raw_asset}"
+    f_title = _get_font("sans_bold", 62)
+    _draw_text_vcenter(draw, pad_x, 96, pair_title, f_title, pal["ink"], anchor_x="l")
+    title_w = draw.textlength(pair_title, font=f_title)
 
-    # Eyebrow row: colure. wordmark | FOMC × SPY | Event Name | optional VIX filter pill
-    cur_x = _draw_brand_badge(draw, pad_x, 32, badge_w=54, badge_h=44, ct_size=22, title_size=20)
-    cur_x += 22
-    draw.line([(cur_x, 38), (cur_x, 70)], fill=BORDER_STRONG, width=2)
-    cur_x += 22
-
-    pair_badge = f"{raw_event_type} × {raw_asset}"
-    cur_x = _draw_pill(
-        draw,
-        cur_x,
-        30,
-        pair_badge,
-        _get_font("mono_bold", 26),
-        bg=_blend(AMBER, BG_CANVAS, 0.14),
-        border=_blend(AMBER, BG_CANVAS, 0.60),
-        fg=AMBER,
-        pad_x=20,
-        height=48,
-        radius=8,
-    )
-    cur_x += 20
-
-    max_eyebrow_x = right_x - right_col_w
     if raw_event_name and raw_event_name.upper() != raw_event_type:
-        ev_font = _get_font("sans_reg", 23)
-        avail_w = max_eyebrow_x - cur_x - 20
-        if avail_w > 120:
-            trimmed = _truncate_to_width(draw, raw_event_name, ev_font, avail_w)
-            _draw_text_vcenter(draw, cur_x, 54, trimmed, ev_font, TEXT_SECONDARY, anchor_x="l")
+        avail_name_w = content_right - right_col_w - (pad_x + title_w + 28)
+        if avail_name_w > 140:
+            f_ev = _get_font("sans_reg", 28)
+            _draw_text_vcenter(
+                draw,
+                pad_x + title_w + 28,
+                104,
+                _truncate_to_width(draw, raw_event_name, f_ev, avail_name_w),
+                f_ev,
+                pal["secondary"],
+                anchor_x="l",
+            )
 
-    # Editorial summary headline
-    hook_max_w = CARD_WIDTH - pad_x * 2 - 40
-    hook_font, fitted_hook = _fit_font_and_text(draw, hook_text, "sans_bold", 38, 28, hook_max_w)
-    _draw_text_vcenter(draw, pad_x, 152, fitted_hook, hook_font, TEXT_PRIMARY, anchor_x="l")
+    sub_line = f"{regime_note}  ·  {avg_vix_str}  ·  {total_events} releases"
+    _draw_text_vcenter(draw, pad_x, 150, sub_line, _get_font("sans_reg", 22), pal["muted"], anchor_x="l")
 
-    draw.line([(pad_x, 200), (CARD_WIDTH - pad_x, 200)], fill=BORDER, width=2)
+    draw.line([(pad_x, 218), (content_right, 218)], fill=pal["divider"], width=2)
 
-    # --- 4 KPI Cards Row (y = 224..432) ---
-    kpi_top = 224
-    kpi_h = 208
-    kpi_gap = 24
-    kpi_w = (CARD_WIDTH - pad_x * 2 - kpi_gap * 3) // 4  # 554px
+    # --- 2. Four Flat Headline Metrics Directly on Canvas (y = 248..396) ---
+    col_w = (CARD_WIDTH - 2 * pad_x) / 4.0
 
-    def _macro_kpi_card(
-        idx: int,
-        title: str,
-        value: str,
-        val_color: RGB,
-        sub: str,
-        *,
-        accent: RGB | None = None,
-        badge: tuple[str, RGB, RGB, RGB] | None = None,
-    ) -> None:
-        kx1 = pad_x + idx * (kpi_w + kpi_gap)
-        kx2 = kx1 + kpi_w
-        ky1 = kpi_top
-        ky2 = kpi_top + kpi_h
-        draw.rounded_rectangle([kx1, ky1, kx2, ky2], radius=16, fill=BG_CARD, outline=BORDER, width=2)
-        if accent is not None:
-            draw.rounded_rectangle([kx1 + 2, ky1 + 16, kx1 + 8, ky2 - 16], radius=3, fill=accent)
+    m1_lbl = "AVG ABS MOVE (BPS)" if is_bps else "AVG ABS MOVE"
+    m1_val = _fmt_abs_pm(avg_abs_val, u_suf, u_dec)
+    m1_sub = f"Median {_fmt_signed(med_move_val, u_suf, u_dec)}  ·  {total_events} releases"
 
-        tx = kx1 + 26
-        _draw_text_vcenter(draw, tx, ky1 + 38, title, _get_font("sans_bold", 18), TEXT_MUTED, anchor_x="l")
-        if badge is not None:
-            b_txt, b_bg, b_bd, b_fg = badge
-            b_font = _get_font("mono_bold", 17)
-            bw = int(math.ceil(draw.textlength(b_txt, font=b_font))) + 24
-            _draw_pill(draw, kx2 - 20 - bw, ky1 + 20, b_txt, b_font, bg=b_bg, border=b_bd, fg=b_fg, pad_x=12, height=34, radius=7)
-
-        v_font, v_fitted = _fit_font_and_text(draw, value, "mono_bold", 48, 34, kpi_w - 50)
-        _draw_text_vcenter(draw, tx, ky1 + 108, v_fitted, v_font, val_color, anchor_x="l")
-        s_font = _get_font("mono_reg", 19)
-        _draw_text_vcenter(draw, tx, ky1 + 168, _truncate_to_width(draw, sub, s_font, kpi_w - 50), s_font, TEXT_MUTED, anchor_x="l")
-
-    # KPI 1: Events Analyzed
-    _macro_kpi_card(
-        0,
-        "EVENTS ANALYZED",
-        str(total_events),
-        TEXT_PRIMARY,
-        f"{avg_vix_str} · {raw_event_type}",
-    )
-
-    # KPI 2: Avg Abs Move (% or bps)
-    avg_abs_str = _fmt_abs_pm(avg_abs_val, u_suf, u_dec)
-    med_str = _fmt_signed(med_move_val, u_suf, u_dec)
-    _macro_kpi_card(
-        1,
-        "AVG ABS MOVE (BPS)" if is_bps else "AVG ABS MOVE",
-        avg_abs_str,
-        AMBER,
-        f"Median Day-1: {med_str}",
-        accent=AMBER,
-    )
-
-    # KPI 3: Avg Day-1 Move + Up % badge
-    avg_move_str = _fmt_signed(avg_move_val, u_suf, u_dec)
-    avg_move_col = (
-        EMERALD
+    m2_val = _fmt_signed(avg_move_val, u_suf, u_dec)
+    m2_col = (
+        pal["pos"]
         if (avg_move_val is not None and float(avg_move_val) > 0)
-        else (ROSE if (avg_move_val is not None and float(avg_move_val) < 0) else TEXT_PRIMARY)
-    )
-    if up_rate_val is not None:
-        up_f = float(up_rate_val)
-        up_badge_col = EMERALD if up_f >= 55.0 else (ROSE if up_f <= 45.0 else AMBER)
-        up_badge: tuple[str, RGB, RGB, RGB] | None = (
-            f"UP {up_f:.0f}%",
-            _blend(up_badge_col, BG_CARD, 0.16),
-            _blend(up_badge_col, BG_CARD, 0.55),
-            up_badge_col,
-        )
-    else:
-        up_badge = None
-    up_sub = (
-        f"{up_count}/{len(events)} {'yields up' if is_bps else 'green closes'}"
-        if events
-        else "0 events matched"
-    )
-    _macro_kpi_card(
-        2,
-        "AVG DAY-1 MOVE",
-        avg_move_str,
-        avg_move_col,
-        up_sub,
-        badge=up_badge,
+        else (pal["neg"] if (avg_move_val is not None and float(avg_move_val) < 0) else pal["ink"])
     )
 
-    # KPI 4: Avg 5D Drift
-    drift_str = _fmt_signed(drift_5d_val, u_suf, u_dec)
-    drift_col = (
-        EMERALD
+    m3_val = _fmt_pct_int(up_rate_val)
+    m3_sub = f"{up_count} of {len(events)} positive" if events else "No releases in filter"
+
+    m4_val = _fmt_signed(drift_5d_val, u_suf, u_dec)
+    m4_col = (
+        pal["pos"]
         if (drift_5d_val is not None and float(drift_5d_val) > 0)
-        else (ROSE if (drift_5d_val is not None and float(drift_5d_val) < 0) else TEXT_PRIMARY)
-    )
-    _macro_kpi_card(
-        3,
-        "AVG 5D DRIFT",
-        drift_str,
-        drift_col,
-        "Post-Release T0 → T+5 Close",
+        else (pal["neg"] if (drift_5d_val is not None and float(drift_5d_val) < 0) else pal["ink"])
     )
 
-    # --- Full-Width Historical Release Day-1 Reaction Bar Chart (y = 456..1248) ---
-    chart_top = 456
-    chart_bot = 1248
-    chart_x1 = pad_x
-    chart_x2 = CARD_WIDTH - pad_x
+    metrics = [
+        (m1_lbl, m1_val, pal["amber"], m1_sub, pal["muted"]),
+        ("AVG DAY-1 MOVE", m2_val, m2_col, "Close-to-close reaction", pal["muted"]),
+        ("UP RATE", m3_val, pal["ink"], m3_sub, pal["muted"]),
+        ("AVG 5D DRIFT", m4_val, m4_col, "Post-release T0 → T+5 close", pal["muted"]),
+    ]
+    for i, (lbl, val, vcol, sub, scol) in enumerate(metrics):
+        mx = pad_x + i * col_w + (36 if i > 0 else 0)
+        if i > 0:
+            vx = pad_x + i * col_w
+            draw.line([(vx, 260), (vx, 384)], fill=pal["divider"], width=2)
+        _draw_text_vcenter(draw, mx, 270, lbl, _get_font("sans_bold", 18), pal["muted"], anchor_x="l")
+        v_font, v_fitted = _fit_font_and_text(draw, val, "mono_bold", 58, 38, col_w - 48)
+        _draw_text_vcenter(draw, mx, 326, v_fitted, v_font, vcol, anchor_x="l")
+        _draw_text_vcenter(
+            draw,
+            mx,
+            378,
+            _truncate_to_width(draw, sub, _get_font("sans_reg", 20), col_w - 48),
+            _get_font("sans_reg", 20),
+            scol,
+            anchor_x="l",
+        )
 
-    draw.rounded_rectangle(
-        [chart_x1, chart_top, chart_x2, chart_bot],
-        radius=16,
-        fill=BG_CARD,
-        outline=BORDER,
-        width=2,
-    )
-    _draw_top_rounded_header(draw, chart_x1 + 1, chart_top + 1, chart_x2 - 1, chart_top + 68, 15, BG_ELEVATED, BORDER)
+    draw.line([(pad_x, 414), (content_right, 414)], fill=pal["divider"], width=2)
 
-    unit_hdr = "(bps)" if is_bps else "(%)"
+    # --- 3. Full-Width Hero Historical Macro Reaction Bar Chart (y = 446..1208) ---
+    unit_hdr = "bps" if is_bps else "%"
     _draw_text_vcenter(
         draw,
-        chart_x1 + 26,
-        chart_top + 35,
-        f"HISTORICAL RELEASE DAY-1 REACTION · {raw_event_type} × {raw_asset} {unit_hdr}",
-        _get_font("sans_bold", 21),
-        TEXT_PRIMARY,
+        pad_x,
+        470,
+        f"Historical {raw_event_type} Day-1 Reactions ({unit_hdr})",
+        _get_font("sans_bold", 29),
+        pal["ink"],
         anchor_x="l",
     )
+
+    f_leg = _get_font("sans_reg", 20)
+    lx = content_right
     if total_events > len(chart_events_recent):
-        chart_meta = f"Latest {len(chart_events_recent)} of {total_events} Releases · Close-to-Close"
-    else:
-        chart_meta = f"Last {len(chart_events_recent)} Releases · Close-to-Close"
-    _draw_text_vcenter(
-        draw,
-        chart_x2 - 26,
-        chart_top + 35,
-        chart_meta,
-        _get_font("mono_reg", 19),
-        TEXT_MUTED,
-        anchor_x="r",
-    )
+        span_txt = f"Latest {len(chart_events_recent)} of {total_events}"
+        _draw_text_vcenter(draw, lx, 470, span_txt, f_leg, pal["muted"], anchor_x="r")
+        lx -= draw.textlength(span_txt, font=f_leg) + 38
+    _draw_text_vcenter(draw, lx, 470, "Negative", f_leg, pal["secondary"], anchor_x="r")
+    lx -= draw.textlength("Negative", font=f_leg) + 10
+    draw.ellipse([lx - 14, 463, lx, 477], fill=pal["neg"])
+    lx -= 40
+    _draw_text_vcenter(draw, lx, 470, "Positive", f_leg, pal["secondary"], anchor_x="r")
+    lx -= draw.textlength("Positive", font=f_leg) + 10
+    draw.ellipse([lx - 14, 463, lx, 477], fill=pal["pos"])
 
     _draw_macro_bar_chart(
         draw,
-        (chart_x1 + 16, chart_top + 78, chart_x2 - 16, chart_bot - 14),
+        (pad_x, 512, content_right, 1204),
         chart_events_chrono,
         is_bps=is_bps,
+        palette=pal,
     )
-    draw.rounded_rectangle([chart_x1, chart_top, chart_x2, chart_bot], radius=16, outline=BORDER, width=2)
 
-    _draw_footer(draw, "Macro calendar & market reaction analytics · Not financial advice")
+    # --- 4. Quiet Editorial Footer ---
+    _draw_editorial_footer(
+        draw,
+        f"colure.com/macro/{raw_event_type}  ·  {raw_asset} historical macro catalyst reactions  ·  Not investment advice",
+        pal,
+    )
+    return _encode_png(img)
+
+
+# ---------------------------------------------------------------------------
+# 3. Catalyst Radar Snapshot Card Renderer (2400 x 1350)
+# ---------------------------------------------------------------------------
+
+
+def _fmt_radar_short_date(iso: str | None) -> str:
+    if not iso or not isinstance(iso, str):
+        return "—"
+    parts = iso.split("-")
+    if len(parts) != 3:
+        return iso[:10]
+    return f"{parts[1]}/{parts[2]}"
+
+
+def _fmt_radar_days(days_until: Any) -> str:
+    if days_until is None:
+        return "—"
+    try:
+        d = int(round(float(days_until)))
+    except (TypeError, ValueError):
+        return "—"
+    if d == 0:
+        return "TODAY"
+    if d < 0:
+        return f"{abs(d)}D AGO"
+    return f"IN {d}D"
+
+
+def render_radar_card_png_pillow(
+    radar: Mapping[str, Any] | Any,
+    *,
+    theme: str = "light",
+) -> bytes:
+    """Render a calm, Swiss-editorial 2400x1350 Catalyst Radar PNG card (light or dark)."""
+    pal = _get_card_palette(theme)
+    data = _normalize_report(radar)
+    as_of = str(data.get("as_of") or "—")
+    window_days = int(data.get("window_days") or 0)
+    summary = data.get("summary") if isinstance(data.get("summary"), Mapping) else {}
+    studied_tickers = int(summary.get("studied_tickers") or 0)
+    rich_count = int(summary.get("rich_count") or 0)
+    cheap_count = int(summary.get("cheap_count") or 0)
+    avg_move_ratio = summary.get("avg_move_ratio")
+
+    macro_pulse = data.get("macro_pulse") if isinstance(data.get("macro_pulse"), Mapping) else None
+    rich_items = [it for it in (data.get("rich_options") or []) if isinstance(it, Mapping)][:6]
+    cheap_items = [it for it in (data.get("cheap_options") or []) if isinstance(it, Mapping)][:6]
+
+    logo_map = prefetch_logo_pngs([str(it.get("ticker") or "") for it in (rich_items + cheap_items)])
+
+    img = Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), pal["bg"])
+    draw = ImageDraw.Draw(img)
+
+    pad_x = 96
+    content_right = CARD_WIDTH - pad_x
+
+    # --- 1. Flat Masthead (y = 66..196) ---
+    _draw_text_vcenter(draw, pad_x, 96, "Catalyst Radar", _get_font("sans_bold", 58), pal["ink"], anchor_x="l")
+    _draw_text_vcenter(
+        draw,
+        pad_x,
+        150,
+        "Options implied move vs. historical realized volatility",
+        _get_font("sans_reg", 24),
+        pal["secondary"],
+        anchor_x="l",
+    )
+
+    win_lbl = "All upcoming" if window_days == 0 else f"{window_days}D window"
+    _draw_text_vcenter(draw, content_right, 96, "colure.", _get_font("sans_bold", 38), pal["ink"], anchor_x="r")
+    _draw_text_vcenter(
+        draw,
+        content_right,
+        150,
+        f"{win_lbl}  ·  {studied_tickers} stocks  ·  {as_of}",
+        _get_font("mono_reg", 21),
+        pal["muted"],
+        anchor_x="r",
+    )
+
+    # --- 2. Quiet Inline Summary Strip (hairlines only, y = 200..268) ---
+    draw.line([(pad_x, 200), (content_right, 200)], fill=pal["divider"], width=2)
+    if macro_pulse is not None:
+        ev_name = str(macro_pulse.get("event_name") or macro_pulse.get("event_type") or "Macro")
+        cd_txt = _fmt_radar_days(macro_pulse.get("days_until")).capitalize()
+        rel_time = str(macro_pulse.get("release_time_et") or "").strip()
+        parts = [f"Next Macro: {ev_name}", f"{cd_txt} {rel_time}".strip()]
+        cur_vix = macro_pulse.get("current_vix")
+        if cur_vix is not None:
+            reg = str(macro_pulse.get("vix_regime") or "").capitalize()
+            parts.append(f"VIX {float(cur_vix):.1f}" + (f" ({reg})" if reg and reg != "Unknown" else ""))
+        if macro_pulse.get("has_cached_study"):
+            reg_avg = macro_pulse.get("regime_avg_abs_pct") or macro_pulse.get("overall_avg_abs_pct")
+            reg_up = macro_pulse.get("regime_up_rate_pct") or macro_pulse.get("overall_up_rate_pct")
+            if reg_avg is not None:
+                stat_txt = f"SPY ±{float(reg_avg):.2f}% avg"
+                if reg_up is not None:
+                    stat_txt += f" ({float(reg_up):.0f}% up)"
+                parts.append(stat_txt)
+        macro_line = "  ·  ".join(parts)
+    else:
+        macro_line = "No upcoming major macro releases in current window"
+
+    right_summary_parts = [f"Rich {rich_count}", f"Cheap {cheap_count}"]
+    if avg_move_ratio is not None:
+        right_summary_parts.append(f"Scorecard {float(avg_move_ratio):.2f}×")
+    right_summary = "  ·  ".join(right_summary_parts)
+    f_rs = _get_font("mono_bold", 21)
+    rs_w = draw.textlength(right_summary, font=f_rs)
+    _draw_text_vcenter(draw, content_right, 234, right_summary, f_rs, pal["ink"], anchor_x="r")
+    _draw_text_vcenter(
+        draw,
+        pad_x,
+        234,
+        _truncate_to_width(draw, macro_line, _get_font("sans_reg", 21), content_right - pad_x - rs_w - 48),
+        _get_font("sans_reg", 21),
+        pal["secondary"],
+        anchor_x="l",
+    )
+    draw.line([(pad_x, 268), (content_right, 268)], fill=pal["divider"], width=2)
+
+    # --- 3. Clean Two-Column Editorial Table Directly on Canvas (y = 304..1204) ---
+    mid_x = CARD_WIDTH // 2
+    draw.line([(mid_x, 304), (mid_x, 1200)], fill=pal["divider"], width=2)
+
+    def _draw_editorial_col(
+        x1: int,
+        x2: int,
+        title: str,
+        count: int,
+        items: list[Mapping[str, Any]],
+        *,
+        is_rich: bool,
+    ) -> None:
+        accent = pal["neg"] if is_rich else pal["pos"]
+        draw.ellipse([x1, 324, x1 + 14, 338], fill=accent)
+        _draw_text_vcenter(draw, x1 + 28, 331, title, _get_font("sans_bold", 28), pal["ink"], anchor_x="l")
+        _draw_text_vcenter(draw, x2, 331, f"{count} total", _get_font("mono_reg", 20), pal["muted"], anchor_x="r")
+
+        hdr_y = 388
+        f_col = _get_font("sans_bold", 16)
+        _draw_text_vcenter(draw, x1, hdr_y, "COMPANY", f_col, pal["muted"], anchor_x="l")
+        _draw_text_vcenter(draw, x1 + 430, hdr_y, "EARNINGS", f_col, pal["muted"], anchor_x="l")
+        _draw_text_vcenter(draw, x1 + 610, hdr_y, "IMPLIED / AVG", f_col, pal["muted"], anchor_x="l")
+        _draw_text_vcenter(draw, x2, hdr_y, "EDGE", f_col, pal["muted"], anchor_x="r")
+        draw.line([(x1, 412), (x2, 412)], fill=pal["divider"], width=2)
+
+        if not items:
+            empty_msg = (
+                "No overpriced options in current window"
+                if is_rich
+                else "No underpriced options in current window"
+            )
+            _draw_text_vcenter(draw, (x1 + x2) / 2.0, 760, empty_msg, _get_font("sans_reg", 24), pal["muted"], anchor_x="m")
+            return
+
+        row_h = 128
+        for idx, it in enumerate(items):
+            ry_top = 418 + idx * row_h
+            ry_mid = ry_top + row_h / 2.0
+            if idx > 0:
+                draw.line([(x1, ry_top), (x2, ry_top)], fill=pal["grid"], width=2)
+
+            sym = str(it.get("ticker") or "—").upper()
+            comp = str(it.get("company_name") or it.get("sector") or "").strip()
+            _draw_company_logo(
+                img,
+                draw,
+                sym,
+                x1,
+                int(ry_mid - 30),
+                60,
+                15,
+                logo_png=logo_map.get(sym),
+                palette=pal,
+            )
+            _draw_text_vcenter(draw, x1 + 80, ry_mid - 16, sym, _get_font("sans_bold", 30), pal["ink"], anchor_x="l")
+            _draw_text_vcenter(
+                draw,
+                x1 + 80,
+                ry_mid + 20,
+                _truncate_to_width(draw, comp, _get_font("sans_reg", 21), 320),
+                _get_font("sans_reg", 21),
+                pal["muted"],
+                anchor_x="l",
+            )
+
+            earn_dt = _fmt_radar_short_date(it.get("next_earnings_date"))
+            days_txt = _fmt_radar_days(it.get("days_until_earnings")).capitalize()
+            _draw_text_vcenter(draw, x1 + 430, ry_mid - 15, earn_dt, _get_font("mono_bold", 23), pal["ink"], anchor_x="l")
+            _draw_text_vcenter(draw, x1 + 430, ry_mid + 20, days_txt, _get_font("sans_reg", 20), pal["muted"], anchor_x="l")
+
+            imp = float(it.get("implied_move_pct") or 0.0)
+            real = float(it.get("avg_realized_move_pct") or 0.0)
+            _draw_text_vcenter(draw, x1 + 610, ry_mid - 15, f"±{imp:.1f}%", _get_font("mono_bold", 25), pal["ink"], anchor_x="l")
+            _draw_text_vcenter(draw, x1 + 610, ry_mid + 20, f"vs ±{real:.1f}% avg", _get_font("sans_reg", 20), pal["muted"], anchor_x="l")
+
+            prem = float(it.get("premium_pct") or 0.0)
+            _draw_text_vcenter(draw, x2, ry_mid, f"{prem:+.0f}%", _get_font("mono_bold", 32), accent, anchor_x="r")
+
+    _draw_editorial_col(pad_x, mid_x - 48, "Overpriced Options (Rich)", rich_count, rich_items, is_rich=True)
+    _draw_editorial_col(mid_x + 48, content_right, "Underpriced Options (Cheap)", cheap_count, cheap_items, is_rich=False)
+
+    # --- 4. Quiet Editorial Footer ---
+    _draw_editorial_footer(draw, "colure.com/radar  ·  Options implied move vs. historical average  ·  Not investment advice", pal)
     return _encode_png(img)

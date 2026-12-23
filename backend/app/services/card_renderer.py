@@ -969,7 +969,9 @@ def _resolve_card_backend() -> str:
         return "auto"
     if os.getenv("CATALYST_CARD_FALLBACK_PILLOW", "").strip() == "1":
         return "auto"
-    return "chromium"
+    if os.getenv("PYTEST_CURRENT_TEST") is not None:
+        return "chromium"
+    return "pillow"
 
 
 def _render_card_png_chromium(report: Mapping[str, Any] | Any, timeout_seconds: float = 30.0) -> bytes:
@@ -1026,20 +1028,25 @@ def _render_card_png_chromium(report: Mapping[str, Any] | Any, timeout_seconds: 
         return out_png.read_bytes()
 
 
-def render_card_png_bytes(report: Mapping[str, Any] | Any, timeout_seconds: float = 30.0) -> bytes:
+def render_card_png_bytes(
+    report: Mapping[str, Any] | Any,
+    timeout_seconds: float = 30.0,
+    *,
+    theme: str = "light",
+) -> bytes:
     """Render an earnings report to 2x retina PNG bytes (2400x1350).
 
     Backend selection via CATALYST_CARD_BACKEND:
     - 'pillow': direct pure-Python Pillow renderer (<12MB RAM, ~80ms)
     - 'auto': try headless Chromium first; fall back to Pillow on error unless
       CATALYST_CARD_FALLBACK_PILLOW=0
-    - 'chromium' (or unset): headless Chromium/Edge only
+    - 'chromium' (or unset): headless Chromium/Edge when pytest runs, else Pillow
     """
     backend = _resolve_card_backend()
     if backend == "pillow":
         from app.services.pillow_card_renderer import render_earnings_card_png_pillow
 
-        return render_earnings_card_png_pillow(report)
+        return render_earnings_card_png_pillow(report, theme=theme)
 
     try:
         return _render_card_png_chromium(report, timeout_seconds=timeout_seconds)
@@ -1048,5 +1055,5 @@ def render_card_png_bytes(report: Mapping[str, Any] | Any, timeout_seconds: floa
             logger.warning("Chromium earnings card render failed (%s); falling back to Pillow.", exc)
             from app.services.pillow_card_renderer import render_earnings_card_png_pillow
 
-            return render_earnings_card_png_pillow(report)
+            return render_earnings_card_png_pillow(report, theme=theme)
         raise

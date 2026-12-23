@@ -25,6 +25,7 @@ class AuthSessionResponse(BaseModel):
     user: AuthUserPublic | None = None
     preferences: UserPreferencesPublic | None = None
     pinned_tickers: list[str] = Field(default_factory=list)
+    google_oauth_enabled: bool = False
 
 
 class RegisterRequest(BaseModel):

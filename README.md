@@ -2,19 +2,21 @@
 
 Institutional-grade US equities earnings & macroeconomic catalyst event-study platform powered by a **Rust + Python** quantitative options pricing engine, bilingual **EN / TR** web workspaces, clean SEO routes, and shareable 2400×1350 retina PNG data cards.
 
-## Five Integrated Workspaces
-1. **Earnings Memory** (`/earnings/{ticker}`) — Multi-quarter historical earnings reactions (BMO/AMC aligned), Black-Scholes options implied move vs. realized volatility (*Rich / Fair / Cheap*), Gap & Go / Fade rates, ATM Greeks, SEC EDGAR XBRL fundamentals, and one-click `.ics` + retina PNG card sharing.
-2. **Macro Catalysts** (`/macro/{event_type}`) — Historical **FOMC, CPI, NFP, and PCE** event studies across major ETFs/indices (`SPY`, `QQQ`, `TLT`, `GLD`, `IWM`, etc.) with look-ahead-free `T-1` VIX regime filters, Day-1 / 5D / 20D drift, and macro data cards.
-3. **Screener** (`/screener`) — Cross-sectional earnings catalyst screener with sector/session/implied-move filters and instant ticker drill-down.
-4. **Calendar** (`/calendar`) — Unified upcoming earnings & macro release calendar with day inspector and `.ics` calendar export.
-5. **Watchlist** (`/watchlist`) — Persistent cloud-synced watchlists (via Neon PostgreSQL accounts) or local browser Quick Watch with upcoming 30D/90D earnings tracking and bulk `.ics` export.
+## Six Integrated Workspaces
+1. **Catalyst Radar** (`/radar`) — Zero-latency daily overview highlighting overpriced (*Rich*) vs. underpriced (*Cheap*) earnings options, behavioral streaks, next macro event VIX regime pulse, recent expected-vs-actual scorecard, and shareable 2400×1350 Radar snapshot PNG cards.
+2. **Earnings Memory** (`/earnings/{ticker}`) — Multi-quarter historical earnings reactions (BMO/AMC aligned), Black-Scholes options implied move vs. realized volatility (*Rich / Fair / Cheap*), Gap & Go / Fade rates, ATM Greeks, SEC EDGAR XBRL fundamentals, and one-click `.ics` + retina PNG card sharing.
+3. **Macro Catalysts** (`/macro/{event_type}`) — Historical **FOMC, CPI, NFP, and PCE** event studies across major ETFs/indices (`SPY`, `QQQ`, `TLT`, `GLD`, `IWM`, etc.) with look-ahead-free `T-1` VIX regime filters, Day-1 / 5D / 20D drift, and macro data cards.
+4. **Screener** (`/screener`) — Cross-sectional 5,700+ US equity & earnings catalyst screener with sector/valuation/margin/implied-move filters and instant ticker drill-down.
+5. **Calendar** (`/calendar`) — Unified upcoming earnings & macro release calendar with day inspector and `.ics` calendar export.
+6. **Watchlist** (`/watchlist`) — Persistent cloud-synced watchlists (via Neon PostgreSQL accounts, email/password or Google OAuth) or local browser Quick Watch with upcoming 30D/90D earnings tracking and bulk `.ics` export.
 
 ## Architecture Overview
 - `engine/` — **Rust (`cdylib` + `rlib`, zero external crates)** Black-Scholes pricer, Greeks, safeguarded Newton-Raphson + Bisection IV solver, term-structure variance decomposition, and event-study summaries exposed via C-ABI (`ffi.rs`).
 - `backend/app/services/rust_bridge.py` — Zero-dependency Python `ctypes` bridge loading `catalyst_engine.{dll,so,dylib}` automatically with transparent pure-Python fallback.
 - `backend/app/services/analytics.py` & `macro_analytics.py` — Pure I/O-free earnings & macro event-study engines.
 - `backend/app/services/sec_edgar.py` & `backend/app/api/v1/fundamentals.py` — Keyless official **SEC EDGAR US-GAAP XBRL** quarterly fundamentals (`10-Q` + derived `10-K` Q4, YoY growth, Gross/Net/Operating margins) with 24h SQLite SWR caching and configurable `SEC_USER_AGENT`.
-- `backend/app/db/cache.py` & `backend/app/db/user_store.py` — SQLite WAL-mode market cache with **stale-while-revalidate** fallback + dual-backend user/session/watchlist store (**Neon PostgreSQL** in production, SQLite WAL locally).
+- `backend/app/db/cache.py` & `backend/app/db/user_store.py` — Hybrid **L1 local SQLite WAL + L2 Neon PostgreSQL** cache (boot hydration + coalescing async write-through for zero-latency `<5ms` reads and cold-start resilience) + dual-backend user/session/watchlist store (**Neon PostgreSQL** in production, SQLite WAL locally).
+- `backend/app/services/google_oauth.py` & `backend/app/services/warmup.py` — Optional zero-dependency Google OAuth 2.0 Sign-In (auto-enabled when `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` are set) and Radar-first startup warmup tracking powering Cloudflare-safe `Cache-Control` headers.
 - `backend/app/middleware/security.py` & `backend/app/services/auth_service.py` — Reverse-proxy-aware client IP extraction (`TRUSTED_PROXY_HOPS`, `TRUST_CLOUDFLARE_HEADER`), endpoint rate limiting, scrypt password hashing, account lockout, password reset tokens (`Resend` / `SMTP`), and strict security headers.
 - `backend/app/static/`, `card_renderer.py` & `macro_card_renderer.py` — Bilingual EN/TR editorial light & Obsidian dark terminal UI + 2400×1350 Pillow retina PNG cards + crawlable `/privacy`, `/terms`, `/cookies`, `/sitemap.xml`, and clean SPA routes.
 - `scripts/batch_etl.py` & `.github/workflows/daily_etl.yml` — Polite rate-limited daily cache pre-warmer.
@@ -54,15 +56,16 @@ pytest -q
 ```
 
 ## Key Routes & API Endpoints
-- `GET /`, `/earnings/{ticker}`, `/macro/{event_type}`, `/screener`, `/calendar`, `/watchlist` — Clean SEO-ready SPA workspaces with dynamic Open Graph, Twitter Cards, canonical links, and JSON-LD
+- `GET /`, `/radar`, `/earnings/{ticker}`, `/macro/{event_type}`, `/screener`, `/calendar`, `/watchlist` — Clean SEO-ready SPA workspaces with dynamic Open Graph, Twitter Cards, canonical links, and JSON-LD
 - `GET /privacy`, `/terms`, `/cookies` — Crawlable bilingual (`?lang=en` / `?lang=tr`) KVKK/GDPR & SPK/SEC legal pages
 - `GET /sitemap.xml` & `GET /robots.txt` — Dynamic XML sitemap & crawler directives
 - `GET /health` — Service health & native Rust engine status (`rust_engine: true|false`)
+- `GET /api/v1/radar` & `/api/v1/radar/card.png` — Catalyst Radar snapshot & 2400×1350 retina PNG card
 - `GET /api/v1/earnings/{ticker}?quarters=12` — Historical earnings reaction & options implied move
 - `GET /api/v1/earnings/{ticker}/card.png` & `/calendar.ics` — 2400×1350 retina PNG card & RFC 5545 calendar export
 - `GET /api/v1/fundamentals/{ticker}?quarters=8` — Keyless SEC EDGAR XBRL quarterly fundamentals
 - `GET /api/v1/macro/{event_type}?asset=SPY&vix_max=20` — Macro catalyst event study & `/card.png`
-- `POST /api/v1/auth/{register,login,logout,logout-all,change-password,forgot-password,reset-password}` — Account lifecycle & session management
+- `POST /api/v1/auth/{register,login,logout,logout-all,change-password,forgot-password,reset-password}` & `GET /api/v1/auth/google/{start,callback}` — Account lifecycle, Google OAuth 2.0 & session management
 
 ---
 
@@ -121,6 +124,8 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 | `RESEND_API_KEY` | `re_...` | Resend API key for password-reset emails (preferred) |
 | `SMTP_HOST` / `SMTP_PORT` | `smtp.example.com` / `587` | Alternative SMTP relay (`SMTP_USER`, `SMTP_PASS`) |
 | `MAIL_FROM` | `contact@colure.com` | Verified sender email for password-reset messages |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | `...apps.googleusercontent.com` | Optional Google OAuth 2.0 Sign-In (button auto-hides when unset) |
+| `GOOGLE_REDIRECT_URI` | `https://colure.com/api/v1/auth/google/callback` | Optional explicit OAuth callback URI (defaults to request origin) |
 
 ## Docs
 - [Rust Engine Guide (TR)](docs/RUST_ENGINE_GUIDE.md)

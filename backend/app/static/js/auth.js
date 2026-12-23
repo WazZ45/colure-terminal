@@ -14,6 +14,7 @@ let resetMode = "forgot";
 let resetSubmitting = false;
 let changePwdSubmitting = false;
 let watchlistSyncTimer = null;
+let googleOauthEnabled = false;
 let authCallbacks = {
   onSessionApplied: null,
   onSessionCleared: null,
@@ -162,6 +163,8 @@ export function refreshAuthUi() {
   if (triggerBtn) triggerBtn.classList.toggle("hidden", signedIn);
   if (signupBtn) signupBtn.classList.toggle("hidden", signedIn);
   if (userWrap) userWrap.classList.toggle("hidden", !signedIn);
+  const googleSection = $("auth-google-section");
+  if (googleSection) googleSection.classList.toggle("hidden", !googleOauthEnabled);
 
   if (signedIn && state.authUser) {
     const displayName = state.authUser.display_name || state.authUser.email || "";
@@ -537,6 +540,33 @@ async function handleLogoutAll() {
   }
 }
 
+function checkUrlOauthResult() {
+  try {
+    const url = new URL(window.location.href);
+    const provider = (url.searchParams.get("auth_provider") || "").trim().toLowerCase();
+    const errCode = (url.searchParams.get("auth_error") || "").trim().toLowerCase();
+    if (!provider && !errCode) return;
+
+    url.searchParams.delete("auth_provider");
+    url.searchParams.delete("auth_error");
+    const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState(window.history.state, "", cleanUrl || "/");
+
+    if (provider === "google") {
+      showToast(t("auth.toast_google_signed_in"), "success");
+      return;
+    }
+    const errKeyMap = {
+      google_cancelled: "auth.err_google_cancelled",
+      google_state: "auth.err_google_state",
+      google_unconfigured: "auth.err_google_unconfigured",
+    };
+    showToast(t(errKeyMap[errCode] || "auth.err_google_failed"), "error");
+  } catch {
+    // Ignore malformed URLs
+  }
+}
+
 function checkUrlResetToken() {
   try {
     const url = new URL(window.location.href);
@@ -747,6 +777,7 @@ async function bootstrapSession() {
       return;
     }
     const data = await resp.json();
+    googleOauthEnabled = Boolean(data?.google_oauth_enabled);
     if (data && data.authenticated && data.user) {
       state.authUser = data.user;
       state.authLoaded = true;
@@ -805,6 +836,15 @@ export function initAuth({ onSessionApplied = null, onSessionCleared = null } = 
   $("auth-modal-backdrop")?.addEventListener("click", closeAuthModal);
   $("auth-tab-login")?.addEventListener("click", () => applyAuthMode("login"));
   $("auth-tab-register")?.addEventListener("click", () => applyAuthMode("register"));
+  $("auth-google-btn")?.addEventListener("click", () => {
+    const nextPath = `${window.location.pathname || "/"}${window.location.search || ""}`;
+    const qs = new URLSearchParams({
+      next: nextPath,
+      lang: state.lang || "en",
+      theme: state.theme || "light",
+    });
+    window.location.assign(`/api/v1/auth/google/start?${qs.toString()}`);
+  });
   $("auth-form")?.addEventListener("submit", handleAuthSubmit);
   $("auth-pwd-toggle")?.addEventListener("click", togglePasswordVisibility);
   $("auth-open-terms-btn")?.addEventListener("click", () => openLegalModal("terms"));
@@ -861,4 +901,5 @@ export function initAuth({ onSessionApplied = null, onSessionCleared = null } = 
   refreshAuthUi();
   bootstrapSession();
   checkUrlResetToken();
+  checkUrlOauthResult();
 }

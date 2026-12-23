@@ -390,7 +390,15 @@ class RateLimitMiddleware:
                 "/api/v1/auth/change-password",
                 "/api/v1/auth/logout-all",
             )
-        ) or (method == "GET" and path_lower == "/api/v1/auth/export"):
+        ) or (
+            method == "GET"
+            and path_lower
+            in (
+                "/api/v1/auth/export",
+                "/api/v1/auth/google/start",
+                "/api/v1/auth/google/callback",
+            )
+        ):
             buckets.append(("auth", self.auth_limit))
         if method in ("POST", "PUT", "PATCH", "DELETE") and (
             path_lower.startswith("/api/v1/watchlists")

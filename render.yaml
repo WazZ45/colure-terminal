@@ -57,6 +57,10 @@ services:
       # --- Transactional Mail (Password Reset) ---
       # Set `RESEND_API_KEY` (recommended) OR `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` /
       # `SMTP_PASS` as secret env vars in the Render Dashboard to enable password reset emails.
+      # --- Optional Google OAuth 2.0 Sign-In ---
+      # Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (and optionally
+      # `GOOGLE_REDIRECT_URI`) as secret env vars in the Render Dashboard to enable
+      # the "Continue with Google" button inside the Sign In modal.
       - key: MAIL_FROM
         value: contact@colure.com
 

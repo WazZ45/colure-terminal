@@ -41,6 +41,7 @@
   font-size: 12px;
   font-weight: 600;
   line-height: 1.2;
+  text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
@@ -51,9 +52,11 @@
   border-color: var(--border-strong);
 }
 
-.radar-btn:disabled {
-  opacity: 0.6;
-  cursor: wait;
+.radar-btn:disabled,
+.radar-btn.disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  pointer-events: none;
 }
 
 .radar-btn:focus-visible,

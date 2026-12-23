@@ -101,6 +101,7 @@ def test_me_as_guest_returns_200_unauthenticated(auth_client: tuple[TestClient, 
         "user": None,
         "preferences": None,
         "pinned_tickers": [],
+        "google_oauth_enabled": False,
     }
 
 
@@ -396,3 +397,116 @@ def test_account_export_delete_and_hardened_csrf(
         assert r_login.status_code == 401
     finally:
         app.dependency_overrides.clear()
+
+
+def test_google_oauth_flow_account_creation_linking_and_security(
+    auth_client: tuple[TestClient, UserStore],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify Google OAuth 2.0 flag, state CSRF check, open-redirect guard, signup & email linking."""
+    from urllib.parse import parse_qs, urlsplit
+
+    from app.services.google_oauth import GoogleUserInfo
+
+    client, _store = auth_client
+
+    # 1. Disabled by default when env vars are unset
+    monkeypatch.delenv("GOOGLE_CLIENT_ID", raising=False)
+    monkeypatch.delenv("GOOGLE_CLIENT_SECRET", raising=False)
+    assert client.get("/api/v1/auth/me").json()["google_oauth_enabled"] is False
+
+    r_unconf = client.get("/api/v1/auth/google/start?next=/radar", follow_redirects=False)
+    assert r_unconf.status_code == 302
+    assert "auth_error=google_unconfigured" in r_unconf.headers["location"]
+
+    # 2. Enabled when env vars are set
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client-id.apps.googleusercontent.com")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "test-secret")
+    assert client.get("/api/v1/auth/me").json()["google_oauth_enabled"] is True
+
+    # Open-redirect payload in `next` is sanitized to "/"
+    r_start = client.get(
+        "/api/v1/auth/google/start?next=https://evil.example/phish&lang=tr&theme=dark",
+        follow_redirects=False,
+    )
+    assert r_start.status_code == 302
+    loc = r_start.headers["location"]
+    assert loc.startswith("https://accounts.google.com/o/oauth2/v2/auth?")
+    assert "colure_oauth_state" in r_start.cookies
+
+    # 3. Invalid state is rejected
+    r_bad_state = client.get(
+        "/api/v1/auth/google/callback?code=abc&state=wrong-state",
+        follow_redirects=False,
+    )
+    assert r_bad_state.status_code == 302
+    assert "auth_error=google_state" in r_bad_state.headers["location"]
+
+    # 4. Cancelled consent redirects safely
+    r_cancel = client.get(
+        "/api/v1/auth/google/callback?error=access_denied",
+        follow_redirects=False,
+    )
+    assert r_cancel.status_code == 302
+    assert "auth_error=google_cancelled" in r_cancel.headers["location"]
+
+    # 5. Valid callback creates new user & starts authenticated session
+    monkeypatch.setattr(
+        "app.api.v1.auth.exchange_google_code_for_userinfo",
+        lambda **_kwargs: GoogleUserInfo(
+            sub="google-sub-123",
+            email="oauth-user@example.com",
+            name="OAuth Trader",
+            email_verified=True,
+        ),
+    )
+    r_start2 = client.get(
+        "/api/v1/auth/google/start?next=/radar&lang=tr&theme=dark",
+        follow_redirects=False,
+    )
+    state2 = parse_qs(urlsplit(r_start2.headers["location"]).query)["state"][0]
+    r_cb = client.get(
+        f"/api/v1/auth/google/callback?code=good-code&state={state2}",
+        follow_redirects=False,
+    )
+    assert r_cb.status_code == 302
+    assert r_cb.headers["location"] == "/radar?auth_provider=google"
+    assert "catalyst_session" in r_cb.cookies
+
+    me = client.get("/api/v1/auth/me").json()
+    assert me["authenticated"] is True
+    assert me["user"]["email"] == "oauth-user@example.com"
+    assert me["user"]["display_name"] == "OAuth Trader"
+    assert me["preferences"]["lang"] == "tr"
+    assert me["preferences"]["theme"] == "dark"
+
+    # 6. Second callback with same verified email links to existing user without error
+    client.post("/api/v1/auth/logout")
+    r_start3 = client.get("/api/v1/auth/google/start?next=/screener", follow_redirects=False)
+    state3 = parse_qs(urlsplit(r_start3.headers["location"]).query)["state"][0]
+    r_cb2 = client.get(
+        f"/api/v1/auth/google/callback?code=good-code-2&state={state3}",
+        follow_redirects=False,
+    )
+    assert r_cb2.status_code == 302
+    assert r_cb2.headers["location"] == "/screener?auth_provider=google"
+    me2 = client.get("/api/v1/auth/me").json()
+    assert me2["authenticated"] is True
+    assert me2["user"]["id"] == me["user"]["id"]
+
+    # Static UI & EN/TR i18n parity check
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    i18n_js = (static_dir / "js" / "i18n.js").read_text(encoding="utf-8")
+    assert 'id="auth-google-section"' in index_html
+    assert 'id="auth-google-btn"' in index_html
+    for key in (
+        '"auth.continue_google":',
+        '"auth.or_divider":',
+        '"auth.toast_google_signed_in":',
+        '"auth.err_google_cancelled":',
+        '"auth.err_google_state":',
+        '"auth.err_google_unconfigured":',
+        '"auth.err_google_failed":',
+    ):
+        assert i18n_js.count(key) >= 2, f"Expected EN & TR entries for {key}"

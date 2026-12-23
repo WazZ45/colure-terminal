@@ -1071,6 +1071,8 @@ def _render_macro_card_png_chromium(
 def render_macro_card_png_bytes(
     report: Mapping[str, Any] | Any,
     timeout_seconds: float = 30.0,
+    *,
+    theme: str = "light",
 ) -> bytes:
     """Render a macro catalyst report to 2x retina PNG bytes (2400x1350).
 
@@ -1078,13 +1080,13 @@ def render_macro_card_png_bytes(
     - 'pillow': direct pure-Python Pillow renderer (<12MB RAM, ~80ms)
     - 'auto': try headless Chromium first; fall back to Pillow on error unless
       CATALYST_CARD_FALLBACK_PILLOW=0
-    - 'chromium' (or unset): headless Chromium/Edge only
+    - 'chromium' (or unset): headless Chromium/Edge when pytest runs, else Pillow
     """
     backend = _resolve_card_backend()
     if backend == "pillow":
         from app.services.pillow_card_renderer import render_macro_card_png_pillow
 
-        return render_macro_card_png_pillow(report)
+        return render_macro_card_png_pillow(report, theme=theme)
 
     try:
         return _render_macro_card_png_chromium(report, timeout_seconds=timeout_seconds)
@@ -1093,5 +1095,5 @@ def render_macro_card_png_bytes(
             logger.warning("Chromium macro card render failed (%s); falling back to Pillow.", exc)
             from app.services.pillow_card_renderer import render_macro_card_png_pillow
 
-            return render_macro_card_png_pillow(report)
+            return render_macro_card_png_pillow(report, theme=theme)
         raise

@@ -1,5 +1,6 @@
 /* Catalyst Radar — Daily Options Pricing Anomalies, Streaks, Macro Pulse & Post-Earnings Scorecard */
 
+import { syncTopbarCardActions } from "./cards.js";
 import { t, tGapBehavior, tSector } from "./i18n.js";
 import { loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./macro.js";
 import { navigateToTab, openEarningsTicker } from "./nav.js";
@@ -157,6 +158,7 @@ export async function loadRadar(force = false, { silent = false } = {}) {
       throw new Error(`HTTP ${resp.status}`);
     }
     const data = await resp.json();
+    state.radarLoading = false;
     state.radarData = data;
     state.radarLoadedOnce = true;
     renderRadar();
@@ -166,6 +168,7 @@ export async function loadRadar(force = false, { silent = false } = {}) {
     }
   } catch (err) {
     if (err && err.name === "AbortError") return;
+    state.radarLoading = false;
     if (!silent) {
       if (loadingEl) loadingEl.classList.add("hidden");
       if (contentEl) contentEl.classList.add("hidden");
@@ -178,6 +181,7 @@ export async function loadRadar(force = false, { silent = false } = {}) {
     }
   } finally {
     state.radarLoading = false;
+    syncTopbarCardActions();
     if (refreshBtn) {
       refreshBtn.disabled = false;
       refreshBtn.removeAttribute("aria-busy");
@@ -553,6 +557,7 @@ export function renderRadar() {
   if (!hasAnything) {
     if (contentEl) contentEl.classList.add("hidden");
     if (emptyEl) emptyEl.classList.remove("hidden");
+    syncTopbarCardActions();
     return;
   }
 
@@ -660,4 +665,5 @@ export function renderRadar() {
   // Scorecard
   syncRadarControls();
   renderScorecardTable();
+  syncTopbarCardActions();
 }

@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import html
+import os
 import re
 import threading
 import time
@@ -56,7 +59,7 @@ def _render_monogram_svg(ticker: str) -> bytes:
     return svg.encode("utf-8")
 
 
-def _fetch_upstream_logo_png(ticker: str) -> bytes | None:
+def _fetch_upstream_logo_png(ticker: str, *, timeout: float = 3.5) -> bytes | None:
     candidates = (
         f"https://assets.parqet.com/logos/symbol/{ticker}?format=png",
         f"https://financialmodelingprep.com/image-stock/{ticker}.png",
@@ -65,7 +68,7 @@ def _fetch_upstream_logo_png(ticker: str) -> bytes | None:
     for url in candidates:
         req = urllib.request.Request(url, headers=headers)
         try:
-            with urllib.request.urlopen(req, timeout=3.5) as resp:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 if getattr(resp, "status", 200) != 200:
                     continue
                 data = resp.read(_MAX_LOGO_BYTES + 1)
@@ -74,6 +77,92 @@ def _fetch_upstream_logo_png(ticker: str) -> bytes | None:
         except (urllib.error.URLError, TimeoutError, OSError, ValueError):
             continue
     return None
+
+
+def get_cached_logo_png_bytes(
+    ticker: str,
+    *,
+    allow_network: bool = True,
+    timeout: float = 2.5,
+) -> bytes | None:
+    """Return cached PNG logo bytes for `ticker` (optionally fetching upstream once), or None."""
+    sym = str(ticker or "").strip().upper()
+    if not sym or ".." in sym or not _VALID_TICKER_RE.match(sym):
+        return None
+
+    now = time.time()
+    with _CACHE_LOCK:
+        cached = _LOGO_CACHE.get(sym)
+        if cached is not None and cached[2] > now:
+            _LOGO_CACHE.move_to_end(sym)
+            payload, media_type, _ = cached
+            return payload if media_type == "image/png" else None
+
+    if not allow_network or os.getenv("PYTEST_CURRENT_TEST") is not None:
+        return None
+
+    png_bytes = _fetch_upstream_logo_png(sym, timeout=timeout)
+    if png_bytes is not None:
+        payload, media_type = png_bytes, "image/png"
+    else:
+        payload, media_type = _render_monogram_svg(sym), "image/svg+xml"
+
+    with _CACHE_LOCK:
+        _LOGO_CACHE[sym] = (payload, media_type, now + _CACHE_TTL_SECONDS)
+        _LOGO_CACHE.move_to_end(sym)
+        while len(_LOGO_CACHE) > _CACHE_MAX_ENTRIES:
+            _LOGO_CACHE.popitem(last=False)
+
+    return png_bytes
+
+
+def prefetch_logo_pngs(
+    tickers: Sequence[str],
+    *,
+    allow_network: bool = True,
+    max_workers: int = 6,
+) -> dict[str, bytes | None]:
+    """Resolve PNG logo bytes for multiple tickers, fetching cache misses in parallel."""
+    unique_syms: list[str] = []
+    seen: set[str] = set()
+    for raw in tickers:
+        sym = str(raw or "").strip().upper()
+        if sym and ".." not in sym and _VALID_TICKER_RE.match(sym) and sym not in seen:
+            seen.add(sym)
+            unique_syms.append(sym)
+
+    results: dict[str, bytes | None] = {}
+    missing: list[str] = []
+    now = time.time()
+
+    with _CACHE_LOCK:
+        for sym in unique_syms:
+            cached = _LOGO_CACHE.get(sym)
+            if cached is not None and cached[2] > now:
+                _LOGO_CACHE.move_to_end(sym)
+                payload, media_type, _ = cached
+                results[sym] = payload if media_type == "image/png" else None
+            else:
+                missing.append(sym)
+
+    if not missing or not allow_network or os.getenv("PYTEST_CURRENT_TEST") is not None:
+        for sym in missing:
+            results[sym] = None
+        return results
+
+    workers = max(1, min(int(max_workers), len(missing)))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {
+            sym: pool.submit(get_cached_logo_png_bytes, sym, allow_network=True, timeout=2.5)
+            for sym in missing
+        }
+        for sym, fut in futures.items():
+            try:
+                results[sym] = fut.result()
+            except Exception:
+                results[sym] = None
+
+    return results
 
 
 @router.get(

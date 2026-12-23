@@ -269,13 +269,16 @@ def test_pillow_earnings_card_without_options_and_empty_events() -> None:
 
 def test_pillow_macro_card_spy_pct_and_us10y_bps() -> None:
     spy_report = _sample_macro_report("FOMC", "SPY", unit="pct", num_events=18, vix_max=22.0)
-    _assert_valid_retina_png(render_macro_card_png_pillow(spy_report))
+    _assert_valid_retina_png(render_macro_card_png_pillow(spy_report, theme="light"))
+    _assert_valid_retina_png(render_macro_card_png_pillow(spy_report, theme="dark"))
 
     us10y_report = _sample_macro_report("FOMC", "US10Y", unit="bps", num_events=12)
-    _assert_valid_retina_png(render_macro_card_png_pillow(us10y_report.model_dump()))
+    _assert_valid_retina_png(render_macro_card_png_pillow(us10y_report.model_dump(), theme="light"))
+    _assert_valid_retina_png(render_macro_card_png_pillow(us10y_report.model_dump(), theme="dark"))
 
     empty_macro = _sample_macro_report("CPI", "QQQ", unit="pct", num_events=0, vix_min=35.0)
-    _assert_valid_retina_png(render_macro_card_png_pillow(empty_macro))
+    _assert_valid_retina_png(render_macro_card_png_pillow(empty_macro, theme="light"))
+    _assert_valid_retina_png(render_macro_card_png_pillow(empty_macro, theme="dark"))
 
 
 # ---------------------------------------------------------------------------
@@ -442,3 +445,79 @@ def test_earnings_card_endpoint_provider_error_and_path_sanitization(
         assert "msedge" not in r_err.json()["detail"]
     finally:
         _clear_png_cache()
+
+
+def test_pillow_cards_embed_cached_logos_and_monogram_fallback() -> None:
+    """Verify real cached PNG logos and monogram fallbacks render cleanly into Earnings & Radar cards."""
+    import time
+
+    import app.api.v1.logos as logos_api
+    from app.services.pillow_card_renderer import render_radar_card_png_pillow
+
+    # Create a tiny valid opaque red PNG logo in memory
+    logo_img = Image.new("RGBA", (64, 64), (220, 40, 40, 255))
+    buf = BytesIO()
+    logo_img.save(buf, format="PNG")
+    fake_logo_png = buf.getvalue()
+
+    logos_api._clear_logo_cache()
+    try:
+        logos_api._LOGO_CACHE["NVDA"] = (fake_logo_png, "image/png", time.time() + 3600)
+        assert logos_api.get_cached_logo_png_bytes("NVDA", allow_network=False) == fake_logo_png
+        assert logos_api.get_cached_logo_png_bytes("AMD", allow_network=False) is None
+
+        # Earnings card with real cached logo (NVDA) and monogram fallback (AMD), light & dark
+        nvda_png = render_earnings_card_png_pillow(_sample_earnings_report("NVDA"), theme="light")
+        nvda_dark_png = render_earnings_card_png_pillow(_sample_earnings_report("NVDA"), theme="dark")
+        amd_png = render_earnings_card_png_pillow(_sample_earnings_report("AMD"), theme="light")
+        img_nvda = _assert_valid_retina_png(nvda_png)
+        _assert_valid_retina_png(nvda_dark_png)
+        _assert_valid_retina_png(amd_png)
+
+        # Verify the masthead logo box (x=96..180, y=76..160) actually contains red logo pixels
+        logo_crop = img_nvda.crop((96, 76, 180, 160)).convert("RGB")
+        r_ch, g_ch, _b_ch = logo_crop.split()
+        assert max(r_ch.get_flattened_data()) > 200
+        assert min(g_ch.get_flattened_data()) < 100
+
+        # Radar card with one cached logo (NVDA) and one monogram fallback (AMD), light & dark
+        radar_payload = {
+            "as_of": "2026-12-23",
+            "window_days": 14,
+            "window_fallback": False,
+            "summary": {
+                "studied_tickers": 2,
+                "upcoming_in_window": 2,
+                "rich_count": 1,
+                "cheap_count": 1,
+                "avg_move_ratio": 1.05,
+                "exceeded_rate_pct": 50.0,
+            },
+            "macro_pulse": None,
+            "rich_options": [
+                {
+                    "ticker": "NVDA",
+                    "company_name": "NVIDIA Corp",
+                    "next_earnings_date": "2027-01-05",
+                    "days_until_earnings": 13,
+                    "implied_move_pct": 9.5,
+                    "avg_realized_move_pct": 6.2,
+                    "premium_pct": 53.2,
+                }
+            ],
+            "cheap_options": [
+                {
+                    "ticker": "AMD",
+                    "company_name": "Advanced Micro Devices",
+                    "next_earnings_date": "2027-01-06",
+                    "days_until_earnings": 14,
+                    "implied_move_pct": 4.8,
+                    "avg_realized_move_pct": 7.5,
+                    "premium_pct": -36.0,
+                }
+            ],
+        }
+        _assert_valid_retina_png(render_radar_card_png_pillow(radar_payload, theme="light"))
+        _assert_valid_retina_png(render_radar_card_png_pillow(radar_payload, theme="dark"))
+    finally:
+        logos_api._clear_logo_cache()

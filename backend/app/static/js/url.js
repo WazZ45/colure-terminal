@@ -337,8 +337,11 @@ export function getCanonicalShareUrl() {
 
 export function syncUrlState(mode = "push") {
   if (!mode || !window.history || typeof window.history.pushState !== "function") return;
-  if (mode === "replace" && new URLSearchParams(window.location.search || "").has("reset_token")) {
-    return;
+  if (mode === "replace") {
+    const curParams = new URLSearchParams(window.location.search || "");
+    if (curParams.has("reset_token") || curParams.has("auth_provider") || curParams.has("auth_error")) {
+      return;
+    }
   }
   const nextUrl = buildUrlForState();
   const currentUrl = `${window.location.pathname}${window.location.search}`;

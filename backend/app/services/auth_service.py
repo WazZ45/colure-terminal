@@ -567,6 +567,54 @@ class AuthService:
             raise AuthServiceError(401, "Invalid password.")
         self.store.delete_user(user_id)
 
+    def login_or_register_oauth_user(
+        self,
+        *,
+        email: str,
+        display_name: str = "",
+        lang: str = "en",
+        theme: str = "light",
+        user_agent: str = "",
+    ) -> tuple[AuthSessionResponse, str]:
+        """Sign in an existing verified-email account or create a new passwordless-random account."""
+        norm_email = normalize_email(email)
+        now_iso = _to_iso(_utc_now())
+        clean_lang = "tr" if lang == "tr" else "en"
+        clean_theme = "dark" if theme == "dark" else "light"
+
+        self.lockout_tracker.clear(norm_email)
+        existing = self.store.get_user_by_email(norm_email)
+        if existing is not None:
+            user_id = str(existing["id"])
+            self.store.update_last_login(user_id, now_iso)
+            raw_token = self._issue_session(user_id, user_agent=user_agent)
+            return self._build_session_response(existing), raw_token
+
+        norm_name = normalize_display_name(display_name, norm_email)
+        user_id = str(uuid.uuid4())
+        pw_hash = hash_password(secrets.token_urlsafe(32))
+        try:
+            user_row = self.store.create_user(
+                user_id=user_id,
+                email=norm_email,
+                password_hash=pw_hash,
+                display_name=norm_name,
+                now_iso=now_iso,
+                lang=clean_lang,
+                theme=clean_theme,
+                default_quarters=12,
+            )
+        except DuplicateEmailError:
+            # Handle rare concurrent callback for the same email gracefully
+            user_row = self.store.get_user_by_email(norm_email)
+            if user_row is None:
+                raise AuthServiceError(500, "Unable to complete Google sign-in.")
+            user_id = str(user_row["id"])
+            self.store.update_last_login(user_id, now_iso)
+
+        raw_token = self._issue_session(str(user_row["id"]), user_agent=user_agent)
+        return self._build_session_response(user_row), raw_token
+
     def export_account_data(self, user_id: str) -> dict:
         data = self.store.export_user_data(user_id)
         if data is None:

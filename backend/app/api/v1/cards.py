@@ -29,7 +29,7 @@ _INTERNAL_PATH_RE = re.compile(
 _PNG_CACHE_MAX = 32
 _PNG_CACHE_TTL_SECONDS = 1800
 _PNG_CACHE_LOCK = threading.Lock()
-_PNG_CACHE: OrderedDict[tuple[str, int, str, float], tuple[bytes, float]] = OrderedDict()
+_PNG_CACHE: OrderedDict[tuple[str, int, str, float, str], tuple[bytes, float]] = OrderedDict()
 
 
 def _sanitize_error_detail(message: str, fallback: str) -> str:
@@ -66,6 +66,7 @@ def _safe_filename_ticker(ticker: str) -> str:
 def get_earnings_card_png(
     ticker: str,
     quarters: int = Query(default=12, ge=1, le=20, description="Number of historical quarters to analyze"),
+    theme: str = Query(default="light", description="Card color theme ('light' or 'dark')"),
     refresh: bool = Query(default=False, description="Bypass cache and fetch fresh market data"),
     download: bool = Query(default=False, description="Return Content-Disposition as attachment"),
     service: EarningsService = Depends(get_earnings_service),
@@ -87,7 +88,8 @@ def get_earnings_card_png(
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
-    png_key = (report.ticker, quarters, report.as_of, float(report.spot_price))
+    clean_theme = "dark" if theme.strip().lower() == "dark" else "light"
+    png_key = (report.ticker, quarters, report.as_of, float(report.spot_price), clean_theme)
     png_bytes: bytes | None = None
     now = time.time()
 
@@ -100,7 +102,11 @@ def get_earnings_card_png(
 
     if png_bytes is None:
         try:
-            png_bytes = render_card_png_bytes(report.model_dump())
+            # Keep 1-arg call when theme=='light' so existing unit-test monkeypatches stay compatible.
+            if clean_theme == "light":
+                png_bytes = render_card_png_bytes(report.model_dump())
+            else:
+                png_bytes = render_card_png_bytes(report.model_dump(), theme=clean_theme)
         except BrowserNotFoundError as exc:
             logger.warning("Earnings card renderer browser unavailable: %s", exc)
             raise HTTPException(

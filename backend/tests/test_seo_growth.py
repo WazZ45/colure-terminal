@@ -469,7 +469,6 @@ def test_frontend_clean_urls_viral_sharing_and_ics_wiring() -> None:
         "modal-copy-url-btn",
         "modal-copy-png-btn",
         "modal-share-x-btn",
-        "earnings-ics-btn",
         "export-watchlist-ics-btn",
     ):
         assert f'id="{elem_id}"' in index_html

@@ -171,7 +171,7 @@ def build_seo_context(
             canonical_url=canonical,
             og_title=title,
             og_description=desc,
-            og_image=default_img,
+            og_image=f"{clean_base}/api/v1/radar/card.png",
             og_url=canonical,
             json_ld=_dataset_json_ld(
                 clean_base,

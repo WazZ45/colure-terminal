@@ -75,7 +75,7 @@ jobs:
           INPUT_DELAY: ${{ github.event.inputs.delay || '1.5' }}
           INPUT_FORCE_REFRESH: ${{ github.event.inputs.force_refresh || 'true' }}
         run: |
-          ARGS=(--quarters "$INPUT_QUARTERS" --delay "$INPUT_DELAY" --include-upcoming --include-macro --include-directory --allow-partial)
+          ARGS=(--quarters "$INPUT_QUARTERS" --delay "$INPUT_DELAY" --include-upcoming --include-macro --include-directory --include-fundamentals --allow-partial)
           if [ -n "$INPUT_TICKERS" ]; then
             ARGS+=(--tickers "$INPUT_TICKERS")
           else

@@ -571,3 +571,103 @@ def test_macro_prewarm_radar_warms_missing_and_skips_cached(tmp_path: Path, monk
     assert summary["failed"] == 0
     assert "FOMC:SPY" not in calls
     assert set(calls) == {"CPI:SPY", "NFP:SPY", "PCE:SPY"}
+
+
+def test_radar_card_png_renderer_endpoint_and_og_image(tmp_path: Path) -> None:
+    """Verify 2400x1350 Catalyst Radar PNG card rendering, API caching/headers, OG image, and UI wiring."""
+    from io import BytesIO
+
+    from PIL import Image
+
+    from app.api.v1.radar import _clear_radar_png_cache
+    from app.services.pillow_card_renderer import CARD_HEIGHT, CARD_WIDTH, render_radar_card_png_pillow
+    from app.services.warmup import reset_warmup_state
+
+    ecache = SQLiteCache(tmp_path / "e_card.sqlite3")
+    mcache = SQLiteCache(tmp_path / "m_card.sqlite3")
+    esvc = EarningsService(cache=ecache, stale_while_revalidate=False)
+    msvc = MacroService(cache=mcache)
+    rsvc = RadarService(earnings_service=esvc, macro_service=msvc)
+
+    _clear_radar_png_cache()
+    reset_warmup_state()
+    app.dependency_overrides[get_radar_service] = lambda: rsvc
+    try:
+        client = TestClient(app)
+
+        # 1. Empty radar still renders valid 2400x1350 PNG with no-store
+        empty_png_resp = client.get("/api/v1/radar/card.png")
+        assert empty_png_resp.status_code == 200
+        assert empty_png_resp.headers["content-type"] == "image/png"
+        assert empty_png_resp.headers.get("cache-control") == "no-store"
+        assert empty_png_resp.content.startswith(b"\x89PNG\r\n\x1a\n")
+        img_empty = Image.open(BytesIO(empty_png_resp.content))
+        assert img_empty.size == (CARD_WIDTH, CARD_HEIGHT)
+
+        # 2. Populate Rich, Cheap, and Macro Pulse -> renders populated card & caches publicly
+        ecache.set(
+            "earnings:NVDA:q12",
+            _mk_report("NVDA", next_in_days=4, implied_move=11.0, avg_realized=6.5, valuation="Rich").model_dump(),
+            ttl_seconds=3600,
+        )
+        ecache.set(
+            "earnings:AMD:q12",
+            _mk_report("AMD", next_in_days=6, implied_move=4.5, avg_realized=8.0, valuation="Cheap").model_dump(),
+            ttl_seconds=3600,
+        )
+        for ev_type in ("FOMC", "CPI", "NFP", "PCE"):
+            mrep = MacroReportResponse(
+                event_type=ev_type,  # type: ignore[arg-type]
+                event_name=ev_type,
+                asset="SPY",
+                as_of=us_market_today().isoformat(),
+                summary=MacroSummary(events_analyzed=1, avg_abs_move_pct=1.1, up_rate_pct=100.0),
+                events=[
+                    MacroEventReaction(
+                        event_date=(us_market_today() - timedelta(days=20)).isoformat(),
+                        reaction_date=(us_market_today() - timedelta(days=20)).isoformat(),
+                        vix_prior_close=18.2,
+                        day1_move_pct=1.1,
+                        abs_move_pct=1.1,
+                        drift_5d_pct=0.6,
+                    )
+                ],
+            )
+            mcache.set(f"macro:report:{ev_type}:SPY:vmin=none:vmax=none", mrep.model_dump(), ttl_seconds=3600)
+
+        pop_resp = client.get("/api/v1/radar/card.png?window_days=14&download=true")
+        assert pop_resp.status_code == 200
+        assert pop_resp.headers["content-type"] == "image/png"
+        assert 'attachment; filename="colure_radar_14d_card.png"' == pop_resp.headers.get("content-disposition")
+        assert pop_resp.headers.get("cache-control") == "public, max-age=300, s-maxage=300"
+        img_pop = Image.open(BytesIO(pop_resp.content))
+        assert img_pop.size == (CARD_WIDTH, CARD_HEIGHT)
+
+        # Direct renderer check
+        direct_bytes = render_radar_card_png_pillow(rsvc.get_radar(window_days=0).model_dump())
+        assert direct_bytes.startswith(b"\x89PNG\r\n\x1a\n")
+
+        # 3. /radar SEO OG image points at /api/v1/radar/card.png
+        r_page = client.get("/radar")
+        assert r_page.status_code == 200
+        assert "/api/v1/radar/card.png" in r_page.text
+    finally:
+        _clear_radar_png_cache()
+        reset_warmup_state()
+        app.dependency_overrides.pop(get_radar_service, None)
+
+    # 4. Static UI wiring & EN/TR i18n parity
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    cards_js = (static_dir / "js" / "cards.js").read_text(encoding="utf-8")
+    i18n_js = (static_dir / "js" / "i18n.js").read_text(encoding="utf-8")
+    assert 'id="radar-share-btn"' in index_html
+    assert 'id="radar-download-card-btn"' in index_html
+    assert "export function buildRadarCardUrl(" in cards_js
+    for key in (
+        '"topbar.radar_png_title":',
+        '"modal.radar_title":',
+        '"share.open_radar_title":',
+        '"share.x_radar_text":',
+    ):
+        assert i18n_js.count(key) >= 2, f"Expected EN & TR entries for {key}"

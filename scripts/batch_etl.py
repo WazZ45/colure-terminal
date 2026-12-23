@@ -317,6 +317,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="Also pre-warm the Nasdaq US equity market directory",
     )
     parser.add_argument(
+        "--include-fundamentals",
+        action="store_true",
+        help="Also pre-warm SEC EDGAR bulk quarterly fundamentals for Screener",
+    )
+    parser.add_argument(
         "--upcoming-days",
         type=int,
         default=60,
@@ -383,6 +388,15 @@ def main(argv: Sequence[str] | None = None) -> int:
             logger.info("Warmed SPY macro pulse studies: %s", macro_summary)
         except Exception as exc:
             logger.warning("Failed to warm SPY macro pulse studies: %s", exc)
+
+    if args.include_fundamentals:
+        try:
+            from app.services.sec_bulk_frames import warm_sec_bulk_fundamentals
+
+            fund_cnt = warm_sec_bulk_fundamentals(cache)
+            logger.info("Warmed SEC bulk fundamentals (%d tickers).", fund_cnt)
+        except Exception as exc:
+            logger.warning("Failed to warm SEC bulk fundamentals: %s", exc)
 
     if cache.remote_enabled:
         flushed = cache.flush_remote(timeout=30.0)

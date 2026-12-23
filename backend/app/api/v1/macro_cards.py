@@ -67,6 +67,10 @@ def get_macro_card_png(
         default=None,
         description="Maximum prior-close ^VIX level (inclusive, 0-150; blank treated as unset)",
     ),
+    theme: str = Query(
+        default="light",
+        description="Card color theme ('light' or 'dark')",
+    ),
     refresh: bool = Query(
         default=False,
         description="Bypass cache and fetch fresh market data",
@@ -95,6 +99,7 @@ def get_macro_card_png(
     except MacroDataUnavailableError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
 
+    clean_theme = "dark" if theme.strip().lower() == "dark" else "light"
     fred_fingerprint = tuple(sorted((k, v) for k, v in report.latest_fred_values.items()))
     png_key: tuple[Any, ...] = (
         report.event_type,
@@ -104,6 +109,7 @@ def get_macro_card_png(
         report.vix_max,
         report.summary.events_analyzed,
         fred_fingerprint,
+        clean_theme,
     )
 
     png_bytes: bytes | None = None
@@ -118,7 +124,11 @@ def get_macro_card_png(
 
     if png_bytes is None:
         try:
-            png_bytes = render_macro_card_png_bytes(report.model_dump())
+            # Keep 1-arg call when theme=='light' so existing unit-test monkeypatches stay compatible.
+            if clean_theme == "light":
+                png_bytes = render_macro_card_png_bytes(report.model_dump())
+            else:
+                png_bytes = render_macro_card_png_bytes(report.model_dump(), theme=clean_theme)
         except BrowserNotFoundError as exc:
             logger.warning("Macro card renderer browser unavailable: %s", exc)
             raise HTTPException(
