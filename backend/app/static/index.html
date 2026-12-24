@@ -16,6 +16,11 @@
     href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Colure" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
@@ -115,8 +120,20 @@
                 <div class="auth-menu-head">
                   <div id="auth-menu-name" class="auth-menu-name"></div>
                   <div id="auth-menu-email" class="auth-menu-email"></div>
-                  <span class="auth-sync-badge mono" data-i18n="auth.synced_badge">Synced</span>
+                  <div class="auth-menu-badges">
+                    <span class="auth-sync-badge mono" data-i18n="auth.synced_badge">Synced</span>
+                    <span id="auth-verify-badge" class="auth-verify-badge mono hidden"></span>
+                  </div>
                 </div>
+                <button
+                  type="button"
+                  id="auth-resend-verify-btn"
+                  class="auth-menu-item hidden"
+                  role="menuitem"
+                  data-i18n="auth.resend_verify"
+                >
+                  Verify Email
+                </button>
                 <!-- Auth Security Controls: Change Password & Sign Out All Devices -->
                 <button
                   type="button"
@@ -2369,7 +2386,7 @@
           This permanently deletes your profile, saved preferences, watchlists, and notes. This action cannot be undone.
         </p>
         <form id="delete-account-form" class="auth-form" novalidate>
-          <div class="auth-field">
+          <div id="delete-account-password-group" class="auth-field">
             <label for="delete-account-password" class="auth-label" data-i18n="auth.delete_pwd_label">Confirm your password</label>
             <input
               id="delete-account-password"
@@ -2380,6 +2397,18 @@
               required
               placeholder="Enter password"
               data-i18n-placeholder="auth.password_placeholder"
+            />
+          </div>
+          <div id="delete-account-email-group" class="auth-field hidden">
+            <label for="delete-account-email" class="auth-label" data-i18n="auth.delete_email_label">Confirm your account email</label>
+            <input
+              id="delete-account-email"
+              type="email"
+              class="auth-input"
+              maxlength="254"
+              autocomplete="email"
+              placeholder="you@example.com"
+              data-i18n-placeholder="auth.email_placeholder"
             />
           </div>
           <div id="delete-account-error" class="auth-form-error hidden" role="alert"></div>
@@ -2499,11 +2528,11 @@
         </button>
       </div>
       <div class="auth-modal-body">
-        <p class="auth-modal-hint" data-i18n="auth.change_pwd_desc">
+        <p id="change-password-desc" class="auth-modal-hint" data-i18n="auth.change_pwd_desc">
           Updating your password signs out all other active devices while keeping this session active.
         </p>
         <form id="change-password-form" class="auth-form" novalidate>
-          <div class="auth-field">
+          <div id="change-current-password-group" class="auth-field">
             <label for="change-current-password" class="auth-label" data-i18n="auth.change_current_pwd_label">Current Password</label>
             <input
               id="change-current-password"

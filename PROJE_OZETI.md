@@ -1,78 +1,49 @@
-# Proje Özeti: Catalyst & Earnings Backtest Terminal
+# Proje Özeti: Colure
 
-> **Amaç:** ABD borsalarındaki bilanço ve makroekonomik katalizörler için sıfır veri girişi gerektiren, tarihsel istatistik ve opsiyon beklentisi (Implied vs Realized Move) analizi sunan web tabanlı fintech platformu.  
-> **Hedef:** 2026–2027 staj başvuruları için canlıda çalışan güçlü bir mühendislik projesi + potansiyel mikro-SaaS.
-
----
-
-## 1. Hangi Problemi Çözüyor?
-
-Bireysel yatırımcılar ve aktif trader'lar büyük bilançolar (NVDA, AAPL, TSLA vb.) veya makro günler (CPI, FOMC, NFP) öncesinde dağınık kaynaklarda geziyor:
-- Haber siteleri ve X hesapları sadece **"EPS beklentiyi geçti"** der, istatistiksel bağlam vermez.
-- Broker ekranları ve mevcut analiz araçları ya çok karmaşık ya da pahalı abonelik ister.
-- Kullanıcıların elle portföy/işlem girmesini isteyen araçlar ise zahmetli olduğu için terk edilir.
-
-**Bizim Çözümümüz (Sıfır Manuel Giriş):**
-1. **Bilanço Hafızası (Earnings Edge):** Seçilen hissenin son 12–20 çeyrekteki bilanço tepkisi — açılış boşluğu (*Gap-Up / Gap-Down*), gün içi devam vs geri çekilme (*Gap & Go* vs *Fade*), 1 / 5 / 20 günlük sürüklenme (*Post-Earnings Drift*).
-2. **Opsiyon Beklentisi vs Gerçek:** Opsiyon piyasasının yaklaşan bilanço için fiyatladığı hareket (**Implied Move ±%X**) ile hissenin tarihsel ortalama gerçek hareketinin (**Realized Move ±%Y**) karşılaştırması.
-3. **Makro Katalizör Hafızası (Macro Edge):** CPI, FOMC, NFP gibi kritik günlerde SPY, QQQ, 10Y tahvil (TLT), Altın (GLD) ve VIX'in tarihsel getiri dağılımları ve koşul filtreleri (ör. *"VIX < 20 iken FOMC günleri"*).
-4. **Paylaşılabilir Veri Kartı (Büyüme Motoru):** Her hisse ve makro olay için X/Reddit'te tek tıkla paylaşılabilecek temiz PNG istatistik kartı.
+> **Amaç:** ABD borsalarındaki bilanço ve makroekonomik katalizörler için sıfır veri girişi gerektiren, tarihsel olay çalışması (*event study*) ve opsiyon beklentisi (*Implied vs Realized Move*) analizi sunan iki dilli (**EN / TR**) web platformu.
 
 ---
 
-## 2. Neden Staj CV'si İçin Çok Güçlü?
+## 1. Ürün: 6 Entegre Çalışma Alanı
 
-- **Gerçek Veri Mühendisliği:** SEC EDGAR (resmi bilanço), FRED (resmi ABD makro verisi), piyasa & opsiyon zinciri verileriyle çalışan otomatik ETL pipeline'ı.
-- **Yüksek Performanslı Hibrit Mimari:** Hesaplama/backtest çekirdeğinin **Rust** ile yazılması + **Python (FastAPI)** backend + modern **Web UI**.
-- **Canlı Ürün & Ekip Akışı:** Sadece localhost'ta kalan bir ödev değil; canlı domainde çalışan, GitHub branch/PR akışı, API kontratı (OpenAPI) ve testleri olan gerçek bir ürün.
-- **Maliyet:** Geliştirme ve canlı MVP aşaması **0 TL** (`.com` domain alınırsa ~600 TL/yıl, GitHub Student Developer Pack ile ücretsiz seçenekler mevcut).
+1. **Catalyst Radar (`/radar`):** Günlük özet ekranı — opsiyon fiyatlamasında görece pahalı (*Rich*) ve ucuz (*Cheap*) yaklaşan bilançolar, tarihsel tepki serileri (*streaks*), sıradaki makro olayın `T-1` VIX rejimi özeti, son beklenen-vs-gerçekleşen bilanço karnesi ve tek tıkla 2400×1350 PNG özet kartı.
+2. **Earnings Memory (`/earnings/{ticker}`):** Seçilen ABD hissesi için çok çeyrekli tarihsel bilanço tepkileri (BMO/AMC hizalı), Black-Scholes *Implied Move* ile tarihsel *Realized Move* karşılaştırması (*Rich / Fair / Cheap*), *Gap & Go / Fade* oranları, ATM Greeks, SEC EDGAR XBRL çeyreklik finansalları, `.ics` takvim çıktısı ve retina PNG veri kartı.
+3. **Macro Catalysts (`/macro/{event_type}`):** **FOMC, CPI, NFP ve PCE** günlerinde başlıca ETF/endekslerin (`SPY`, `QQQ`, `DIA`, `TLT`, `GLD`, `IWM`, `US10Y`) veya herhangi bir ABD hissesinin `T-1` VIX rejim filtreli (`vix_min`/`vix_max`) 1G / 5G / 20G tarihsel getiri dağılımları ve makro PNG veri kartları.
+4. **Screener (`/screener`):** **5.700+ ABD hissesini** kapsayan sunucu taraflı sayfalamalı, sektör, değerleme, marj, büyüme ve opsiyon *implied move* filtreli tarama ekranı.
+5. **Calendar (`/calendar`):** Yaklaşan bilanço ve makro açıklama tarihlerini tek görünümde birleştiren, gün detayı ve RFC 5545 `.ics` dışa aktarımı destekleyen takvim.
+6. **Watchlist (`/watchlist`):** Hesaplı kullanıcılarda bulut senkronlu çoklu izleme listeleri (Neon PostgreSQL), misafirlerde yerel tarayıcı *Quick Watch* desteği, 30G/90G yaklaşan bilanço özeti ve toplu `.ics` dışa aktarımı.
 
 ---
 
-## 3. Önerilen Teknoloji Yığını
+## 2. Teknik Mimari
 
-| Katman | Teknoloji |
+| Katman | Gerçek Uygulama |
 |---|---|
-| **Veri Pipeline & API** | Python, FastAPI, PostgreSQL (Supabase / Neon) |
-| **Backtest & İstatistik Çekirdeği** | **Rust** (PyO3 veya bağımsız microservice) |
-| **Frontend & Veri Görselleştirme** | React / Next.js, TypeScript, Tailwind CSS, Recharts / Lightweight Charts |
-| **Hosting / Deploy** | Vercel / Cloudflare Pages + Render / Fly.io (ücretsiz tier) |
+| **Quant Motoru (`engine/`)** | **Rust** (`cdylib` + `rlib`, sıfır harici crate) — Black-Scholes fiyatlama, Greeks, korumalı Newton-Raphson + Bisection IV çözücü, vade yapısı (*term structure*) ayrıştırma ve C-ABI (`ffi.rs`) köprüsü (`ctypes` + şeffaf pure-Python fallback) |
+| **Backend & API (`backend/`)** | **Python 3.12 + FastAPI** — modüler `api/v1/`, `services/`, `models/`, `middleware/` katmanları; anahtarsız SEC EDGAR US-GAAP XBRL, Nasdaq/Yahoo piyasa verisi ve resmi makro takvim JSON kaynağı |
+| **Önbellek & Kalıcılık (`db/`)** | **Hibrit L1 yerel SQLite WAL + L2 Neon PostgreSQL** önbelleği (açılışta hidrasyon + eşzamanlı yazma-geçiş), **Radar-first warmup**, Cloudflare-safe `Cache-Control` başlıkları; kullanıcı/oturum/izleme listesi için Neon PostgreSQL (yerelde SQLite WAL fallback) |
+| **Veri Kartları** | Sunucu içi **Pillow 2400×1350** açık/koyu (*light/dark*) retina PNG kart motoru ve önbellekli şirket logoları (`/api/v1/logo/{ticker}`, SVG monogram fallback) |
+| **Frontend (`static/`)** | Derleme adımı gerektirmeyen (*zero-build*) modüler ES JavaScript, paketlenmiş değişmez CSS (`/static/bundle.css?v=...`), **Selective GZip** sıkıştırma, **PWA** (`manifest.webmanifest`, `/sw.js`, uygulama ikonları), EN/TR dil desteği ve `⌘K` komut paleti |
+| **Kimlik Doğrulama & Uyum** | `scrypt` parola hashleme, **Google OAuth 2.0** (PKCE + HMAC-SHA256 imzalı `state`), şifresiz OAuth hesap silme ve ilk kez şifre belirleme, bloklamayan e-posta doğrulama, reverse-proxy güvenli IP çıkarımı ve hız sınırlama (`TRUSTED_PROXY_HOPS`, `TRUST_CLOUDFLARE_HEADER`), iki dilli KVKK/GDPR & SPK/SEC yasal sayfaları (`/privacy`, `/terms`, `/cookies`) |
+| **Gözlemlenebilirlik** | Yapılandırılmış JSON loglama (`LOG_FORMAT=json`), `X-Request-ID` izleme, opsiyonel Sentry entegrasyonu (`SENTRY_DSN`) ve gelişmiş `/health` uç noktası |
+| **CI/CD & Otomasyon** | GitHub Actions: `cargo test`, `cargo clippy`, `ruff`, `pytest`, `node --check`, gizlilik/konfigürasyon hijyen kontrolleri (`.github/workflows/ci.yml`) + günlük oran-sınırlı önbellek ısıtma ETL'i (`.github/workflows/daily_etl.yml`) |
 
 ---
 
-## 4. 2 Kişilik İş Bölümü Seçenekleri
+## 3. Performans Benchmark'ı (Rust vs Pure Python)
 
-### Seçenek A — İdeal Bölüşüm (Backend/Quant + Frontend/UI)
-- **Kişi 1 (Backend, Veri & Finansal Motor):**
-  - Finansal mantık (bilanço metrikleri, implied move, makro event study)
-  - Veri toplama pipeline'ı (FRED, SEC EDGAR, fiyat/opsiyon) ve veritabanı tasarımı
-  - **Rust** backtest/istatistik motoru + FastAPI uç noktaları
-- **Kişi 2 (Frontend, Görselleştirme & Ürün Arayüzü):**
-  - Next.js / React uygulama mimarisi ve temiz finansal arayüz (dashboard)
-  - İnteraktif grafikler (tarihsel dağılım, implied vs realized karşılaştırma)
-  - Paylaşılabilir PNG istatistik kartı üreticisi ve SEO sayfaları
+`50.000` opsiyon sözleşmesi üzerinde korumalı Newton-Raphson IV çözümü:
 
-### Seçenek B — İki Kişi de Backend Odaklı İse
-- **Kişi 1:** **Rust** hesaplama/backtest & opsiyon istatistik motoru + finansal modelleme
-- **Kişi 2:** Python ETL pipeline, PostgreSQL şeması, FastAPI REST katmanı, cron/otomasyon ve deploy
-- **Ortak:** Sade ve modern bir web arayüzü (hazır bileşen kütüphanesiyle hızlı kurulum)
+| Motor | Süre | İşlem Hacmi | Hızlanma | Maks. \|Py − Rust\| |
+|---|---:|---:|---:|---:|
+| Pure Python | `275.32 ms` | `181.605 çözüm/sn` | `1.0x` | — |
+| **Rust (`engine/`)** | **`12.88 ms`** | **`3.880.692 çözüm/sn`** | **`21.4x`** | **`0.00e+00`** |
 
 ---
 
-## 5. 8 Haftalık Yol Haritası (Staj Başvurularına Hazır)
+## 4. İlgili Belgeler
 
-| Dönem | Hedef & Çıktı |
-|---|---|
-| **Hafta 1 (Faz 0)** | Veri kaynaklarını doğrulama, mimari & JSON API kontratını netleştirme, GitHub repo ve görev panosu kurulumu |
-| **Hafta 2–4 (Faz 1 — MVP)** | Top 100–200 ABD hissesi için Bilanço Hafızası + Opsiyon Implied Move + temel web arayüzü + paylaşılabilir PNG kart + **ilk canlı deploy** |
-| **Hafta 5–7 (Faz 2)** | Hesaplama/backtest çekirdeğinin **Rust** ile hızlandırılması + Makro Katalizör Modu (CPI, FOMC, NFP) |
-| **Hafta 8 (Cilalama)** | Testler, hız benchmark'ı (Python vs Rust), mimari diyagram, profesyonel GitHub README ve staj CV maddeleri |
-
----
-
-## 6. Buluşmada Netleştirilecek 4 Karar
-
-1. **Rol paylaşımı:** Seçenek A mı, Seçenek B mi?
-2. **Haftalık tempo:** İkimiz de haftada ortalama kaç saat ayırabiliriz? (Öneri: kişi başı 8–12 saat)
-3. **Hedef tarih:** İlk canlı MVP'yi hangi tarihe kadar yayına alıyoruz? (Öneri: 4–5 hafta)
-4. **Çalışma düzeni:** Haftada 1 kısa senkronizasyon + GitHub Issues & Pull Request akışı.
+- [README (EN)](README.md) — Kurulum, ortam değişkenleri ve Docker/Render/VPS yayına alma rehberi
+- [API Kontratı & Mimari (v1)](docs/API_CONTRACT.md) — Tüm REST uç noktaları, SPA rotaları ve dizin yapısı
+- [Rust Engine Rehberi (TR)](docs/RUST_ENGINE_GUIDE.md) — C-ABI mimarisi ve derleme notları
+- [Değişiklik Günlüğü](CHANGELOG.md) — Sürüm geçmişi

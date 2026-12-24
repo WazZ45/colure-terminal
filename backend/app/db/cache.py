@@ -83,6 +83,11 @@ class _PostgresCacheSyncer:
         self._flushing = False
         self._worker: threading.Thread | None = None
 
+    @property
+    def pending_count(self) -> int:
+        with self._lock:
+            return len(self._pending)
+
     def _connect(self) -> Any:
         if self._connect_fn is not None:
             return self._connect_fn()
@@ -301,6 +306,11 @@ class SQLiteCache:
         remote_connect_fn: Callable[[], Any] | None = None,
     ) -> None:
         self.db_path = db_path
+        self._stats_lock = threading.Lock()
+        self._hits = 0
+        self._stale_hits = 0
+        self._misses = 0
+        self._writes = 0
         self._init_db()
 
         if database_url is None:
@@ -323,6 +333,26 @@ class SQLiteCache:
     def remote_enabled(self) -> bool:
         """Return True when L2 PostgreSQL sync/hydration is active."""
         return self._remote_syncer is not None
+
+    def get_stats(self) -> dict[str, Any]:
+        """Return thread-safe cache operation counters and remote sync queue depth."""
+        with self._stats_lock:
+            hits = self._hits
+            stale_hits = self._stale_hits
+            misses = self._misses
+            writes = self._writes
+        total = hits + stale_hits + misses
+        hit_rate_pct = round((hits + stale_hits) / total * 100, 1) if total > 0 else None
+        pending_remote_ops = self._remote_syncer.pending_count if self._remote_syncer is not None else 0
+        return {
+            "hits": hits,
+            "stale_hits": stale_hits,
+            "misses": misses,
+            "writes": writes,
+            "hit_rate_pct": hit_rate_pct,
+            "remote_enabled": self.remote_enabled,
+            "pending_remote_ops": pending_remote_ops,
+        }
 
     def hydrate_from_remote(self, max_age_days: int = 30) -> int:
         """Pull recent cache rows from PostgreSQL L2 into local SQLite L1 cache."""
@@ -372,14 +402,23 @@ class SQLiteCache:
                 (key,),
             ).fetchone()
             if row is None:
+                with self._stats_lock:
+                    self._misses += 1
                 return None, False
             payload_str, expires_at = row
             try:
                 payload = json.loads(payload_str)
             except json.JSONDecodeError:
                 logger.warning("Corrupt JSON payload in cache for key '%s'; ignoring", key)
+                with self._stats_lock:
+                    self._misses += 1
                 return None, False
             is_stale = float(expires_at) < now
+            with self._stats_lock:
+                if is_stale:
+                    self._stale_hits += 1
+                else:
+                    self._hits += 1
             return payload, is_stale
 
     def get(self, key: str, *, allow_stale: bool = False) -> dict[str, Any] | None:
@@ -462,6 +501,8 @@ class SQLiteCache:
                 (key, payload_str, expires_at, now),
             )
             conn.commit()
+        with self._stats_lock:
+            self._writes += 1
         if self._remote_syncer is not None:
             self._remote_syncer.enqueue_set(key, payload_str, expires_at, now)
 

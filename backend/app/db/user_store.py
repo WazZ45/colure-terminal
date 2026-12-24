@@ -61,6 +61,15 @@ class DefaultWatchlistDeleteError(Exception):
     """Raised when attempting to delete the user's default watchlist."""
 
 
+_USER_MIGRATION_COLUMNS: tuple[tuple[str, str], ...] = (
+    ("auth_provider", "TEXT NOT NULL DEFAULT 'password'"),
+    ("has_password", "INTEGER NOT NULL DEFAULT 1"),
+    ("email_verified", "INTEGER NOT NULL DEFAULT 0"),
+    ("email_verified_at", "TEXT"),
+    ("terms_accepted_at", "TEXT"),
+)
+
+
 _SCHEMA_STATEMENTS: tuple[str, ...] = (
     """
     CREATE TABLE IF NOT EXISTS users (
@@ -68,6 +77,11 @@ _SCHEMA_STATEMENTS: tuple[str, ...] = (
         email TEXT UNIQUE NOT NULL,
         password_hash TEXT NOT NULL,
         display_name TEXT NOT NULL,
+        auth_provider TEXT NOT NULL DEFAULT 'password',
+        has_password INTEGER NOT NULL DEFAULT 1,
+        email_verified INTEGER NOT NULL DEFAULT 0,
+        email_verified_at TEXT,
+        terms_accepted_at TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         last_login_at TEXT
@@ -128,6 +142,17 @@ _SCHEMA_STATEMENTS: tuple[str, ...] = (
     """,
     "CREATE INDEX IF NOT EXISTS idx_pwd_reset_user_id ON password_reset_tokens(user_id)",
     "CREATE INDEX IF NOT EXISTS idx_pwd_reset_expires_at ON password_reset_tokens(expires_at)",
+    """
+    CREATE TABLE IF NOT EXISTS email_verification_tokens (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        created_at TEXT NOT NULL,
+        expires_at TEXT NOT NULL,
+        used_at TEXT
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_email_verify_user_id ON email_verification_tokens(user_id)",
+    "CREATE INDEX IF NOT EXISTS idx_email_verify_expires_at ON email_verification_tokens(expires_at)",
 )
 
 
@@ -238,6 +263,19 @@ class UserStore:
         with self._connect() as conn:
             for stmt in _SCHEMA_STATEMENTS:
                 self._exec(conn, stmt)
+            if self._is_postgres:
+                for col_name, col_def in _USER_MIGRATION_COLUMNS:
+                    self._exec(conn, f"ALTER TABLE users ADD COLUMN IF NOT EXISTS {col_name} {col_def}")
+            else:
+                cur = self._exec(conn, "PRAGMA table_info(users)")
+                existing_cols = {
+                    str(d["name"])
+                    for row in cur.fetchall()
+                    if (d := self._row_to_dict(row)) and d.get("name")
+                }
+                for col_name, col_def in _USER_MIGRATION_COLUMNS:
+                    if col_name not in existing_cols:
+                        self._exec(conn, f"ALTER TABLE users ADD COLUMN {col_name} {col_def}")
 
     def ping(self) -> dict[str, Any]:
         """Verify live connectivity and presence of all expected user/watchlist tables."""
@@ -283,17 +321,41 @@ class UserStore:
         lang: str = "en",
         theme: str = "light",
         default_quarters: int = 12,
+        auth_provider: str = "password",
+        has_password: bool = True,
+        email_verified: bool = False,
+        email_verified_at: str | None = None,
+        terms_accepted_at: str | None = None,
     ) -> dict[str, Any]:
         default_wl_id = str(uuid.uuid4())
+        has_pwd_int = 1 if has_password else 0
+        verified_int = 1 if email_verified else 0
         try:
             with self._connect() as conn:
                 self._exec(
                     conn,
                     """
-                    INSERT INTO users (id, email, password_hash, display_name, created_at, updated_at, last_login_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO users (
+                        id, email, password_hash, display_name,
+                        auth_provider, has_password, email_verified, email_verified_at, terms_accepted_at,
+                        created_at, updated_at, last_login_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (user_id, email, password_hash, display_name, now_iso, now_iso, now_iso),
+                    (
+                        user_id,
+                        email,
+                        password_hash,
+                        display_name,
+                        auth_provider,
+                        has_pwd_int,
+                        verified_int,
+                        email_verified_at,
+                        terms_accepted_at,
+                        now_iso,
+                        now_iso,
+                        now_iso,
+                    ),
                 )
                 self._exec(
                     conn,
@@ -320,6 +382,11 @@ class UserStore:
             "id": user_id,
             "email": email,
             "display_name": display_name,
+            "auth_provider": auth_provider,
+            "has_password": bool(has_password),
+            "email_verified": bool(email_verified),
+            "email_verified_at": email_verified_at,
+            "terms_accepted_at": terms_accepted_at,
             "created_at": now_iso,
             "updated_at": now_iso,
             "last_login_at": now_iso,
@@ -330,7 +397,10 @@ class UserStore:
             cur = self._exec(
                 conn,
                 """
-                SELECT id, email, password_hash, display_name, created_at, updated_at, last_login_at
+                SELECT
+                    id, email, password_hash, display_name,
+                    auth_provider, has_password, email_verified, email_verified_at, terms_accepted_at,
+                    created_at, updated_at, last_login_at
                 FROM users
                 WHERE email = ?
                 """,
@@ -343,7 +413,10 @@ class UserStore:
             cur = self._exec(
                 conn,
                 """
-                SELECT id, email, password_hash, display_name, created_at, updated_at, last_login_at
+                SELECT
+                    id, email, password_hash, display_name,
+                    auth_provider, has_password, email_verified, email_verified_at, terms_accepted_at,
+                    created_at, updated_at, last_login_at
                 FROM users
                 WHERE id = ?
                 """,
@@ -363,8 +436,23 @@ class UserStore:
         with self._connect() as conn:
             cur = self._exec(
                 conn,
-                "UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?",
+                "UPDATE users SET password_hash = ?, has_password = 1, updated_at = ? WHERE id = ?",
                 (password_hash, now_iso, user_id),
+            )
+            return bool(cur.rowcount and cur.rowcount > 0)
+
+    def mark_email_verified(self, user_id: str, now_iso: str) -> bool:
+        with self._connect() as conn:
+            cur = self._exec(
+                conn,
+                """
+                UPDATE users
+                SET email_verified = 1,
+                    email_verified_at = COALESCE(email_verified_at, ?),
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (now_iso, now_iso, user_id),
             )
             return bool(cur.rowcount and cur.rowcount > 0)
 
@@ -399,6 +487,11 @@ class UserStore:
                     s.user_id,
                     u.email,
                     u.display_name,
+                    u.auth_provider,
+                    u.has_password,
+                    u.email_verified,
+                    u.email_verified_at,
+                    u.terms_accepted_at,
                     u.created_at
                 FROM sessions s
                 JOIN users u ON u.id = s.user_id
@@ -488,6 +581,64 @@ class UserStore:
             cur = self._exec(
                 conn,
                 "DELETE FROM password_reset_tokens WHERE expires_at <= ?",
+                (now_iso,),
+            )
+            return max(0, int(cur.rowcount or 0))
+
+    def create_email_verification_token(
+        self,
+        *,
+        token_hash: str,
+        user_id: str,
+        created_at: str,
+        expires_at: str,
+    ) -> None:
+        with self._connect() as conn:
+            self._exec(
+                conn,
+                "DELETE FROM email_verification_tokens WHERE user_id = ? AND used_at IS NULL",
+                (user_id,),
+            )
+            self._exec(
+                conn,
+                """
+                INSERT INTO email_verification_tokens (token_hash, user_id, created_at, expires_at, used_at)
+                VALUES (?, ?, ?, ?, NULL)
+                """,
+                (token_hash, user_id, created_at, expires_at),
+            )
+
+    def get_email_verification_token(self, token_hash: str) -> dict[str, Any] | None:
+        with self._connect() as conn:
+            cur = self._exec(
+                conn,
+                """
+                SELECT token_hash, user_id, created_at, expires_at, used_at
+                FROM email_verification_tokens
+                WHERE token_hash = ?
+                """,
+                (token_hash,),
+            )
+            return self._row_to_dict(cur.fetchone())
+
+    def consume_email_verification_token(self, token_hash: str, now_iso: str) -> bool:
+        with self._connect() as conn:
+            cur = self._exec(
+                conn,
+                """
+                UPDATE email_verification_tokens
+                SET used_at = ?
+                WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?
+                """,
+                (now_iso, token_hash, now_iso),
+            )
+            return bool(cur.rowcount and cur.rowcount > 0)
+
+    def purge_expired_email_verification_tokens(self, now_iso: str) -> int:
+        with self._connect() as conn:
+            cur = self._exec(
+                conn,
+                "DELETE FROM email_verification_tokens WHERE expires_at <= ?",
                 (now_iso,),
             )
             return max(0, int(cur.rowcount or 0))
@@ -1235,9 +1386,10 @@ class UserStore:
             return final_order
 
     def delete_user(self, user_id: str) -> bool:
-        """Permanently delete a user and all associated sessions, reset tokens, preferences, and watchlists."""
+        """Permanently delete a user and all associated sessions, tokens, preferences, and watchlists."""
         with self._connect() as conn:
             self._exec(conn, "DELETE FROM password_reset_tokens WHERE user_id = ?", (user_id,))
+            self._exec(conn, "DELETE FROM email_verification_tokens WHERE user_id = ?", (user_id,))
             self._exec(conn, "DELETE FROM sessions WHERE user_id = ?", (user_id,))
             self._exec(conn, "DELETE FROM user_preferences WHERE user_id = ?", (user_id,))
             wl_cur = self._exec(
@@ -1263,7 +1415,10 @@ class UserStore:
             u_cur = self._exec(
                 conn,
                 """
-                SELECT id, email, display_name, created_at, updated_at, last_login_at
+                SELECT
+                    id, email, display_name,
+                    auth_provider, has_password, email_verified, email_verified_at, terms_accepted_at,
+                    created_at, updated_at, last_login_at
                 FROM users
                 WHERE id = ?
                 """,
@@ -1343,6 +1498,11 @@ class UserStore:
                     "id": str(user_row["id"]),
                     "email": str(user_row["email"]),
                     "display_name": str(user_row["display_name"]),
+                    "auth_provider": str(user_row.get("auth_provider") or "password"),
+                    "has_password": bool(user_row.get("has_password", 1)),
+                    "email_verified": bool(user_row.get("email_verified", 0)),
+                    "email_verified_at": user_row.get("email_verified_at"),
+                    "terms_accepted_at": user_row.get("terms_accepted_at"),
                     "created_at": str(user_row["created_at"]),
                     "updated_at": str(user_row["updated_at"]),
                     "last_login_at": user_row.get("last_login_at"),

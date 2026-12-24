@@ -300,6 +300,8 @@ class AuthService:
         user_id = str(user_row.get("user_id") or user_row["id"])
         prefs_row = self.store.get_preferences(user_id)
         pinned = self.store.get_default_watchlist_tickers(user_id)
+        raw_provider = str(user_row.get("auth_provider") or "password")
+        auth_provider = "google" if raw_provider == "google" else "password"
         return AuthSessionResponse(
             authenticated=True,
             user=AuthUserPublic(
@@ -307,6 +309,9 @@ class AuthService:
                 email=str(user_row["email"]),
                 display_name=str(user_row["display_name"]),
                 created_at=str(user_row["created_at"]),
+                auth_provider=auth_provider,
+                has_password=bool(user_row.get("has_password", 1)),
+                email_verified=bool(user_row.get("email_verified", 0)),
             ),
             preferences=UserPreferencesPublic(
                 theme=prefs_row["theme"],
@@ -334,7 +339,8 @@ class AuthService:
         password = validate_password(req.password)
         display_name = normalize_display_name(req.display_name, email)
         guest_tickers = sanitize_tickers(req.guest_tickers)
-        now_iso = _to_iso(_utc_now())
+        now = _utc_now()
+        now_iso = _to_iso(now)
 
         user_id = str(uuid.uuid4())
         pw_hash = hash_password(password)
@@ -348,12 +354,33 @@ class AuthService:
                 lang=req.lang,
                 theme=req.theme,
                 default_quarters=12,
+                auth_provider="password",
+                has_password=True,
+                email_verified=False,
+                terms_accepted_at=now_iso,
             )
         except DuplicateEmailError as exc:
             raise AuthServiceError(409, "An account with this email already exists.") from exc
 
         if guest_tickers:
             self.store.replace_default_watchlist_tickers(user_id, guest_tickers, now_iso)
+
+        verify_raw_token, verify_token_hash = generate_session_token()
+        verify_expires_at = _to_iso(now + timedelta(hours=24))
+        self.store.create_email_verification_token(
+            token_hash=verify_token_hash,
+            user_id=user_id,
+            created_at=now_iso,
+            expires_at=verify_expires_at,
+        )
+        try:
+            self.mailer.send_verification_email(
+                to_email=email,
+                verify_token=verify_raw_token,
+                ttl_hours=24,
+            )
+        except MailerError as exc:
+            logger.warning("Verification email delivery failed for user_id=%s: %s", user_id, exc)
 
         raw_token = self._issue_session(user_id, user_agent=user_agent)
         return self._build_session_response(user_row), raw_token
@@ -448,15 +475,19 @@ class AuthService:
         if user_row is None:
             raise AuthServiceError(401, "Authentication required.")
 
-        raw_current = str(current_password or "")
-        if not raw_current or len(raw_current) > 128:
-            raise AuthServiceError(401, "Current password is incorrect.")
-        if not verify_password(raw_current, str(user_row.get("password_hash") or "")):
-            raise AuthServiceError(401, "Current password is incorrect.")
+        has_password = bool(user_row.get("has_password", 1))
+        if has_password:
+            raw_current = str(current_password or "")
+            if not raw_current or len(raw_current) > 128:
+                raise AuthServiceError(401, "Current password is incorrect.")
+            if not verify_password(raw_current, str(user_row.get("password_hash") or "")):
+                raise AuthServiceError(401, "Current password is incorrect.")
 
-        validated_new = validate_password(new_password)
-        if hmac.compare_digest(raw_current.encode("utf-8"), validated_new.encode("utf-8")):
-            raise AuthServiceError(400, "New password must be different from your current password.")
+            validated_new = validate_password(new_password)
+            if hmac.compare_digest(raw_current.encode("utf-8"), validated_new.encode("utf-8")):
+                raise AuthServiceError(400, "New password must be different from your current password.")
+        else:
+            validated_new = validate_password(new_password)
 
         now_iso = _to_iso(_utc_now())
         new_hash = hash_password(validated_new)
@@ -556,15 +587,81 @@ class AuthService:
         now_iso = _to_iso(_utc_now())
         return self.store.replace_default_watchlist_tickers(user_id, cleaned, now_iso)
 
-    def delete_account(self, user_id: str, password: str) -> None:
+    def request_email_verification(self, user_id: str) -> bool:
+        """Issue and dispatch a fresh 24h verification email if the user is not yet verified."""
         user_row = self.store.get_user_by_id(user_id)
         if user_row is None:
             raise AuthServiceError(401, "Authentication required.")
-        raw_pwd = str(password or "")
-        if not raw_pwd or len(raw_pwd) > 128:
-            raise AuthServiceError(401, "Invalid password.")
-        if not verify_password(raw_pwd, str(user_row.get("password_hash") or "")):
-            raise AuthServiceError(401, "Invalid password.")
+        if bool(user_row.get("email_verified", 0)):
+            return False
+
+        now = _utc_now()
+        now_iso = _to_iso(now)
+        self.store.purge_expired_email_verification_tokens(now_iso)
+
+        raw_token, token_hash = generate_session_token()
+        expires_at = _to_iso(now + timedelta(hours=24))
+        self.store.create_email_verification_token(
+            token_hash=token_hash,
+            user_id=user_id,
+            created_at=now_iso,
+            expires_at=expires_at,
+        )
+        try:
+            self.mailer.send_verification_email(
+                to_email=str(user_row["email"]),
+                verify_token=raw_token,
+                ttl_hours=24,
+            )
+        except MailerError as exc:
+            logger.warning("Verification email delivery failed for user_id=%s: %s", user_id, exc)
+        return True
+
+    def verify_email(self, raw_token: str) -> None:
+        """Validate and atomically consume a single-use email verification token."""
+        cleaned_token = str(raw_token or "").strip()
+        if not cleaned_token or len(cleaned_token) > 256:
+            raise AuthServiceError(400, "Invalid or expired email verification token.")
+
+        token_hash = hash_session_token(cleaned_token)
+        token_row = self.store.get_email_verification_token(token_hash)
+        if token_row is None:
+            raise AuthServiceError(400, "Invalid or expired email verification token.")
+
+        now = _utc_now()
+        now_iso = _to_iso(now)
+        expires_at = _parse_iso(str(token_row.get("expires_at") or ""))
+        if token_row.get("used_at") is not None or expires_at is None or expires_at <= now:
+            raise AuthServiceError(400, "Invalid or expired email verification token.")
+
+        if not self.store.consume_email_verification_token(token_hash, now_iso):
+            raise AuthServiceError(400, "Invalid or expired email verification token.")
+
+        user_id = str(token_row["user_id"])
+        user_row = self.store.get_user_by_id(user_id)
+        if user_row is None:
+            raise AuthServiceError(400, "Invalid or expired email verification token.")
+
+        self.store.mark_email_verified(user_id, now_iso)
+
+    def delete_account(self, user_id: str, password: str = "", *, confirm_email: str = "") -> None:
+        user_row = self.store.get_user_by_id(user_id)
+        if user_row is None:
+            raise AuthServiceError(401, "Authentication required.")
+        if bool(user_row.get("has_password", 1)):
+            raw_pwd = str(password or "")
+            if not raw_pwd or len(raw_pwd) > 128:
+                raise AuthServiceError(401, "Invalid password.")
+            if not verify_password(raw_pwd, str(user_row.get("password_hash") or "")):
+                raise AuthServiceError(401, "Invalid password.")
+        else:
+            expected_email = str(user_row["email"]).strip().lower().encode("utf-8")
+            provided_email = str(confirm_email or "").strip().lower().encode("utf-8")
+            if not provided_email or not hmac.compare_digest(provided_email, expected_email):
+                raise AuthServiceError(
+                    400,
+                    "Please enter your account email address to confirm permanent deletion.",
+                )
         self.store.delete_user(user_id)
 
     def login_or_register_oauth_user(
@@ -587,6 +684,10 @@ class AuthService:
         if existing is not None:
             user_id = str(existing["id"])
             self.store.update_last_login(user_id, now_iso)
+            if not bool(existing.get("email_verified", 0)):
+                self.store.mark_email_verified(user_id, now_iso)
+                existing["email_verified"] = 1
+                existing["email_verified_at"] = existing.get("email_verified_at") or now_iso
             raw_token = self._issue_session(user_id, user_agent=user_agent)
             return self._build_session_response(existing), raw_token
 
@@ -603,14 +704,23 @@ class AuthService:
                 lang=clean_lang,
                 theme=clean_theme,
                 default_quarters=12,
+                auth_provider="google",
+                has_password=False,
+                email_verified=True,
+                email_verified_at=now_iso,
+                terms_accepted_at=now_iso,
             )
         except DuplicateEmailError:
             # Handle rare concurrent callback for the same email gracefully
             user_row = self.store.get_user_by_email(norm_email)
             if user_row is None:
-                raise AuthServiceError(500, "Unable to complete Google sign-in.")
+                raise AuthServiceError(500, "Unable to complete Google sign-in.") from None
             user_id = str(user_row["id"])
             self.store.update_last_login(user_id, now_iso)
+            if not bool(user_row.get("email_verified", 0)):
+                self.store.mark_email_verified(user_id, now_iso)
+                user_row["email_verified"] = 1
+                user_row["email_verified_at"] = user_row.get("email_verified_at") or now_iso
 
         raw_token = self._issue_session(str(user_row["id"]), user_agent=user_agent)
         return self._build_session_response(user_row), raw_token

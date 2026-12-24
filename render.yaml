@@ -64,12 +64,16 @@ services:
       - key: MAIL_FROM
         value: contact@colure.com
 
-      # --- Runtime & Memory Guardrails (512MB Safe) ---
+      # --- Runtime, Logging & Memory Guardrails (512MB Safe) ---
       - key: PYTHONUNBUFFERED
         value: "1"
       - key: MALLOC_ARENA_MAX
         value: "2"
+      - key: LOG_FORMAT
+        value: "json"
       - key: CATALYST_CARD_BACKEND
         value: pillow
       - key: CATALYST_PREWARM_LIMIT
         value: "25"
+      # Optional secrets in Render Dashboard: `OAUTH_STATE_SECRET`, `SENTRY_DSN`,
+      # `SENTRY_TRACES_SAMPLE_RATE`, `LOG_LEVEL`.

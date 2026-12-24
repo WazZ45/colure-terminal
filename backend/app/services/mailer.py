@@ -1,11 +1,11 @@
-"""Transactional email delivery service for password resets.
+"""Transactional email delivery service for password resets and email verification.
 
 Supports:
 1. Resend HTTP API (`RESEND_API_KEY`)
 2. Standard SMTP / STARTTLS / SMTPS (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`)
 3. Safe local/dev fallback logging at INFO level when no provider is configured.
 
-Never exposes reset tokens or delivery internals in HTTP responses.
+Never exposes reset/verification tokens or delivery internals in HTTP responses.
 """
 
 from __future__ import annotations
@@ -113,6 +113,11 @@ class Mailer:
         encoded_token = quote(str(reset_token).strip(), safe="")
         return f"{base_url}/?reset_token={encoded_token}"
 
+    def build_email_verification_url(self, verify_token: str) -> str:
+        base_url = self._resolve_public_base_url()
+        encoded_token = quote(str(verify_token).strip(), safe="")
+        return f"{base_url}/?verify_email={encoded_token}"
+
     def _send_via_resend(
         self,
         *,
@@ -192,31 +197,16 @@ class Mailer:
         except (smtplib.SMTPException, OSError, TimeoutError) as exc:
             raise MailerError(f"SMTP delivery error: {exc}") from exc
 
-    def send_password_reset_email(
+    def _dispatch_email(
         self,
         *,
         to_email: str,
-        reset_token: str,
-        ttl_minutes: int = 30,
+        subject: str,
+        text_body: str,
+        html_body: str,
+        log_fallback_msg: str,
     ) -> DeliveryTransport:
-        """Send password reset link via Resend, SMTP, or safe INFO log fallback."""
-        reset_url = self.build_password_reset_url(reset_token)
         mail_from = self._resolve_mail_from()
-        subject = "Reset your Colure password"
-
-        text_body = (
-            "You requested a password reset for your Colure account.\n\n"
-            f"Reset your password using the link below (valid for {ttl_minutes} minutes):\n"
-            f"{reset_url}\n\n"
-            "If you did not request this change, you can safely ignore this email."
-        )
-        esc_url = html.escape(reset_url, quote=True)
-        html_body = (
-            "<p>You requested a password reset for your Colure account.</p>"
-            f"<p><a href=\"{esc_url}\">Reset your password</a> (valid for {int(ttl_minutes)} minutes).</p>"
-            "<p>If you did not request this change, you can safely ignore this email.</p>"
-        )
-
         resend_key = self._resolve_resend_key()
         if resend_key:
             self._send_via_resend(
@@ -244,9 +234,75 @@ class Mailer:
             )
             return "smtp"
 
-        logger.info(
-            "Password reset requested for %s (no mail provider configured); reset link: %s",
-            to_email,
-            reset_url,
-        )
+        logger.info("%s", log_fallback_msg)
         return "log"
+
+    def send_password_reset_email(
+        self,
+        *,
+        to_email: str,
+        reset_token: str,
+        ttl_minutes: int = 30,
+    ) -> DeliveryTransport:
+        """Send password reset link via Resend, SMTP, or safe INFO log fallback."""
+        reset_url = self.build_password_reset_url(reset_token)
+        subject = "Reset your Colure password"
+
+        text_body = (
+            "You requested a password reset for your Colure account.\n\n"
+            f"Reset your password using the link below (valid for {ttl_minutes} minutes):\n"
+            f"{reset_url}\n\n"
+            "If you did not request this change, you can safely ignore this email."
+        )
+        esc_url = html.escape(reset_url, quote=True)
+        html_body = (
+            "<p>You requested a password reset for your Colure account.</p>"
+            f"<p><a href=\"{esc_url}\">Reset your password</a> (valid for {int(ttl_minutes)} minutes).</p>"
+            "<p>If you did not request this change, you can safely ignore this email.</p>"
+        )
+
+        return self._dispatch_email(
+            to_email=to_email,
+            subject=subject,
+            text_body=text_body,
+            html_body=html_body,
+            log_fallback_msg=(
+                f"Password reset requested for {to_email} "
+                f"(no mail provider configured); reset link: {reset_url}"
+            ),
+        )
+
+    def send_verification_email(
+        self,
+        *,
+        to_email: str,
+        verify_token: str,
+        ttl_hours: int = 24,
+    ) -> DeliveryTransport:
+        """Send email verification link via Resend, SMTP, or safe INFO log fallback."""
+        verify_url = self.build_email_verification_url(verify_token)
+        subject = "Verify your Colure email address"
+
+        text_body = (
+            "Welcome to Colure.\n\n"
+            f"Please verify your email address using the link below (valid for {ttl_hours} hours):\n"
+            f"{verify_url}\n\n"
+            "If you did not create this account, you can safely ignore this email."
+        )
+        esc_url = html.escape(verify_url, quote=True)
+        html_body = (
+            "<p>Welcome to Colure.</p>"
+            f"<p><a href=\"{esc_url}\">Verify your email address</a> (valid for {int(ttl_hours)} hours).</p>"
+            "<p>If you did not create this account, you can safely ignore this email.</p>"
+        )
+
+        return self._dispatch_email(
+            to_email=to_email,
+            subject=subject,
+            text_body=text_body,
+            html_body=html_body,
+            log_fallback_msg=(
+                f"Email verification requested for {to_email} "
+                f"(no mail provider configured); verification link: {verify_url}"
+            ),
+        )

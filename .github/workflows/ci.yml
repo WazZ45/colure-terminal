@@ -24,6 +24,12 @@ jobs:
 
       - name: Set up Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Run Clippy lints
+        working-directory: engine
+        run: cargo clippy --all-targets -- -D warnings
 
       - name: Run Rust unit tests
         working-directory: engine
@@ -52,12 +58,38 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
+          pip install --no-cache-dir ruff
+
+      - name: Run Ruff lints
+        run: ruff check backend scripts
 
       - name: Run pytest
         env:
           PYTHONPATH: backend
           CATALYST_DISABLE_WARMUP: "1"
         run: pytest -q
+
+  frontend:
+    name: Frontend JS & Manifest Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Syntax-check JS modules and validate web manifest
+        run: |
+          node --check backend/app/static/app.js
+          node --check backend/app/static/sw.js
+          for f in backend/app/static/js/*.js; do
+            node --check "$f"
+          done
+          node -e "JSON.parse(require('fs').readFileSync('backend/app/static/manifest.webmanifest', 'utf8'))"
 
   hygiene:
     name: Config & Secret Hygiene

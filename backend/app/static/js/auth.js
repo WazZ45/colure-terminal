@@ -150,6 +150,30 @@ function applyAuthMode(nextMode, { preserveState = false } = {}) {
   setFormError("");
 }
 
+function isPasswordlessAccount() {
+  return Boolean(state.authUser && state.authUser.has_password === false);
+}
+
+function syncChangePasswordModalCopy() {
+  const isSetMode = isPasswordlessAccount();
+  const titleEl = $("change-password-title");
+  if (titleEl) {
+    titleEl.textContent = isSetMode ? t("auth.set_pwd_title") : t("auth.change_pwd_title");
+  }
+  const descEl = $("change-password-desc");
+  if (descEl) {
+    descEl.textContent = isSetMode ? t("auth.set_pwd_desc") : t("auth.change_pwd_desc");
+  }
+  const currentGroup = $("change-current-password-group");
+  if (currentGroup) {
+    currentGroup.classList.toggle("hidden", isSetMode);
+  }
+  const submitBtn = $("change-password-submit-btn");
+  if (submitBtn && !changePwdSubmitting) {
+    submitBtn.textContent = isSetMode ? t("auth.set_pwd_submit") : t("auth.change_pwd_submit");
+  }
+}
+
 export function refreshAuthUi() {
   const triggerBtn = $("auth-trigger-btn");
   const signupBtn = $("auth-signup-btn");
@@ -158,6 +182,9 @@ export function refreshAuthUi() {
   const nameEl = $("auth-user-name");
   const menuNameEl = $("auth-menu-name");
   const menuEmailEl = $("auth-menu-email");
+  const verifyBadge = $("auth-verify-badge");
+  const resendVerifyBtn = $("auth-resend-verify-btn");
+  const changePwdOpenBtn = $("auth-change-pwd-open-btn");
   const signedIn = Boolean(state.authUser);
 
   if (triggerBtn) triggerBtn.classList.toggle("hidden", signedIn);
@@ -172,7 +199,33 @@ export function refreshAuthUi() {
     if (nameEl) nameEl.textContent = displayName;
     if (menuNameEl) menuNameEl.textContent = displayName;
     if (menuEmailEl) menuEmailEl.textContent = state.authUser.email || "";
+
+    const isVerified = Boolean(state.authUser.email_verified);
+    if (verifyBadge) {
+      verifyBadge.classList.remove("hidden");
+      verifyBadge.classList.toggle("is-verified", isVerified);
+      verifyBadge.classList.toggle("is-unverified", !isVerified);
+      verifyBadge.textContent = isVerified ? t("auth.verified_badge") : t("auth.unverified_badge");
+    }
+    if (resendVerifyBtn) {
+      resendVerifyBtn.classList.toggle("hidden", state.authUser.email_verified !== false);
+    }
+    if (changePwdOpenBtn) {
+      changePwdOpenBtn.textContent =
+        state.authUser.has_password === false ? t("auth.set_password") : t("auth.change_password");
+    }
   } else {
+    if (verifyBadge) {
+      verifyBadge.classList.add("hidden");
+      verifyBadge.classList.remove("is-verified", "is-unverified");
+      verifyBadge.textContent = "";
+    }
+    if (resendVerifyBtn) {
+      resendVerifyBtn.classList.add("hidden");
+    }
+    if (changePwdOpenBtn) {
+      changePwdOpenBtn.textContent = t("auth.change_password");
+    }
     closeUserMenu();
   }
 
@@ -188,6 +241,9 @@ export function refreshAuthUi() {
     hintPopover.textContent = hintText;
   }
 
+  if (isChangePasswordModalOpen()) {
+    syncChangePasswordModalCopy();
+  }
   applyAuthMode(authMode, { preserveState: true });
 }
 
@@ -227,12 +283,19 @@ export function openDeleteAccountModal() {
   const modal = $("delete-account-modal");
   if (!modal || !state.authUser) return;
   closeUserMenu();
+  const useEmail = isPasswordlessAccount();
+  const pwdGroup = $("delete-account-password-group");
+  const emailGroup = $("delete-account-email-group");
   const pwdInput = $("delete-account-password");
+  const emailInput = $("delete-account-email");
+  if (pwdGroup) pwdGroup.classList.toggle("hidden", useEmail);
+  if (emailGroup) emailGroup.classList.toggle("hidden", !useEmail);
   if (pwdInput) pwdInput.value = "";
+  if (emailInput) emailInput.value = "";
   setDeleteError("");
   setDeleteSubmitting(false);
   modal.classList.remove("hidden");
-  setTimeout(() => pwdInput?.focus(), 20);
+  setTimeout(() => (useEmail ? emailInput : pwdInput)?.focus(), 20);
 }
 
 export function closeDeleteAccountModal() {
@@ -240,7 +303,9 @@ export function closeDeleteAccountModal() {
   if (!modal) return;
   modal.classList.add("hidden");
   const pwdInput = $("delete-account-password");
+  const emailInput = $("delete-account-email");
   if (pwdInput) pwdInput.value = "";
+  if (emailInput) emailInput.value = "";
   setDeleteError("");
   setDeleteSubmitting(false);
 }
@@ -278,7 +343,8 @@ function setChangePwdSubmitting(next) {
   const btn = $("change-password-submit-btn");
   if (!btn) return;
   btn.disabled = changePwdSubmitting;
-  btn.textContent = changePwdSubmitting ? t("auth.submitting") : t("auth.change_pwd_submit");
+  const idleLabel = isPasswordlessAccount() ? t("auth.set_pwd_submit") : t("auth.change_pwd_submit");
+  btn.textContent = changePwdSubmitting ? t("auth.submitting") : idleLabel;
 }
 
 export function isPasswordResetModalOpen() {
@@ -345,13 +411,18 @@ export function openChangePasswordModal() {
   const modal = $("change-password-modal");
   if (!modal || !state.authUser) return;
   closeUserMenu();
+  const isSetMode = isPasswordlessAccount();
   if ($("change-current-password")) $("change-current-password").value = "";
   if ($("change-new-password")) $("change-new-password").value = "";
   if ($("change-confirm-password")) $("change-confirm-password").value = "";
   setBoxMessage("change-password-error", "");
   setChangePwdSubmitting(false);
+  syncChangePasswordModalCopy();
   modal.classList.remove("hidden");
-  setTimeout(() => $("change-current-password")?.focus(), 20);
+  setTimeout(
+    () => (isSetMode ? $("change-new-password") : $("change-current-password"))?.focus(),
+    20
+  );
 }
 
 export function closeChangePasswordModal() {
@@ -463,11 +534,12 @@ async function handleResetPasswordSubmit(evt) {
 async function handleChangePasswordSubmit(evt) {
   evt.preventDefault();
   if (changePwdSubmitting) return;
+  const isSetMode = isPasswordlessAccount();
   const currentPassword = String($("change-current-password")?.value || "");
   const newPassword = String($("change-new-password")?.value || "");
   const confirmPassword = String($("change-confirm-password")?.value || "");
 
-  if (!currentPassword) {
+  if (!isSetMode && !currentPassword) {
     setBoxMessage("change-password-error", t("auth.change_err_current"));
     $("change-current-password")?.focus();
     return;
@@ -491,7 +563,7 @@ async function handleChangePasswordSubmit(evt) {
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        current_password: currentPassword,
+        current_password: isSetMode ? "" : currentPassword,
         new_password: newPassword,
       }),
     });
@@ -508,8 +580,15 @@ async function handleChangePasswordSubmit(evt) {
       );
       return;
     }
+    if (isSetMode && state.authUser) {
+      state.authUser.has_password = true;
+      refreshAuthUi();
+    }
     closeChangePasswordModal();
-    showToast(t("auth.toast_password_changed"), "success");
+    showToast(
+      isSetMode ? t("auth.toast_password_set") : t("auth.toast_password_changed"),
+      "success"
+    );
   } catch {
     setBoxMessage("change-password-error", t("auth.err_network"));
   } finally {
@@ -609,14 +688,85 @@ async function handleExportAccountData() {
   }
 }
 
+async function handleResendVerification() {
+  closeUserMenu();
+  if (!state.authUser) return;
+  try {
+    const resp = await fetch("/api/v1/auth/resend-verification", {
+      method: "POST",
+      credentials: "same-origin",
+    });
+    if (resp.ok) {
+      showToast(t("auth.toast_verify_sent"), "success");
+      return;
+    }
+    let data = null;
+    try {
+      data = await resp.json();
+    } catch {
+      data = null;
+    }
+    showToast(
+      (data && typeof data.detail === "string" && data.detail) || t("auth.err_generic"),
+      "error"
+    );
+  } catch {
+    showToast(t("auth.err_network"), "error");
+  }
+}
+
+async function checkUrlVerifyEmailToken() {
+  let token = "";
+  try {
+    const url = new URL(window.location.href);
+    token = (url.searchParams.get("verify_email") || "").trim();
+    if (!token) return;
+    url.searchParams.delete("verify_email");
+    const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
+    window.history.replaceState(window.history.state, "", cleanUrl || "/");
+  } catch {
+    return;
+  }
+  try {
+    const resp = await fetch("/api/v1/auth/verify-email", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    if (!resp.ok) {
+      showToast(t("auth.err_verify_failed"), "error");
+      return;
+    }
+    showToast(t("auth.toast_email_verified"), "success");
+    await bootstrapSession();
+  } catch {
+    showToast(t("auth.err_verify_failed"), "error");
+  }
+}
+
 async function handleDeleteAccountSubmit(evt) {
   evt.preventDefault();
   if (deleteSubmitting) return;
-  const pwd = String($("delete-account-password")?.value || "");
-  if (!pwd) {
-    setDeleteError(t("auth.delete_err_pwd"));
-    $("delete-account-password")?.focus();
-    return;
+  const useEmail = isPasswordlessAccount();
+  let bodyPayload;
+  if (useEmail) {
+    const confirmEmail = String($("delete-account-email")?.value || "").trim().toLowerCase();
+    const accountEmail = String(state.authUser?.email || "").trim().toLowerCase();
+    if (!confirmEmail || !accountEmail || confirmEmail !== accountEmail) {
+      setDeleteError(t("auth.delete_err_email"));
+      $("delete-account-email")?.focus();
+      return;
+    }
+    bodyPayload = { confirm_email: confirmEmail };
+  } else {
+    const pwd = String($("delete-account-password")?.value || "");
+    if (!pwd) {
+      setDeleteError(t("auth.delete_err_pwd"));
+      $("delete-account-password")?.focus();
+      return;
+    }
+    bodyPayload = { password: pwd };
   }
   setDeleteError("");
   setDeleteSubmitting(true);
@@ -625,7 +775,7 @@ async function handleDeleteAccountSubmit(evt) {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ password: pwd }),
+      body: JSON.stringify(bodyPayload),
     });
     let data = null;
     try {
@@ -837,6 +987,14 @@ export function initAuth({ onSessionApplied = null, onSessionCleared = null } = 
   $("auth-tab-login")?.addEventListener("click", () => applyAuthMode("login"));
   $("auth-tab-register")?.addEventListener("click", () => applyAuthMode("register"));
   $("auth-google-btn")?.addEventListener("click", () => {
+    if (authMode === "register") {
+      const consent = $("auth-legal-consent");
+      if (!consent || !consent.checked) {
+        setFormError(t("auth.err_legal_consent"));
+        consent?.focus();
+        return;
+      }
+    }
     const nextPath = `${window.location.pathname || "/"}${window.location.search || ""}`;
     const qs = new URLSearchParams({
       next: nextPath,
@@ -849,6 +1007,7 @@ export function initAuth({ onSessionApplied = null, onSessionCleared = null } = 
   $("auth-pwd-toggle")?.addEventListener("click", togglePasswordVisibility);
   $("auth-open-terms-btn")?.addEventListener("click", () => openLegalModal("terms"));
   $("auth-open-privacy-btn")?.addEventListener("click", () => openLegalModal("privacy"));
+  $("auth-resend-verify-btn")?.addEventListener("click", handleResendVerification);
   $("auth-export-btn")?.addEventListener("click", handleExportAccountData);
   $("auth-delete-open-btn")?.addEventListener("click", openDeleteAccountModal);
   $("delete-account-close-btn")?.addEventListener("click", closeDeleteAccountModal);
@@ -900,6 +1059,7 @@ export function initAuth({ onSessionApplied = null, onSessionCleared = null } = 
 
   refreshAuthUi();
   bootstrapSession();
+  checkUrlVerifyEmailToken();
   checkUrlResetToken();
   checkUrlOauthResult();
 }

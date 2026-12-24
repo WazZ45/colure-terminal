@@ -5,7 +5,6 @@ from __future__ import annotations
 from pathlib import Path
 
 from contextlib import asynccontextmanager
-import html
 import logging
 import os
 import re
@@ -14,7 +13,7 @@ from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, PlainTextResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.auth import router as auth_router
@@ -31,10 +30,26 @@ from app.api.v1.watchlists import router as watchlists_router
 from app.config import settings
 from app.middleware.security import RateLimitMiddleware, SecurityHeadersMiddleware
 from app.models.earnings import HealthResponse
-from app.services.macro_service import MACRO_ASSET_PATTERN, SUPPORTED_EVENT_TYPES
+from app.services.assets import (
+    SelectiveGZipMiddleware,
+    get_bundled_css,
+    get_index_html_template,
+    rewrite_asset_links,
+)
+from app.services.observability import (
+    RequestIdMiddleware,
+    configure_logging,
+    get_uptime_seconds,
+    init_sentry_if_configured,
+)
 from app.services.providers.yahoo_direct import warmup_yahoo_direct_crumb
 from app.services.rust_bridge import get_rust_engine
-from app.services.warmup import mark_warmup_finished, mark_warmup_started, set_warmup_phase
+from app.services.warmup import (
+    get_warmup_status,
+    mark_warmup_finished,
+    mark_warmup_started,
+    set_warmup_phase,
+)
 from app.services.seo import (
     build_robots_txt,
     build_seo_context,
@@ -198,7 +213,8 @@ def _serve_spa_page(
     asset: str | None = None,
     quarters: str | None = None,
 ) -> HTMLResponse:
-    index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    index_html = get_index_html_template(STATIC_DIR)
+    _, css_hash = get_bundled_css(STATIC_DIR)
     meta = build_seo_context(
         base_url=resolve_public_base_url(request),
         route_tab=route_tab,
@@ -209,10 +225,14 @@ def _serve_spa_page(
         quarters=quarters,
     )
     rendered = render_dashboard_html(index_html, meta)
+    rendered = rewrite_asset_links(rendered, css_hash=css_hash)
     return HTMLResponse(content=rendered, headers={"Cache-Control": "no-cache"})
 
 
 def create_app(*, disable_docs: bool | None = None) -> FastAPI:
+    configure_logging()
+    init_sentry_if_configured()
+
     docs_disabled = _is_docs_disabled() if disable_docs is None else bool(disable_docs)
     instance = FastAPI(
         title=settings.app_name,
@@ -235,6 +255,8 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
         allow_methods=["GET", "HEAD", "OPTIONS"],
         allow_headers=["*"],
     )
+    instance.add_middleware(SelectiveGZipMiddleware)
+    instance.add_middleware(RequestIdMiddleware)
     instance.add_middleware(SecurityHeadersMiddleware)
 
     instance.include_router(auth_router, prefix="/api/v1")
@@ -248,6 +270,49 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
     instance.include_router(radar_router, prefix="/api/v1")
     instance.include_router(watchlists_router, prefix="/api/v1")
     instance.include_router(legal_pages_router)
+
+    @instance.get("/static/bundle.css", include_in_schema=False)
+    def serve_bundle_css(request: Request, v: str | None = None) -> Response:
+        bundle_css, css_hash = get_bundled_css(STATIC_DIR)
+        etag = f'"{css_hash}"'
+        cache_ctrl = (
+            "public, max-age=31536000, immutable" if v == css_hash else "no-cache"
+        )
+        inm = request.headers.get("if-none-match", "")
+        candidates = {
+            tag.strip().removeprefix("W/").strip()
+            for tag in inm.split(",")
+            if tag.strip()
+        }
+        if etag in candidates:
+            return Response(
+                status_code=304,
+                headers={"ETag": etag, "Cache-Control": cache_ctrl},
+            )
+        return Response(
+            content=bundle_css,
+            media_type="text/css; charset=utf-8",
+            headers={"ETag": etag, "Cache-Control": cache_ctrl},
+        )
+
+    @instance.get("/manifest.webmanifest", include_in_schema=False)
+    def serve_webmanifest() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "manifest.webmanifest",
+            media_type="application/manifest+json; charset=utf-8",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+
+    @instance.get("/sw.js", include_in_schema=False)
+    def serve_service_worker() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "sw.js",
+            media_type="application/javascript; charset=utf-8",
+            headers={
+                "Cache-Control": "no-cache",
+                "Service-Worker-Allowed": "/",
+            },
+        )
 
     instance.mount("/static", RevalidatingStaticFiles(directory=str(STATIC_DIR)), name="static")
 
@@ -322,10 +387,27 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
 
     @instance.get("/health", response_model=HealthResponse, tags=["System"])
     def health_check() -> HealthResponse:
+        warmup = get_warmup_status()
+        cache_remote = False
+        cache_hit_rate: float | None = None
+        try:
+            stats = get_earnings_service().cache.get_stats()
+            cache_remote = bool(stats.get("remote_enabled"))
+            raw_hit_rate = stats.get("hit_rate_pct")
+            if isinstance(raw_hit_rate, (int, float)):
+                cache_hit_rate = float(raw_hit_rate)
+        except Exception:
+            cache_remote = False
+            cache_hit_rate = None
         return HealthResponse(
             status="ok",
             version=settings.app_version,
             rust_engine=get_rust_engine() is not None,
+            uptime_seconds=get_uptime_seconds(),
+            warmup_phase=str(warmup["phase"]),
+            warmup_ready=bool(warmup["completed"] or not warmup["in_progress"]),
+            cache_backend="sqlite+postgres" if cache_remote else "sqlite",
+            cache_hit_rate_pct=cache_hit_rate,
         )
 
     return instance

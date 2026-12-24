@@ -389,6 +389,8 @@ class RateLimitMiddleware:
                 "/api/v1/auth/reset-password",
                 "/api/v1/auth/change-password",
                 "/api/v1/auth/logout-all",
+                "/api/v1/auth/verify-email",
+                "/api/v1/auth/resend-verification",
             )
         ) or (
             method == "GET"

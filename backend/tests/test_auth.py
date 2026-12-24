@@ -510,3 +510,402 @@ def test_google_oauth_flow_account_creation_linking_and_security(
         '"auth.err_google_failed":',
     ):
         assert i18n_js.count(key) >= 2, f"Expected EN & TR entries for {key}"
+
+
+def test_google_oauth_pkce_and_signed_state_cookie_security(
+    auth_client: tuple[TestClient, UserStore],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify PKCE S256 challenge/verifier forwarding and HMAC-signed OAuth state cookie enforcement."""
+    import base64
+    import hashlib
+    import json
+    import time
+    from urllib.parse import parse_qs, urlsplit
+
+    from app.services.google_oauth import (
+        GoogleUserInfo,
+        resolve_oauth_state_secret,
+        sign_oauth_state_payload,
+        verify_oauth_state_payload,
+    )
+
+    client, _store = auth_client
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client-id.apps.googleusercontent.com")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "test-client-secret")
+    monkeypatch.delenv("OAUTH_STATE_SECRET", raising=False)
+    assert resolve_oauth_state_secret("test-client-secret") == "test-client-secret"
+
+    monkeypatch.setenv("OAUTH_STATE_SECRET", "dedicated-hmac-secret")
+    assert resolve_oauth_state_secret("test-client-secret") == "dedicated-hmac-secret"
+
+    captured_verifiers: list[str | None] = []
+
+    def _fake_exchange(**kwargs):
+        captured_verifiers.append(kwargs.get("code_verifier"))
+        return GoogleUserInfo(
+            sub="pkce-sub-1",
+            email="pkce-user@example.com",
+            name="PKCE User",
+            email_verified=True,
+        )
+
+    monkeypatch.setattr("app.api.v1.auth.exchange_google_code_for_userinfo", _fake_exchange)
+
+    r_start = client.get("/api/v1/auth/google/start?next=/radar", follow_redirects=False)
+    assert r_start.status_code == 302
+    query = parse_qs(urlsplit(r_start.headers["location"]).query)
+    state = query["state"][0]
+    challenge = query["code_challenge"][0]
+    assert query["code_challenge_method"] == ["S256"]
+    assert challenge
+
+    raw_cookie = r_start.cookies.get("colure_oauth_state")
+    assert raw_cookie and "." in raw_cookie
+
+    # 1. Tampered cookie body is rejected
+    body_b64, sig = raw_cookie.split(".", 1)
+    tampered_body = base64.urlsafe_b64encode(
+        json.dumps({"state": state, "next": "/evil", "iat": str(int(time.time()))}).encode("utf-8")
+    ).decode("ascii").rstrip("=")
+    client.cookies.set("colure_oauth_state", f"{tampered_body}.{sig}", path="/api/v1/auth/google")
+    r_tampered = client.get(
+        f"/api/v1/auth/google/callback?code=abc&state={state}",
+        follow_redirects=False,
+    )
+    assert r_tampered.status_code == 302
+    assert "auth_error=google_state" in r_tampered.headers["location"]
+    assert not captured_verifiers
+
+    # 2. Unsigned legacy JSON cookie is rejected
+    unsigned = base64.urlsafe_b64encode(json.dumps({"state": state, "next": "/"}).encode("utf-8")).decode("ascii").rstrip("=")
+    client.cookies.set("colure_oauth_state", unsigned, path="/api/v1/auth/google")
+    r_unsigned = client.get(
+        f"/api/v1/auth/google/callback?code=abc&state={state}",
+        follow_redirects=False,
+    )
+    assert r_unsigned.status_code == 302
+    assert "auth_error=google_state" in r_unsigned.headers["location"]
+    assert not captured_verifiers
+
+    # 3. Expired signed cookie is rejected
+    real_time = time.time
+    monkeypatch.setattr("app.services.google_oauth.time.time", lambda: real_time() - 700)
+    expired_cookie = sign_oauth_state_payload({"state": state, "next": "/radar"}, "dedicated-hmac-secret")
+    monkeypatch.setattr("app.services.google_oauth.time.time", real_time)
+    assert verify_oauth_state_payload(expired_cookie, "dedicated-hmac-secret", max_age_seconds=600) == {}
+    client.cookies.set("colure_oauth_state", expired_cookie, path="/api/v1/auth/google")
+    r_expired = client.get(
+        f"/api/v1/auth/google/callback?code=abc&state={state}",
+        follow_redirects=False,
+    )
+    assert r_expired.status_code == 302
+    assert "auth_error=google_state" in r_expired.headers["location"]
+    assert not captured_verifiers
+
+    # 4. Valid signed cookie forwards matching PKCE code_verifier
+    client.cookies.set("colure_oauth_state", f"{body_b64}.{sig}", path="/api/v1/auth/google")
+    r_ok = client.get(
+        f"/api/v1/auth/google/callback?code=good-code&state={state}",
+        follow_redirects=False,
+    )
+    assert r_ok.status_code == 302
+    assert r_ok.headers["location"] == "/radar?auth_provider=google"
+    assert len(captured_verifiers) == 1
+    verifier = captured_verifiers[0]
+    assert verifier
+    expected_challenge = (
+        base64.urlsafe_b64encode(hashlib.sha256(verifier.encode("ascii")).digest())
+        .decode("ascii")
+        .rstrip("=")
+    )
+    assert expected_challenge == challenge
+
+
+def test_oauth_passwordless_user_delete_and_set_password_flow(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify OAuth passwordless metadata, email-confirmed deletion, and initial password setup."""
+    from urllib.parse import parse_qs, urlsplit
+
+    from app.services.google_oauth import GoogleUserInfo
+
+    monkeypatch.setenv("CATALYST_DISABLE_RATE_LIMIT", "1")
+    monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client-id.apps.googleusercontent.com")
+    monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "test-secret")
+    store = UserStore(sqlite_path=tmp_path / "oauth_pwless.sqlite3")
+    service = AuthService(store=store)
+    app.dependency_overrides[get_auth_service] = lambda: service
+
+    try:
+        client = TestClient(app)
+
+        def _sign_in_google(email: str, name: str) -> None:
+            monkeypatch.setattr(
+                "app.api.v1.auth.exchange_google_code_for_userinfo",
+                lambda **_kwargs: GoogleUserInfo(
+                    sub=f"sub-{email}",
+                    email=email,
+                    name=name,
+                    email_verified=True,
+                ),
+            )
+            r_start = client.get("/api/v1/auth/google/start?next=/", follow_redirects=False)
+            state = parse_qs(urlsplit(r_start.headers["location"]).query)["state"][0]
+            r_cb = client.get(
+                f"/api/v1/auth/google/callback?code=c&state={state}",
+                follow_redirects=False,
+            )
+            assert r_cb.status_code == 302
+            assert "auth_provider=google" in r_cb.headers["location"]
+
+        # Flow A: passwordless deletion via confirm_email
+        _sign_in_google("delete-oauth@example.com", "OAuth Delete")
+        me = client.get("/api/v1/auth/me").json()
+        assert me["user"]["auth_provider"] == "google"
+        assert me["user"]["has_password"] is False
+        assert me["user"]["email_verified"] is True
+
+        export_data = client.get("/api/v1/auth/export").json()
+        assert export_data["profile"]["auth_provider"] == "google"
+        assert export_data["profile"]["has_password"] is False
+        assert export_data["profile"]["email_verified"] is True
+        assert export_data["profile"]["email_verified_at"]
+        assert export_data["profile"]["terms_accepted_at"]
+        assert "password_hash" not in str(export_data)
+
+        # Wrong or empty confirm_email rejected with 400
+        assert client.post("/api/v1/auth/delete-account", json={"confirm_email": ""}).status_code == 400
+        assert client.post("/api/v1/auth/delete-account", json={"confirm_email": "wrong@example.com"}).status_code == 400
+        assert client.get("/api/v1/auth/me").json()["authenticated"] is True
+
+        # Matching email (case-insensitive) deletes passwordless account
+        r_del = client.post(
+            "/api/v1/auth/delete-account",
+            json={"confirm_email": "DELETE-OAUTH@example.com"},
+        )
+        assert r_del.status_code == 200
+        assert r_del.json()["authenticated"] is False
+        assert client.get("/api/v1/auth/me").json()["authenticated"] is False
+
+        # Flow B: OAuth user sets password via /change-password with empty current_password
+        _sign_in_google("setpw-oauth@example.com", "OAuth SetPw")
+        assert client.get("/api/v1/auth/me").json()["user"]["has_password"] is False
+        r_set = client.post(
+            "/api/v1/auth/change-password",
+            json={"current_password": "", "new_password": "BrandNewPassword123!"},
+        )
+        assert r_set.status_code == 200
+        assert client.get("/api/v1/auth/me").json()["user"]["has_password"] is True
+
+        # Password login now works
+        client.post("/api/v1/auth/logout")
+        assert client.post(
+            "/api/v1/auth/login",
+            json={"email": "setpw-oauth@example.com", "password": "BrandNewPassword123!"},
+        ).status_code == 200
+
+        # Once has_password is True, confirm_email alone cannot delete; password is required
+        assert client.post(
+            "/api/v1/auth/delete-account",
+            json={"confirm_email": "setpw-oauth@example.com"},
+        ).status_code == 401
+        assert client.post(
+            "/api/v1/auth/delete-account",
+            json={"password": "BrandNewPassword123!"},
+        ).status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_email_verification_lifecycle_and_non_blocking_registration(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify non-blocking registration verification mail, verify/replay/expiry/resend, and Google auto-verify."""
+    import sqlite3
+    from datetime import datetime, timedelta, timezone
+    from urllib.parse import parse_qs, urlsplit
+
+    from app.services.auth_service import hash_session_token
+    from app.services.google_oauth import GoogleUserInfo
+    from app.services.mailer import Mailer, MailerError
+
+    class _VerifyCapturingMailer(Mailer):
+        def __init__(self) -> None:
+            super().__init__(public_base_url="https://colure.com")
+            self.sent: list[dict[str, str | int]] = []
+            self.fail_next = False
+
+        def send_verification_email(self, *, to_email: str, verify_token: str, ttl_hours: int = 24):
+            if self.fail_next:
+                self.fail_next = False
+                raise MailerError("Simulated mail outage")
+            self.sent.append(
+                {
+                    "to_email": to_email,
+                    "verify_token": verify_token,
+                    "verify_url": self.build_email_verification_url(verify_token),
+                    "ttl_hours": ttl_hours,
+                }
+            )
+            return "log"
+
+    monkeypatch.setenv("CATALYST_DISABLE_RATE_LIMIT", "1")
+    store = UserStore(sqlite_path=tmp_path / "verify.sqlite3")
+    mailer = _VerifyCapturingMailer()
+    service = AuthService(store=store, mailer=mailer)
+    app.dependency_overrides[get_auth_service] = lambda: service
+
+    try:
+        client = TestClient(app)
+
+        # Unauthenticated resend is rejected
+        assert client.post("/api/v1/auth/resend-verification").status_code == 401
+
+        # Registration succeeds even when verification mailer fails
+        mailer.fail_next = True
+        r_reg = client.post(
+            "/api/v1/auth/register",
+            json={"email": "verifyme@example.com", "password": "StrongPassword123!"},
+        )
+        assert r_reg.status_code == 201
+        user = r_reg.json()["user"]
+        assert user["auth_provider"] == "password"
+        assert user["has_password"] is True
+        assert user["email_verified"] is False
+        assert store.get_user_by_id(user["id"])["terms_accepted_at"] is not None
+
+        # Resend issues a fresh token (hashed in DB, never plaintext)
+        r_resend = client.post("/api/v1/auth/resend-verification")
+        assert r_resend.status_code == 200
+        assert len(mailer.sent) == 1
+        token_1 = str(mailer.sent[-1]["verify_token"])
+        assert str(mailer.sent[-1]["verify_url"]).startswith("https://colure.com/?verify_email=")
+
+        tok_hash_1 = hash_session_token(token_1)
+        assert store.get_email_verification_token(tok_hash_1) is not None
+        with sqlite3.connect(str(store.sqlite_path)) as conn:
+            dump = " ".join(str(r) for r in conn.execute("SELECT * FROM email_verification_tokens").fetchall())
+            assert token_1 not in dump
+
+        # Resending again invalidates previous unused token
+        assert client.post("/api/v1/auth/resend-verification").status_code == 200
+        assert len(mailer.sent) == 2
+        token_2 = str(mailer.sent[-1]["verify_token"])
+        assert store.get_email_verification_token(tok_hash_1) is None
+
+        # Invalid token rejected
+        assert client.post("/api/v1/auth/verify-email", json={"token": "not-valid"}).status_code == 400
+
+        # Valid token verifies email
+        r_ver = client.post("/api/v1/auth/verify-email", json={"token": token_2})
+        assert r_ver.status_code == 200
+        assert client.get("/api/v1/auth/me").json()["user"]["email_verified"] is True
+        assert store.get_user_by_id(user["id"])["email_verified_at"] is not None
+
+        # Reusing verified token rejected
+        assert client.post("/api/v1/auth/verify-email", json={"token": token_2}).status_code == 400
+
+        # Resend for already-verified user is a safe no-op
+        r_noop = client.post("/api/v1/auth/resend-verification")
+        assert r_noop.status_code == 200
+        assert "already verified" in r_noop.json()["message"].lower()
+        assert len(mailer.sent) == 2
+
+        # Expired token rejected
+        client.post("/api/v1/auth/logout")
+        assert client.post(
+            "/api/v1/auth/register",
+            json={"email": "expireme@example.com", "password": "StrongPassword123!"},
+        ).status_code == 201
+        exp_token = str(mailer.sent[-1]["verify_token"])
+        exp_hash = hash_session_token(exp_token)
+        past_iso = (datetime.now(timezone.utc) - timedelta(hours=1)).replace(microsecond=0).isoformat()
+        with sqlite3.connect(str(store.sqlite_path)) as conn:
+            conn.execute(
+                "UPDATE email_verification_tokens SET expires_at = ? WHERE token_hash = ?",
+                (past_iso, exp_hash),
+            )
+            conn.commit()
+        assert client.post("/api/v1/auth/verify-email", json={"token": exp_token}).status_code == 400
+
+        # Existing unverified password account gets verified when logging in via Google
+        monkeypatch.setenv("GOOGLE_CLIENT_ID", "test-client-id.apps.googleusercontent.com")
+        monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "test-secret")
+        monkeypatch.setattr(
+            "app.api.v1.auth.exchange_google_code_for_userinfo",
+            lambda **_kwargs: GoogleUserInfo(
+                sub="google-link-verify",
+                email="expireme@example.com",
+                name="Expire Me",
+                email_verified=True,
+            ),
+        )
+        r_start = client.get("/api/v1/auth/google/start?next=/", follow_redirects=False)
+        state = parse_qs(urlsplit(r_start.headers["location"]).query)["state"][0]
+        r_cb = client.get(
+            f"/api/v1/auth/google/callback?code=g&state={state}",
+            follow_redirects=False,
+        )
+        assert r_cb.status_code == 302
+        me_linked = client.get("/api/v1/auth/me").json()["user"]
+        assert me_linked["email_verified"] is True
+        assert store.get_user_by_id(me_linked["id"])["email_verified_at"] is not None
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_user_store_online_sqlite_legacy_schema_migration(tmp_path: Path) -> None:
+    """Verify UserStore.init_schema() migrates pre-existing SQLite users table idempotently."""
+    import sqlite3
+
+    db_path = tmp_path / "legacy_users.sqlite3"
+    with sqlite3.connect(str(db_path)) as conn:
+        conn.execute(
+            """
+            CREATE TABLE users (
+                id TEXT PRIMARY KEY,
+                email TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                display_name TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                last_login_at TEXT
+            )
+            """
+        )
+        conn.execute(
+            """
+            INSERT INTO users (id, email, password_hash, display_name, created_at, updated_at, last_login_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "legacy-1",
+                "legacy@example.com",
+                hash_password("LegacyPass123!"),
+                "Legacy User",
+                "2026-01-01T00:00:00+00:00",
+                "2026-01-01T00:00:00+00:00",
+                "2026-01-01T00:00:00+00:00",
+            ),
+        )
+        conn.commit()
+
+    store = UserStore(sqlite_path=db_path)
+    # Re-running init_schema() must be completely idempotent
+    store.init_schema()
+
+    migrated = store.get_user_by_id("legacy-1")
+    assert migrated is not None
+    assert migrated["auth_provider"] == "password"
+    assert bool(migrated["has_password"]) is True
+    assert bool(migrated["email_verified"]) is False
+    assert migrated["email_verified_at"] is None
+    assert migrated["terms_accepted_at"] is None
+
+    with sqlite3.connect(str(db_path)) as conn:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+    assert "email_verification_tokens" in tables
+    assert store.ping()["ok"] is True

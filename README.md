@@ -16,10 +16,10 @@ Institutional-grade US equities earnings & macroeconomic catalyst event-study pl
 - `backend/app/services/analytics.py` & `macro_analytics.py` — Pure I/O-free earnings & macro event-study engines.
 - `backend/app/services/sec_edgar.py` & `backend/app/api/v1/fundamentals.py` — Keyless official **SEC EDGAR US-GAAP XBRL** quarterly fundamentals (`10-Q` + derived `10-K` Q4, YoY growth, Gross/Net/Operating margins) with 24h SQLite SWR caching and configurable `SEC_USER_AGENT`.
 - `backend/app/db/cache.py` & `backend/app/db/user_store.py` — Hybrid **L1 local SQLite WAL + L2 Neon PostgreSQL** cache (boot hydration + coalescing async write-through for zero-latency `<5ms` reads and cold-start resilience) + dual-backend user/session/watchlist store (**Neon PostgreSQL** in production, SQLite WAL locally).
-- `backend/app/services/google_oauth.py` & `backend/app/services/warmup.py` — Optional zero-dependency Google OAuth 2.0 Sign-In (auto-enabled when `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` are set) and Radar-first startup warmup tracking powering Cloudflare-safe `Cache-Control` headers.
-- `backend/app/middleware/security.py` & `backend/app/services/auth_service.py` — Reverse-proxy-aware client IP extraction (`TRUSTED_PROXY_HOPS`, `TRUST_CLOUDFLARE_HEADER`), endpoint rate limiting, scrypt password hashing, account lockout, password reset tokens (`Resend` / `SMTP`), and strict security headers.
-- `backend/app/static/`, `card_renderer.py` & `macro_card_renderer.py` — Bilingual EN/TR editorial light & Obsidian dark terminal UI + 2400×1350 Pillow retina PNG cards + crawlable `/privacy`, `/terms`, `/cookies`, `/sitemap.xml`, and clean SPA routes.
-- `scripts/batch_etl.py` & `.github/workflows/daily_etl.yml` — Polite rate-limited daily cache pre-warmer.
+- `backend/app/services/google_oauth.py` & `backend/app/services/warmup.py` — Optional zero-dependency Google OAuth 2.0 Sign-In with PKCE & HMAC-SHA256 signed state (auto-enabled when `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` are set), passwordless OAuth account management, non-blocking email verification, and Radar-first startup warmup tracking powering Cloudflare-safe `Cache-Control` headers.
+- `backend/app/middleware/security.py` & `backend/app/services/auth_service.py` — Reverse-proxy-aware client IP extraction (`TRUSTED_PROXY_HOPS`, `TRUST_CLOUDFLARE_HEADER`), endpoint rate limiting, Selective GZip compression, `X-Request-ID` correlation, structured JSON logging (`LOG_FORMAT=json`), scrypt password hashing, account lockout, password reset & email verification tokens (`Resend` / `SMTP`), and strict security headers.
+- `backend/app/static/`, `card_renderer.py` & `macro_card_renderer.py` — Bilingual EN/TR zero-build editorial light & Obsidian dark terminal UI with bundled immutable CSS (`/static/bundle.css?v=...`), PWA support (`manifest.webmanifest`, `/sw.js`, icons), 2400×1350 Pillow retina PNG cards, crawlable `/privacy`, `/terms`, `/cookies`, `/sitemap.xml`, and clean SPA routes.
+- `scripts/batch_etl.py` & `.github/workflows/` — Polite rate-limited daily cache pre-warmer plus CI checks (`cargo test`, `cargo clippy`, `ruff`, `pytest`, `node --check`, and config/secret hygiene).
 
 ## Benchmark: Pure Python vs Compiled Rust (`50,000` Option Contracts, Newton-Raphson IV)
 
@@ -49,7 +49,7 @@ cd ..
 $env:PYTHONPATH = "backend"
 uvicorn app.main:app --reload --port 8000
 
-# 5. Run automated tests (216 Python + 7 Rust = 223 tests)
+# 5. Run automated tests (247 Python + 7 Rust = 254 tests)
 $env:PYTHONPATH = "backend"
 $env:CATALYST_DISABLE_WARMUP = "1"
 pytest -q
@@ -58,14 +58,14 @@ pytest -q
 ## Key Routes & API Endpoints
 - `GET /`, `/radar`, `/earnings/{ticker}`, `/macro/{event_type}`, `/screener`, `/calendar`, `/watchlist` — Clean SEO-ready SPA workspaces with dynamic Open Graph, Twitter Cards, canonical links, and JSON-LD
 - `GET /privacy`, `/terms`, `/cookies` — Crawlable bilingual (`?lang=en` / `?lang=tr`) KVKK/GDPR & SPK/SEC legal pages
-- `GET /sitemap.xml` & `GET /robots.txt` — Dynamic XML sitemap & crawler directives
-- `GET /health` — Service health & native Rust engine status (`rust_engine: true|false`)
+- `GET /sitemap.xml`, `GET /robots.txt`, `GET /manifest.webmanifest`, `GET /sw.js` — Dynamic XML sitemap, crawler directives, and PWA manifest/Service Worker
+- `GET /health` — Enhanced service health, native Rust engine status (`rust_engine: true|false`), and cache/DB readiness diagnostics
 - `GET /api/v1/radar` & `/api/v1/radar/card.png` — Catalyst Radar snapshot & 2400×1350 retina PNG card
 - `GET /api/v1/earnings/{ticker}?quarters=12` — Historical earnings reaction & options implied move
 - `GET /api/v1/earnings/{ticker}/card.png` & `/calendar.ics` — 2400×1350 retina PNG card & RFC 5545 calendar export
 - `GET /api/v1/fundamentals/{ticker}?quarters=8` — Keyless SEC EDGAR XBRL quarterly fundamentals
 - `GET /api/v1/macro/{event_type}?asset=SPY&vix_max=20` — Macro catalyst event study & `/card.png`
-- `POST /api/v1/auth/{register,login,logout,logout-all,change-password,forgot-password,reset-password}` & `GET /api/v1/auth/google/{start,callback}` — Account lifecycle, Google OAuth 2.0 & session management
+- `POST /api/v1/auth/{register,login,logout,logout-all,change-password,forgot-password,reset-password,verify-email,resend-verification,delete-account}` & `GET /api/v1/auth/google/{start,callback}` — Account lifecycle, email verification, Google OAuth 2.0 (PKCE + signed state) & session management
 
 ---
 
@@ -104,9 +104,9 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 1. Add and verify your `.com` domain (SPF, DKIM, DMARC) in [Resend](https://resend.com/).
 2. Generate an API key and set `RESEND_API_KEY=re_...` and `MAIL_FROM=contact@colure.com` (or configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` if using an SMTP relay).
 
-### 5. Observability — Plausible / Umami & Sentry (Optional)
+### 5. Observability — Plausible / Umami, Structured Logging & Sentry (Optional)
 - **Privacy-First Analytics:** Use cookieless [Plausible](https://plausible.io/) or self-hosted [Umami](https://umami.is/) so no invasive ad-tracking cookie banner is required (update `/cookies` and CSP `script-src`/`connect-src` if you add an external script).
-- **Error Tracking & Uptime:** Point an uptime monitor (Better Stack / UptimeRobot) at `GET https://colure.com/health` (`{"status":"ok","rust_engine":true}`), and optionally wire Sentry DSN / log drains from Render or Docker stdout.
+- **Logging, Error Tracking & Uptime:** Production containers default to structured JSON logs (`LOG_FORMAT=json`) correlated via `X-Request-ID`. Point an uptime monitor (Better Stack / UptimeRobot) at `GET https://colure.com/health` (`status`, `version`, `rust_engine`, and cache/DB readiness), and optionally enable Sentry error tracking & tracing with `SENTRY_DSN` and `SENTRY_TRACES_SAMPLE_RATE`.
 
 ### Production Environment Variables Reference
 
@@ -121,13 +121,18 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 | `TRUST_CLOUDFLARE_HEADER` | `1` (only when behind CF proxy) | Trust `CF-Connecting-IP` header for rate limiting |
 | `CONTACT_EMAIL` | `contact@colure.com` | KVKK/GDPR Data Controller email on legal pages & modals |
 | `SEC_USER_AGENT` | `Colure/1.0 (contact@colure.com)` | Required SEC EDGAR Fair Access User-Agent header |
-| `RESEND_API_KEY` | `re_...` | Resend API key for password-reset emails (preferred) |
+| `RESEND_API_KEY` | `re_...` | Resend API key for password-reset & verification emails (preferred) |
 | `SMTP_HOST` / `SMTP_PORT` | `smtp.example.com` / `587` | Alternative SMTP relay (`SMTP_USER`, `SMTP_PASS`) |
-| `MAIL_FROM` | `contact@colure.com` | Verified sender email for password-reset messages |
+| `MAIL_FROM` | `contact@colure.com` | Verified sender email for password-reset & verification messages |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | `...apps.googleusercontent.com` | Optional Google OAuth 2.0 Sign-In (button auto-hides when unset) |
 | `GOOGLE_REDIRECT_URI` | `https://colure.com/api/v1/auth/google/callback` | Optional explicit OAuth callback URI (defaults to request origin) |
+| `OAUTH_STATE_SECRET` | *(random 32+ byte secret)* | Secret for HMAC-SHA256 signing Google OAuth state cookies |
+| `LOG_FORMAT` | `json` (default `text` locally) | Log output format (`text` for local dev, `json` for structured production logs) |
+| `LOG_LEVEL` | `INFO` | Minimum log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
+| `SENTRY_DSN` | `https://...@sentry.io/...` | Optional Sentry DSN for error tracking & tracing (disabled when unset) |
+| `SENTRY_TRACES_SAMPLE_RATE` | `0.05` | Transaction tracing sample rate (`0.0`–`1.0`) when `SENTRY_DSN` is set |
 
 ## Docs
 - [Rust Engine Guide (TR)](docs/RUST_ENGINE_GUIDE.md)
-- [API Contract & Architecture v0.1](docs/API_CONTRACT.md)
+- [API Contract & Architecture v1](docs/API_CONTRACT.md)
 - [Project Summary (TR)](PROJE_OZETI.md)

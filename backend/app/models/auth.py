@@ -12,6 +12,9 @@ class AuthUserPublic(BaseModel):
     email: str
     display_name: str
     created_at: str
+    auth_provider: Literal["password", "google"] = "password"
+    has_password: bool = True
+    email_verified: bool = False
 
 
 class UserPreferencesPublic(BaseModel):
@@ -58,11 +61,12 @@ class WatchlistSyncResponse(BaseModel):
 
 
 class DeleteAccountRequest(BaseModel):
-    password: str
+    password: str = ""
+    confirm_email: str = ""
 
 
 class ChangePasswordRequest(BaseModel):
-    current_password: str
+    current_password: str = ""
     new_password: str
 
 
@@ -73,6 +77,10 @@ class ForgotPasswordRequest(BaseModel):
 class ResetPasswordRequest(BaseModel):
     token: str
     new_password: str
+
+
+class VerifyEmailRequest(BaseModel):
+    token: str
 
 
 class AuthMessageResponse(BaseModel):

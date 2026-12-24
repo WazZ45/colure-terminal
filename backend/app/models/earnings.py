@@ -245,3 +245,8 @@ class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     version: str
     rust_engine: bool = False
+    uptime_seconds: int = 0
+    warmup_phase: str = "idle"
+    warmup_ready: bool = False
+    cache_backend: Literal["sqlite+postgres", "sqlite"] = "sqlite"
+    cache_hit_rate_pct: float | None = None

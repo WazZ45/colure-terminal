@@ -1,6 +1,35 @@
 # Changelog
 
-All notable releases of **Catalyst & Earnings Backtest Terminal**.
+All notable releases of **Colure**.
+
+## [v3.2.0] — 2026-12-24
+
+### Added
+- **OAuth 2.0 PKCE & HMAC-SHA256 Signed State**: Hardened Google OAuth flow with PKCE (`S256`) and HMAC-SHA256 signed state cookies (configurable via `OAUTH_STATE_SECRET`), plus passwordless OAuth account deletion and first-time password setting.
+- **Email Verification Lifecycle**: Added non-blocking verification email dispatch on registration plus `POST /api/v1/auth/verify-email` and `POST /api/v1/auth/resend-verification` endpoints.
+- **PWA Support**: Added web app manifest (`/manifest.webmanifest`), Service Worker (`/sw.js`), and application icons for installable desktop/mobile terminal access.
+- **Performance & Asset Delivery**: Added Selective GZip compression, concatenated immutable CSS bundle (`/static/bundle.css?v=...`), and cached `index.html` template rendering.
+- **Observability & Diagnostics**: Added structured JSON logging (`LOG_FORMAT=json`, `LOG_LEVEL`), `X-Request-ID` request correlation, optional Sentry integration (`SENTRY_DSN`, `SENTRY_TRACES_SAMPLE_RATE`), and enhanced `/health` diagnostics.
+- **Expanded CI Quality Gates**: Added `cargo clippy`, `ruff`, and `node --check` checks alongside `cargo test`, `pytest`, and config/secret hygiene checks.
+
+### Changed
+- **Backend Modularization**: Modularized `earnings_service` and `chromium_render` helpers for cleaner maintainability and separation of concerns.
+- **Documentation & Deployment Configs**: Rewrote `PROJE_OZETI.md` and `docs/API_CONTRACT.md` to reflect the shipped v1 platform, and updated `README.md`, `.env.example`, `render.yaml`, and `Dockerfile` with new runtime & observability variables.
+
+---
+
+## [v3.1.0] — 2026-12-23
+
+### Added
+- **Catalyst Radar Workspace & Snapshot Card**: Added `/radar` workspace highlighting *Rich / Cheap* earnings options anomalies, streaks, next macro VIX regime pulse, recent expected-vs-actual scorecard, and 2400×1350 retina PNG snapshot export (`/api/v1/radar/card.png`).
+- **Hybrid L1 / L2 Cache**: Added local SQLite WAL (L1) + Neon PostgreSQL (L2) market/analytics caching with boot hydration and coalescing async write-through.
+- **Radar-First Warmup & Cloudflare-Safe Caching**: Prioritized Radar startup warmup and gated public `Cache-Control` headers to avoid caching transient cold-start responses.
+- **Editorial Pillow PNG Cards & Company Logos**: Added in-process 2400×1350 light/dark Pillow retina PNG card rendering with cached company logo overlays (`/api/v1/logo/{ticker}` with SVG monogram fallback).
+- **Google OAuth 2.0 Sign-In**: Added optional zero-dependency Google OAuth 2.0 login (`/api/v1/auth/google/start`, `/api/v1/auth/google/callback`).
+- **SEC EDGAR XBRL Fundamentals**: Added keyless quarterly US-GAAP fundamentals pipeline (`10-Q` + derived Q4 `10-K`) at `/api/v1/fundamentals/{ticker}`.
+- **Bilingual Legal Pages & Security Hardening**: Added crawlable standalone KVKK/GDPR & SPK/SEC legal pages (`/privacy`, `/terms`, `/cookies`), reverse-proxy-safe client IP extraction (`TRUSTED_PROXY_HOPS`, `TRUST_CLOUDFLARE_HEADER`), endpoint rate limiting, and strict security headers.
+
+---
 
 ## [v3.0.0] — 2026-12-15
 

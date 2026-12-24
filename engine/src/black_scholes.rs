@@ -65,6 +65,7 @@ fn erfc_approx(x: f64) -> f64 {
 }
 
 #[inline]
+#[allow(clippy::excessive_precision)]
 fn erf_cody_small(x: f64) -> f64 {
     const A: [f64; 5] = [
         3.16112374387056560e00,
@@ -90,6 +91,7 @@ fn erf_cody_small(x: f64) -> f64 {
 }
 
 #[inline]
+#[allow(clippy::excessive_precision)]
 fn erfc_cody_mid(ax: f64) -> f64 {
     const C: [f64; 9] = [
         5.64188496988670089e-1,
@@ -125,6 +127,7 @@ fn erfc_cody_mid(ax: f64) -> f64 {
 }
 
 #[inline]
+#[allow(clippy::excessive_precision)]
 fn erfc_cody_large(ax: f64) -> f64 {
     const P: [f64; 6] = [
         3.05326634961232344e-1,

@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-import base64
 from functools import lru_cache
 import hmac
-import json
 import logging
 import secrets
 from typing import NoReturn
@@ -28,6 +26,7 @@ from app.models.auth import (
     UpdatePreferencesRequest,
     UpdateWatchlistRequest,
     UserPreferencesPublic,
+    VerifyEmailRequest,
     WatchlistSyncResponse,
 )
 from app.services.auth_service import AuthService, AuthServiceError
@@ -35,9 +34,13 @@ from app.services.google_oauth import (
     GoogleOAuthError,
     build_google_authorize_url,
     exchange_google_code_for_userinfo,
+    generate_pkce_pair,
     get_google_oauth_config,
     is_google_oauth_configured,
     resolve_google_redirect_uri,
+    resolve_oauth_state_secret,
+    sign_oauth_state_payload,
+    verify_oauth_state_payload,
 )
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -74,24 +77,6 @@ def _request_origin_url(request: Request) -> str:
     if fwd_proto == "https" and base.startswith("http://"):
         base = "https://" + base[len("http://") :]
     return base
-
-
-def _encode_oauth_state_cookie(payload: dict[str, str]) -> str:
-    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
-
-
-def _decode_oauth_state_cookie(raw_cookie: str | None) -> dict[str, str]:
-    if not raw_cookie:
-        return {}
-    try:
-        padded = raw_cookie + ("=" * ((4 - len(raw_cookie) % 4) % 4))
-        parsed = json.loads(base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8"))
-        if isinstance(parsed, dict):
-            return {str(k): str(v) for k, v in parsed.items()}
-    except Exception:
-        return {}
-    return {}
 
 
 @lru_cache(maxsize=1)
@@ -313,6 +298,50 @@ def reset_password(
     )
 
 
+@router.post("/verify-email", response_model=AuthMessageResponse)
+def verify_email(
+    payload: VerifyEmailRequest,
+    request: Request,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+) -> AuthMessageResponse:
+    _assert_same_origin(request)
+    _set_no_store(response)
+    try:
+        service.verify_email(payload.token)
+    except AuthServiceError as exc:
+        _raise_auth_http_error(exc)
+    return AuthMessageResponse(
+        ok=True,
+        message="Your email address has been verified.",
+    )
+
+
+@router.post("/resend-verification", response_model=AuthMessageResponse)
+def resend_verification(
+    request: Request,
+    response: Response,
+    service: AuthService = Depends(get_auth_service),
+) -> AuthMessageResponse:
+    _assert_same_origin(request)
+    _set_no_store(response)
+    raw_token = request.cookies.get(settings.session_cookie_name)
+    try:
+        user_id = service.require_user_id(raw_token)
+        sent = service.request_email_verification(user_id)
+    except AuthServiceError as exc:
+        _raise_auth_http_error(exc)
+    if not sent:
+        return AuthMessageResponse(
+            ok=True,
+            message="Your email address is already verified.",
+        )
+    return AuthMessageResponse(
+        ok=True,
+        message="A new verification email has been sent.",
+    )
+
+
 @router.get("/google/start", include_in_schema=False)
 def google_oauth_start(
     request: Request,
@@ -331,26 +360,30 @@ def google_oauth_start(
             headers={"Cache-Control": "no-store"},
         )
 
-    client_id, _, _ = get_google_oauth_config()
+    client_id, client_secret, _ = get_google_oauth_config()
     redirect_uri = resolve_google_redirect_uri(_request_origin_url(request))
     state_token = secrets.token_urlsafe(24)
+    code_verifier, code_challenge = generate_pkce_pair()
     authorize_url = build_google_authorize_url(
         client_id=client_id,
         redirect_uri=redirect_uri,
         state_token=state_token,
+        code_challenge=code_challenge,
     )
     resp = RedirectResponse(
         url=authorize_url,
         status_code=status.HTTP_302_FOUND,
         headers={"Cache-Control": "no-store"},
     )
-    cookie_val = _encode_oauth_state_cookie(
+    cookie_val = sign_oauth_state_payload(
         {
             "state": state_token,
+            "verifier": code_verifier,
             "next": safe_next,
             "lang": clean_lang,
             "theme": clean_theme,
-        }
+        },
+        resolve_oauth_state_secret(client_secret),
     )
     resp.set_cookie(
         key=_OAUTH_STATE_COOKIE,
@@ -372,12 +405,6 @@ def google_oauth_callback(
     error: str | None = Query(default=None),
     service: AuthService = Depends(get_auth_service),
 ) -> RedirectResponse:
-    cookie_data = _decode_oauth_state_cookie(request.cookies.get(_OAUTH_STATE_COOKIE))
-    expected_state = cookie_data.get("state", "")
-    safe_next = _sanitize_next_path(cookie_data.get("next", "/"))
-    clean_lang = "tr" if cookie_data.get("lang") == "tr" else "en"
-    clean_theme = "dark" if cookie_data.get("theme") == "dark" else "light"
-
     def _finish_redirect(target_url: str) -> RedirectResponse:
         redirect = RedirectResponse(
             url=target_url,
@@ -394,15 +421,34 @@ def google_oauth_callback(
         return redirect
 
     if error:
-        return _finish_redirect(_append_query_param(safe_next, "auth_error", "google_cancelled"))
+        cancel_next = "/"
+        if is_google_oauth_configured():
+            _, client_secret, _ = get_google_oauth_config()
+            cancel_cookie = verify_oauth_state_payload(
+                request.cookies.get(_OAUTH_STATE_COOKIE),
+                resolve_oauth_state_secret(client_secret),
+                max_age_seconds=_OAUTH_STATE_TTL_SECONDS,
+            )
+            cancel_next = _sanitize_next_path(cancel_cookie.get("next", "/"))
+        return _finish_redirect(_append_query_param(cancel_next, "auth_error", "google_cancelled"))
+
+    if not is_google_oauth_configured():
+        return _finish_redirect(_append_query_param("/", "auth_error", "google_unconfigured"))
+
+    client_id, client_secret, _ = get_google_oauth_config()
+    cookie_data = verify_oauth_state_payload(
+        request.cookies.get(_OAUTH_STATE_COOKIE),
+        resolve_oauth_state_secret(client_secret),
+        max_age_seconds=_OAUTH_STATE_TTL_SECONDS,
+    )
+    expected_state = cookie_data.get("state", "")
+    safe_next = _sanitize_next_path(cookie_data.get("next", "/"))
+    clean_lang = "tr" if cookie_data.get("lang") == "tr" else "en"
+    clean_theme = "dark" if cookie_data.get("theme") == "dark" else "light"
 
     if not code or not state or not expected_state or not hmac.compare_digest(expected_state, state):
         return _finish_redirect(_append_query_param(safe_next, "auth_error", "google_state"))
 
-    if not is_google_oauth_configured():
-        return _finish_redirect(_append_query_param(safe_next, "auth_error", "google_unconfigured"))
-
-    client_id, client_secret, _ = get_google_oauth_config()
     redirect_uri = resolve_google_redirect_uri(_request_origin_url(request))
     try:
         user_info = exchange_google_code_for_userinfo(
@@ -410,6 +456,7 @@ def google_oauth_callback(
             client_id=client_id,
             client_secret=client_secret,
             redirect_uri=redirect_uri,
+            code_verifier=cookie_data.get("verifier") or None,
         )
     except GoogleOAuthError as exc:
         logger.warning("Google OAuth callback failed: %s", exc)
@@ -513,7 +560,11 @@ def delete_account(
     raw_token = request.cookies.get(settings.session_cookie_name)
     try:
         user_id = service.require_user_id(raw_token)
-        service.delete_account(user_id, payload.password)
+        service.delete_account(
+            user_id,
+            password=payload.password,
+            confirm_email=payload.confirm_email,
+        )
     except AuthServiceError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     _clear_session_cookie(response, request)

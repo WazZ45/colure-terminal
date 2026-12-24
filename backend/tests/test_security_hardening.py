@@ -15,7 +15,6 @@ Covers:
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-import io
 import json
 import logging
 from pathlib import Path

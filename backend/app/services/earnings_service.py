@@ -19,17 +19,14 @@ import threading
 import time
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Literal
-from zoneinfo import ZoneInfo
 
 from app.config import settings
 from app.db.cache import SQLiteCache
 from app.services.memory import trim_process_memory
 from app.models.earnings import (
-    AtmOptionsGreeks,
     CalendarEarningsItem,
     CalendarEarningsResponse,
     EarningsReportResponse,
-    OptionGreeks,
     OptionsImpliedMove,
     ScreenerResponse,
     ScreenerRow,
@@ -39,67 +36,41 @@ from app.models.earnings import (
 )
 from app.services.analytics import (
     RawEarningsRelease,
-    bs_greeks,
     classify_options_valuation,
     compute_earnings_events,
     compute_earnings_summary,
     compute_price_context,
     decompose_pure_earnings_move,
-    solve_implied_volatility,
+)
+from app.services.options_snapshot import (
+    DEFAULT_RISK_FREE_RATE,  # noqa: F401
+    _compute_atm_greeks as _compute_atm_greeks_impl,
+    _contract_mid_price,  # noqa: F401
+    _extract_atm_snapshot as _extract_atm_snapshot_impl,
 )
 from app.services.providers import (
     MarketDataProvider,
-    OptionContract,
     ProviderError,
     YFinanceProvider,
 )
 from app.services.rust_bridge import get_rust_engine
+from app.services.universe import (
+    DEFAULT_WATCHLIST,
+    MARKET_DIRECTORY_CACHE_KEY,
+    MARKET_DIRECTORY_TTL_SECONDS,
+    QUICK_WATCH_WARMUP_TICKERS,
+    WATCHLIST_SECTORS,
+    _NASDAQ_SECTOR_MAP,  # noqa: F401
+    _NY_TZ,  # noqa: F401
+    _is_release_past,
+    get_ticker_sector,
+    us_market_now,
+    us_market_today,
+)
 
 logger = logging.getLogger(__name__)
 
 TICKER_PATTERN = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")
-DEFAULT_RISK_FREE_RATE = 0.04  # ~4% annualized US T-bill baseline
-_NY_TZ = ZoneInfo("America/New_York")
-
-QUICK_WATCH_WARMUP_TICKERS: tuple[str, ...] = (
-    "NVDA",
-    "AVGO",
-    "AAPL",
-    "MSFT",
-    "META",
-    "AMZN",
-    "TSLA",
-    "MU",
-)
-
-
-def us_market_now() -> datetime:
-    """Return current wall-clock time in US Eastern Time (America/New_York)."""
-    return datetime.now(_NY_TZ)
-
-
-def us_market_today() -> date:
-    """Return current calendar date in US Eastern Time (America/New_York)."""
-    return us_market_now().date()
-
-
-def _is_release_past(earnings_date: date, session: str, now_et: datetime) -> bool:
-    """
-    Return True once an earnings release has already occurred in US Eastern time:
-    - Any date strictly before today (ET)
-    - Same-day BMO release after 10:00 ET (market open)
-    - Same-day AMC release after 20:00 ET (US after-hours close)
-    """
-    today_et = now_et.date()
-    if earnings_date < today_et:
-        return True
-    if earnings_date == today_et:
-        sess = (session or "").upper()
-        if sess == "BMO" and now_et.hour >= 10:
-            return True
-        if sess == "AMC" and now_et.hour >= 20:
-            return True
-    return False
 
 
 def _hydrate_upcoming_response(
@@ -161,166 +132,9 @@ ALLOWED_SECTORS: tuple[str, ...] = (
     "Fintech & Growth",
 )
 
-WATCHLIST_SECTORS: dict[str, str] = {
-    # Tech & AI (12)
-    "NVDA": "Tech & AI",
-    "AAPL": "Tech & AI",
-    "MSFT": "Tech & AI",
-    "AMZN": "Tech & AI",
-    "META": "Tech & AI",
-    "GOOGL": "Tech & AI",
-    "TSLA": "Tech & AI",
-    "NFLX": "Tech & AI",
-    "CSCO": "Tech & AI",
-    "IBM": "Tech & AI",
-    "DELL": "Tech & AI",
-    "ANET": "Tech & AI",
-    # Semis (16)
-    "AVGO": "Semis",
-    "AMD": "Semis",
-    "MU": "Semis",
-    "QCOM": "Semis",
-    "INTC": "Semis",
-    "TXN": "Semis",
-    "AMAT": "Semis",
-    "LRCX": "Semis",
-    "KLAC": "Semis",
-    "MRVL": "Semis",
-    "ARM": "Semis",
-    "TSM": "Semis",
-    "ASML": "Semis",
-    "SMCI": "Semis",
-    "ON": "Semis",
-    "ADI": "Semis",
-    # Software (16)
-    "PLTR": "Software",
-    "ORCL": "Software",
-    "CRM": "Software",
-    "ADBE": "Software",
-    "CRWD": "Software",
-    "PANW": "Software",
-    "DDOG": "Software",
-    "NOW": "Software",
-    "SNOW": "Software",
-    "APP": "Software",
-    "NET": "Software",
-    "ZS": "Software",
-    "FTNT": "Software",
-    "WDAY": "Software",
-    "INTU": "Software",
-    "MDB": "Software",
-    # Financials (10)
-    "JPM": "Financials",
-    "GS": "Financials",
-    "BAC": "Financials",
-    "MS": "Financials",
-    "WFC": "Financials",
-    "C": "Financials",
-    "BLK": "Financials",
-    "SCHW": "Financials",
-    "AXP": "Financials",
-    "SPGI": "Financials",
-    # Healthcare (10)
-    "LLY": "Healthcare",
-    "UNH": "Healthcare",
-    "JNJ": "Healthcare",
-    "ABBV": "Healthcare",
-    "MRK": "Healthcare",
-    "TMO": "Healthcare",
-    "ABT": "Healthcare",
-    "ISRG": "Healthcare",
-    "AMGN": "Healthcare",
-    "PFE": "Healthcare",
-    # Consumer (12)
-    "COST": "Consumer",
-    "WMT": "Consumer",
-    "HD": "Consumer",
-    "DIS": "Consumer",
-    "NKE": "Consumer",
-    "MCD": "Consumer",
-    "SBUX": "Consumer",
-    "TGT": "Consumer",
-    "LOW": "Consumer",
-    "BKNG": "Consumer",
-    "CMG": "Consumer",
-    "LULU": "Consumer",
-    # Energy & Ind (12)
-    "XOM": "Energy & Ind",
-    "CVX": "Energy & Ind",
-    "COP": "Energy & Ind",
-    "SLB": "Energy & Ind",
-    "CAT": "Energy & Ind",
-    "DE": "Energy & Ind",
-    "GE": "Energy & Ind",
-    "HON": "Energy & Ind",
-    "RTX": "Energy & Ind",
-    "LMT": "Energy & Ind",
-    "BA": "Energy & Ind",
-    "UPS": "Energy & Ind",
-    # Fintech & Growth (12)
-    "V": "Fintech & Growth",
-    "MA": "Fintech & Growth",
-    "PYPL": "Fintech & Growth",
-    "COIN": "Fintech & Growth",
-    "MSTR": "Fintech & Growth",
-    "HOOD": "Fintech & Growth",
-    "ABNB": "Fintech & Growth",
-    "UBER": "Fintech & Growth",
-    "SHOP": "Fintech & Growth",
-    "DASH": "Fintech & Growth",
-    "SOFI": "Fintech & Growth",
-    "SPOT": "Fintech & Growth",
-}
-
-DEFAULT_WATCHLIST: tuple[str, ...] = tuple(WATCHLIST_SECTORS.keys())
-
-
-MARKET_DIRECTORY_CACHE_KEY = "market:equity_directory"
-MARKET_DIRECTORY_TTL_SECONDS = 24 * 3600  # 24 hours
-
-_NASDAQ_SECTOR_MAP: dict[str, str] = {
-    "technology": "Tech & AI",
-    "telecommunications": "Tech & AI",
-    "finance": "Financials",
-    "health care": "Healthcare",
-    "healthcare": "Healthcare",
-    "consumer discretionary": "Consumer",
-    "consumer staples": "Consumer",
-    "energy": "Energy & Ind",
-    "industrials": "Energy & Ind",
-    "basic materials": "Energy & Ind",
-    "utilities": "Energy & Ind",
-    "real estate": "Financials",
-}
-
-
-def get_ticker_sector(ticker: str, fallback_nasdaq_sector: str | None = None) -> str:
-    """Return the canonical Screener sector label for a ticker, falling back to Nasdaq sector if known."""
-    mapped = WATCHLIST_SECTORS.get(ticker.strip().upper())
-    if mapped:
-        return mapped
-    if fallback_nasdaq_sector:
-        cand = _NASDAQ_SECTOR_MAP.get(fallback_nasdaq_sector.strip().lower())
-        if cand:
-            return cand
-    return "Other"
-
 
 class TickerNotFoundError(ValueError):
     """Raised when no usable market or earnings data exists for a ticker."""
-
-
-def _contract_mid_price(contract: OptionContract) -> float | None:
-    if (
-        contract.bid is not None
-        and contract.ask is not None
-        and contract.bid > 0
-        and contract.ask > 0
-    ):
-        return (contract.bid + contract.ask) / 2.0
-    if contract.last_price is not None and contract.last_price > 0:
-        return contract.last_price
-    return None
 
 
 def _extract_atm_snapshot(
@@ -331,97 +145,16 @@ def _extract_atm_snapshot(
     dte_days: int,
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
 ) -> dict[str, Any] | None:
-    """
-    Return ATM strike, call/put mid prices, and annualized ATM implied volatility.
-    Prefers solving IV directly from option mid prices via Black-Scholes so stale
-    off-hours feed IV values never corrupt term-structure decomposition.
-    """
-    try:
-        chain = provider.get_option_chain(ticker_symbol, expiry)
-    except ProviderError as exc:
-        logger.warning(
-            "Options chain unavailable for %s expiry %s: %s",
-            ticker_symbol,
-            expiry,
-            exc,
-        )
-        return None
-
-    if chain is None or not chain.calls or not chain.puts:
-        return None
-
-    calls_by_strike: dict[float, OptionContract] = {}
-    for contract in chain.calls:
-        calls_by_strike.setdefault(contract.strike, contract)
-
-    puts_by_strike: dict[float, OptionContract] = {}
-    for contract in chain.puts:
-        puts_by_strike.setdefault(contract.strike, contract)
-
-    common_strikes = sorted(set(calls_by_strike).intersection(puts_by_strike))
-    if not common_strikes:
-        return None
-
-    atm_strike = float(min(common_strikes, key=lambda k: abs(float(k) - spot_price)))
-    call_contract = calls_by_strike[atm_strike]
-    put_contract = puts_by_strike[atm_strike]
-
-    call_mid = _contract_mid_price(call_contract)
-    put_mid = _contract_mid_price(put_contract)
-    if call_mid is None or put_mid is None:
-        return None
-
-    # 1. Primary: solve IV directly from call & put mid prices using Black-Scholes
-    #    (automatically uses compiled Rust engine when available, else pure Python)
-    time_years = max(dte_days, 1) / 365.0
-    rust_engine = get_rust_engine()
-    iv_solver = rust_engine.solve_implied_volatility if rust_engine is not None else solve_implied_volatility
-
-    solved_ivs: list[float] = []
-    call_iv = iv_solver(
-        market_price=call_mid,
-        spot=spot_price,
-        strike=atm_strike,
-        time_years=time_years,
-        rate=risk_free_rate,
-        option_type="call",
+    """Delegate to options_snapshot while honoring monkeypatches to earnings_service.get_rust_engine."""
+    return _extract_atm_snapshot_impl(
+        provider,
+        ticker_symbol,
+        expiry,
+        spot_price,
+        dte_days,
+        risk_free_rate,
+        rust_engine_fn=get_rust_engine,
     )
-    put_iv = iv_solver(
-        market_price=put_mid,
-        spot=spot_price,
-        strike=atm_strike,
-        time_years=time_years,
-        rate=risk_free_rate,
-        option_type="put",
-    )
-    if call_iv is not None:
-        solved_ivs.append(call_iv)
-    if put_iv is not None:
-        solved_ivs.append(put_iv)
-
-    iv_source: Literal["black_scholes_solver", "market_feed", "unavailable"] = "unavailable"
-    atm_iv: float | None = None
-
-    if solved_ivs:
-        atm_iv = round(sum(solved_ivs) / len(solved_ivs), 4)
-        iv_source = "black_scholes_solver"
-    else:
-        # 2. Fallback: market feed IV if within sensible bounds
-        feed_ivs: list[float] = []
-        for raw_iv in (call_contract.implied_volatility, put_contract.implied_volatility):
-            if raw_iv is not None and 0.01 < raw_iv < 5.0:
-                feed_ivs.append(raw_iv)
-        if feed_ivs:
-            atm_iv = round(sum(feed_ivs) / len(feed_ivs), 4)
-            iv_source = "market_feed"
-
-    return {
-        "atm_strike": atm_strike,
-        "call_mid": round(call_mid, 2),
-        "put_mid": round(put_mid, 2),
-        "atm_iv": atm_iv,
-        "iv_source": iv_source,
-    }
 
 
 def _compute_atm_greeks(
@@ -430,53 +163,15 @@ def _compute_atm_greeks(
     dte_days: int,
     post_iv: float | None,
     risk_free_rate: float = DEFAULT_RISK_FREE_RATE,
-) -> AtmOptionsGreeks | None:
-    """Compute ATM Call/Put Black-Scholes Greeks via Rust engine (or pure-Python fallback)."""
-    if post_iv is None or post_iv <= 0 or dte_days < 0:
-        return None
-
-    time_years = max(dte_days, 1) / 365.0
-    rust_engine = get_rust_engine()
-    greeks_fn = rust_engine.bs_greeks if rust_engine is not None else bs_greeks
-    engine_name: Literal["rust", "python"] = "rust" if rust_engine is not None else "python"
-
-    call_g = greeks_fn(
-        spot=spot_price,
-        strike=atm_strike,
-        time_years=time_years,
-        rate=risk_free_rate,
-        sigma=post_iv,
-        option_type="call",
-    )
-    put_g = greeks_fn(
-        spot=spot_price,
-        strike=atm_strike,
-        time_years=time_years,
-        rate=risk_free_rate,
-        sigma=post_iv,
-        option_type="put",
-    )
-    if call_g is None or put_g is None:
-        return None
-
-    return AtmOptionsGreeks(
-        call=OptionGreeks(
-            price=call_g["price"],
-            delta=call_g["delta"],
-            gamma=call_g["gamma"],
-            vega_per_1pct=call_g["vega_per_1pct"],
-            theta_daily=call_g["theta_daily"],
-        ),
-        put=OptionGreeks(
-            price=put_g["price"],
-            delta=put_g["delta"],
-            gamma=put_g["gamma"],
-            vega_per_1pct=put_g["vega_per_1pct"],
-            theta_daily=put_g["theta_daily"],
-        ),
-        straddle_theta_daily=round(call_g["theta_daily"] + put_g["theta_daily"], 4),
-        straddle_vega_per_1pct=round(call_g["vega_per_1pct"] + put_g["vega_per_1pct"], 4),
-        engine=engine_name,
+) -> Any:
+    """Delegate to options_snapshot while honoring monkeypatches to earnings_service.get_rust_engine."""
+    return _compute_atm_greeks_impl(
+        spot_price,
+        atm_strike,
+        dte_days,
+        post_iv,
+        risk_free_rate,
+        rust_engine_fn=get_rust_engine,
     )
 
 

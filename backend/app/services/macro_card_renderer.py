@@ -15,10 +15,8 @@ import logging
 import math
 import os
 import subprocess
-import tempfile
 from collections.abc import Mapping
 from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from app.services.card_renderer import (
@@ -27,6 +25,7 @@ from app.services.card_renderer import (
     _find_browser,
     _resolve_card_backend,
 )
+from app.services.chromium_render import render_html_to_png_chromium
 
 logger = logging.getLogger(__name__)
 
@@ -1018,54 +1017,16 @@ def _render_macro_card_png_chromium(
     """Render a macro catalyst report to 2x retina PNG bytes via headless Edge/Chrome."""
     browser = _find_browser()
     html_content = render_macro_card_html(report)
-
-    with tempfile.TemporaryDirectory(prefix="catalyst_macro_card_") as tmp_dir:
-        tmp = Path(tmp_dir)
-        html_file = tmp / "macro_card.html"
-        out_png = tmp / "macro_card.png"
-        profile_dir = tmp / "browser_profile"
-        profile_dir.mkdir(parents=True, exist_ok=True)
-        html_file.write_text(html_content, encoding="utf-8")
-
-        cmd = [
-            str(browser),
-            "--headless=new",
-            "--no-sandbox",
-            "--disable-dev-shm-usage",
-            "--disable-gpu",
-            "--hide-scrollbars",
-            "--virtual-time-budget=2500",
-            "--force-device-scale-factor=2",
-            "--window-size=1200,675",
-            f"--user-data-dir={profile_dir}",
-            f"--screenshot={out_png.resolve()}",
-            html_file.resolve().as_uri(),
-        ]
-
-        try:
-            completed = subprocess.run(
-                cmd,
-                capture_output=True,
-                timeout=timeout_seconds,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise CardRenderError(
-                f"Headless browser timed out after {timeout_seconds:.0f}s while rendering macro card."
-            ) from exc
-        except OSError as exc:
-            raise CardRenderError(f"Failed to launch headless browser: {exc}") from exc
-
-        if completed.returncode != 0:
-            stderr_preview = completed.stderr.decode("utf-8", errors="replace").strip()[:300]
-            raise CardRenderError(
-                f"Headless browser exited with code {completed.returncode}: {stderr_preview}"
-            )
-
-        if not out_png.exists() or out_png.stat().st_size == 0:
-            raise CardRenderError("Headless browser completed but produced no PNG output.")
-
-        return out_png.read_bytes()
+    return render_html_to_png_chromium(
+        browser=browser,
+        html_content=html_content,
+        temp_prefix="catalyst_macro_card_",
+        html_filename="macro_card.html",
+        png_filename="macro_card.png",
+        label="macro card",
+        timeout_seconds=timeout_seconds,
+        run_fn=subprocess.run,
+    )
 
 
 def render_macro_card_png_bytes(
