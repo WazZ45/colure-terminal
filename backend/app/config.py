@@ -76,7 +76,7 @@ _DEFAULT_CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "contact@colureterminal.com"
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Colure — Earnings & Macro Analytics API"
-    app_version: str = "3.2.0"
+    app_version: str = "3.2.1"
     host: str = os.getenv("HOST", "0.0.0.0").strip() or "0.0.0.0"
     port: int = _int_env("PORT", 8000)
     cache_db_path: Path = Path(
@@ -93,6 +93,7 @@ class Settings:
     earnings_cache_ttl_seconds: int = _int_env("EARNINGS_CACHE_TTL_SECONDS", 14400)
     cors_origins: tuple[str, ...] = _parse_cors_origins()
     disable_docs: bool = _bool_env("DISABLE_DOCS", False)
+    enable_accounts: bool = _bool_env("ENABLE_ACCOUNTS", True)
     require_persistent_db: bool = _bool_env("REQUIRE_PERSISTENT_DB", False)
     trusted_proxy_hops: int = _int_env("TRUSTED_PROXY_HOPS", 1)
     trust_cloudflare_header: bool = _bool_env("TRUST_CLOUDFLARE_HEADER", False)
@@ -106,3 +107,11 @@ class Settings:
 
 
 settings = Settings()
+
+
+def is_accounts_enabled() -> bool:
+    """Dynamically check whether user accounts & cookie sessions are enabled."""
+    raw = os.getenv("ENABLE_ACCOUNTS")
+    if raw is None:
+        return settings.enable_accounts
+    return raw.strip().lower() in _TRUTHY_ENV

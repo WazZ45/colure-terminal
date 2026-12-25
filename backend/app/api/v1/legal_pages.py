@@ -9,6 +9,8 @@ from typing import Literal
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
+from app.config import is_accounts_enabled
+
 router = APIRouter(tags=["Legal"])
 
 PageSlug = Literal["terms", "privacy", "cookies"]
@@ -16,6 +18,7 @@ LangCode = Literal["en", "tr"]
 
 DEFAULT_CONTACT_EMAIL = "contact@colureterminal.com"
 DEFAULT_PUBLIC_BASE_URL = "https://colureterminal.com"
+DEFAULT_SOURCE_REPO_URL = "https://github.com/WazZ45/colure-terminal"
 DEFAULT_DATA_CONTROLLER = "Muhammet Mehmet Sağlam (Colure)"
 CURRENT_LEGAL_VERSION = "2026-12-25"
 
@@ -40,6 +43,10 @@ def _get_data_controller() -> str:
     return os.getenv("DATA_CONTROLLER_NAME", "").strip() or DEFAULT_DATA_CONTROLLER
 
 
+def _get_source_repo_url() -> str:
+    return os.getenv("SOURCE_REPO_URL", "").strip() or DEFAULT_SOURCE_REPO_URL
+
+
 def _normalize_lang(lang: str | None) -> LangCode:
     return "tr" if (lang or "").strip().lower() == "tr" else "en"
 
@@ -50,11 +57,17 @@ def _build_page_content(
     contact_email: str,
     base_url: str,
     data_controller: str,
+    source_repo_url: str,
 ) -> dict[str, object]:
     esc_email = html.escape(contact_email, quote=True)
     esc_base = html.escape(base_url, quote=True)
     esc_controller = html.escape(data_controller, quote=True)
+    esc_source = html.escape(source_repo_url, quote=True)
+    accounts_enabled = is_accounts_enabled()
     mailto_link = f'<a href="mailto:{esc_email}">{esc_email}</a>'
+    source_link = (
+        f'<a href="{esc_source}" target="_blank" rel="noopener noreferrer">{esc_source}</a>'
+    )
 
     if lang == "tr":
         nav_labels = {
@@ -130,6 +143,18 @@ def _build_page_content(
                         ),
                     ),
                     (
+                        "Açık Kaynak Lisansı (AGPL-3.0) ve Üçüncü Taraf Markalar",
+                        (
+                            "Colure kaynak kodu <strong>GNU Affero General Public License v3.0 (AGPL-3.0)</strong> "
+                            "kapsamında lisanslanmıştır. AGPL-3.0 Madde 13 uyarınca ağ üzerinden hizmete sunulan "
+                            f"ilgili kaynak koduna {source_link} adresinden erişebilirsiniz. Arayüzde ve PNG "
+                            "kartlarda gösterilen şirket adları, borsa sembolleri ve kurumsal logolar ilgili hak "
+                            "sahiplerinin ticari markalarıdır; yalnızca tanımlayıcı (nominatif) bilgilendirme "
+                            f"amacıyla yer alır ve herhangi bir onay veya ortaklık ima etmez. Marka veya kaldırma "
+                            f"talepleri için {mailto_link} adresine başvurabilirsiniz."
+                        ),
+                    ),
+                    (
                         "İletişim",
                         (
                             f"Kullanım koşulları veya yasal bildirimler hakkında bizimle {mailto_link} "
@@ -139,6 +164,64 @@ def _build_page_content(
                 ],
             }
         if slug == "privacy":
+            if not accounts_enabled:
+                return {
+                    "nav": nav_labels,
+                    "title": "Gizlilik Politikası ve KVKK Aydınlatma Metni — Colure",
+                    "description": (
+                        "Colure hesap kaydının kapalı olduğu sıfır-kişisel-veri misafir modu için "
+                        "6698 sayılı KVKK Madde 10 ve GDPR aydınlatma metni."
+                    ),
+                    "eyebrow": "GİZLİLİK &amp; KVKK AYDINLATMA METNİ",
+                    "heading": "Gizlilik Politikası ve KVKK Aydınlatma Metni",
+                    "lead": (
+                        "Bu herkese açık Colure dağıtımında kullanıcı hesapları kapalıdır "
+                        "(<code>ENABLE_ACCOUNTS=0</code>); sunucu tarafında kişisel veri toplanmaz, "
+                        "saklanmaz ve yurt dışı kullanıcı veritabanına aktarılmaz."
+                    ),
+                    "sections": [
+                        (
+                            "Veri Sorumlusu ve İletişim (KVKK Madde 10)",
+                            (
+                                f"Veri Sorumlusu: <strong>{esc_controller}</strong> ({esc_base}). "
+                                f"6698 sayılı KVKK’nın 10. ve 11. maddeleri ile GDPR kapsamındaki tüm "
+                                f"soru ve taleplerinizi {mailto_link} adresine iletebilirsiniz. Başvurularınız "
+                                "en geç 30 gün içinde yanıtlanır."
+                            ),
+                        ),
+                        (
+                            "Hesap Sistemi Kapalı — Kişisel Veri İşlenmez",
+                            (
+                                "Bu canlı dağıtımda kayıt, giriş, Google OAuth, e-posta gönderimi ve "
+                                "sunucu taraflı izleme listesi özellikleri devre dışıdır "
+                                "(<code>ENABLE_ACCOUNTS=0</code>). E-posta adresi, isim, parola, oturum "
+                                "çerezi veya kullanıcı profili toplanmaz ve hiçbir veritabanında saklanmaz. "
+                                "Tema, dil, pro metrik paneli ve Hızlı İzleme seçimleriniz yalnızca "
+                                "tarayıcınızın <code>localStorage</code> alanında tutulur."
+                            ),
+                        ),
+                        (
+                            "Geçici Ağ İletimi ve Hız Sınırlama",
+                            (
+                                "Standart internet protokolü gereği sayfaların güvenli iletimi ve kötüye "
+                                "kullanım koruması için uç/barındırma altyapısı (<strong>Cloudflare</strong> "
+                                "TLS/WAF ve <strong>Render</strong> HTTP sunucusu) geçici bağlantı bilgisi "
+                                "işler. Uygulama düzeyinde hız sınırlama sayaçları diske veya veritabanına "
+                                "yazılmadan yalnızca bellekte en fazla 60 saniye tutulur. Reklam izleyicisi, "
+                                "web analizi veya harici font CDN/logo sunucusu isteği yoktur."
+                            ),
+                        ),
+                        (
+                            "KVKK Madde 11 ve GDPR Kapsamındaki Haklarınız",
+                            (
+                                "KVKK Madde 11 ve GDPR kapsamında bilgi talep etme ve şikâyette bulunma "
+                                f"haklarınız saklıdır. Her türlü başvurunuz için {mailto_link} adresinden "
+                                "bize ulaşabilir veya Kişisel Verileri Koruma Kurumu’na (KVKK) / yetkili AB "
+                                "denetleyici otoritesine başvurabilirsiniz."
+                            ),
+                        ),
+                    ],
+                }
             return {
                 "nav": nav_labels,
                 "title": "Gizlilik Politikası ve KVKK Aydınlatma Metni — Colure",
@@ -204,10 +287,15 @@ def _build_page_content(
                             "yönetilen veritabanı barındırma için <strong>Neon PostgreSQL / AWS "
                             "(US West 2 — Oregon, ABD)</strong>; yalnızca “Google ile Devam Et” seçeneğini "
                             "kullandığınızda kimlik doğrulama için <strong>Google LLC (Google OAuth 2.0)</strong>; "
-                            "ve yalnızca şifre sıfırlama/e-posta doğrulama iletileri gönderildiğinde isteğe bağlı "
-                            "e-posta sağlayıcısı (<strong>Resend</strong> veya yapılandırılan SMTP sunucusu). "
-                            "Arayüz yazı tipleri doğrudan Colure sunucusundan sunulur (harici font CDN isteği yapılmaz). "
-                            "Bu aktarımlar aktarım sırasında TLS (Full strict) şifreleme, şifreli depolama, tuzlanmış "
+                            "yalnızca şifre sıfırlama/e-posta doğrulama iletileri gönderildiğinde isteğe bağlı "
+                            "e-posta sağlayıcısı (<strong>Resend</strong> veya yapılandırılan SMTP sunucusu); "
+                            "ve yalnızca <code>SENTRY_DSN</code> yapılandırıldığında isteğe bağlı hata tanılama "
+                            "aracı <strong>Sentry</strong> (<code>send_default_pii=False</code> ayarıyla, varsayılan "
+                            "olarak kapalıdır). Arayüz yazı tipleri ve şirket logoları doğrudan Colure sunucusundan "
+                            "sunulur (tarayıcıdan harici font CDN’i veya logo sunucusuna doğrudan istek yapılmaz). "
+                            "Bu aktarımlar KVKK Madde 9 kapsamındaki yasal güvenceler (uygun güvenceler / gerekli "
+                            "hallerde Standart Sözleşme mekanizmaları) ve GDPR Bölüm V hükümleri uyarınca; "
+                            "aktarım sırasında TLS (Full strict) şifreleme, şifreli depolama, tuzlanmış "
                             "<code>scrypt</code> parola karmalama, <code>HttpOnly</code> çerezler ve sıkı erişim "
                             "kontrolleri gibi teknik ve idari güvenlik önlemleri altında yürütülür."
                         ),
@@ -239,24 +327,42 @@ def _build_page_content(
                 "Colure gizlilik odaklı bir mimari benimser: reklam çerezi, web analizi takipçisi, "
                 "harici font CDN isteği veya üçüncü taraf izleme betiği kullanılmaz."
             ),
-            "sections": [
-                (
-                    "Yalnızca Zorunlu Birinci Taraf Çerezler",
+            "sections": (
+                [
                     (
-                        "Colure en fazla iki adet birinci taraf, <code>HttpOnly</code> ve "
-                        "<code>SameSite=Lax</code> çerez kullanır: (1) <strong><code>catalyst_session</code></strong> "
-                        "(yalnızca giriş yaptığınızda oturumunuzu güvenli biçimde sürdürmek için; HTTPS üzerinde "
-                        "<code>Secure</code>, en fazla 30 gün) ve (2) <strong><code>colure_oauth_state</code></strong> "
-                        "(yalnızca Google OAuth ile giriş sırasında CSRF koruması için geçici 10 dakikalık çerez). "
-                        "Reklam çerezleri, pazarlama pikselleri, analiz takipçileri veya siteler arası izleme betikleri kullanılmaz."
+                        "HTTP Çerezi Kullanılmaz",
+                        (
+                            "Bu herkese açık dağıtımda kullanıcı hesapları kapalıdır "
+                            "(<code>ENABLE_ACCOUNTS=0</code>). Bu nedenle <code>catalyst_session</code> ve "
+                            "<code>colure_oauth_state</code> dahil hiçbir birinci veya üçüncü taraf HTTP "
+                            "çerezi oluşturulmaz. Reklam çerezi, pazarlama pikseli veya analiz takipçisi yoktur."
+                        ),
                     ),
-                ),
-                (
-                    "Tercihler İçin Tarayıcı Belleği",
+                ]
+                if not accounts_enabled
+                else [
                     (
-                        "Tema seçiminiz, dil tercihiniz, takvim görünümünüz ve misafir Hızlı İzleme "
+                        "Yalnızca Zorunlu Birinci Taraf Çerezler",
+                        (
+                            "Colure en fazla iki adet birinci taraf, <code>HttpOnly</code> ve "
+                            "<code>SameSite=Lax</code> çerez kullanır: (1) <strong><code>catalyst_session</code></strong> "
+                            "(yalnızca giriş yaptığınızda oturumunuzu güvenli biçimde sürdürmek için; HTTPS üzerinde "
+                            "<code>Secure</code>, en fazla 30 gün) ve (2) <strong><code>colure_oauth_state</code></strong> "
+                            "(yalnızca Google OAuth ile giriş sırasında CSRF koruması için geçici 10 dakikalık çerez). "
+                            "Reklam çerezleri, pazarlama pikselleri, analiz takipçileri veya siteler arası izleme betikleri kullanılmaz."
+                        ),
+                    ),
+                ]
+            )
+            + [
+                (
+                    "Tercihler İçin Tarayıcı Belleği ve PWA Önbelleği",
+                    (
+                        "Tema seçiminiz, dil tercihiniz, pro metrik paneli tercihiniz ve misafir Hızlı İzleme "
                         "seçimleriniz hesap açmadan da hızlı çalışması için doğrudan tarayıcınızın "
-                        "<code>localStorage</code> alanında saklanır."
+                        "<code>localStorage</code> alanında saklanır. İsteğe bağlı PWA Service Worker "
+                        "(<code>/sw.js</code>) yalnızca herkese açık statik arayüz dosyalarını yerel olarak "
+                        "önbelleğe alır; tüm <code>/api/v1/*</code> ve kimlik doğrulama uçlarını açıkça bypass eder."
                     ),
                 ),
                 (
@@ -268,12 +374,15 @@ def _build_page_content(
                     ),
                 ),
                 (
-                    "Kamuya Açık Veri Kaynakları ve Atıflar",
+                    "Kamuya Açık Veri Kaynakları, Logolar ve Atıflar",
                     (
                         "Colure aşağıdaki kamuya açık kaynaklardan ve resmi bildirimlerden yararlanır: "
                         "<strong>SEC EDGAR</strong> (ABD Menkul Kıymetler ve Borsa Komisyonu 10-Q, 10-K ve "
                         "8-K şirket bildirimleri), <strong>FRED</strong> (Federal Reserve Economic Data kamuya "
-                        "açık makroekonomik serileri) ve halka açık piyasa fiyat/opsiyon veri akışları."
+                        "açık makroekonomik serileri) ve halka açık piyasa fiyat/opsiyon veri akışları. "
+                        "Şirket logoları Colure sunucusu üzerinden aynı kaynaktan (same-origin) önbelleğe "
+                        "alınarak sunulur (tarayıcınız üçüncü taraf logo sunucularına bağlanmaz) ve ilgili "
+                        "hak sahiplerinin ticari markaları olarak kalır."
                     ),
                 ),
                 (
@@ -356,12 +465,78 @@ def _build_page_content(
                     ),
                 ),
                 (
+                    "Open-Source License (AGPL-3.0) &amp; Third-Party Trademarks",
+                    (
+                        "Colure’s source code is licensed under the <strong>GNU Affero General Public License "
+                        "v3.0 (AGPL-3.0)</strong>. Pursuant to AGPL-3.0 Section 13, the corresponding source "
+                        f"code for this network service is available at {source_link}. Company names, ticker "
+                        "symbols, and corporate logos displayed in the interface or PNG cards are trademarks of "
+                        "their respective owners, shown solely for nominative identification without implying "
+                        f"endorsement or affiliation. Trademark or removal inquiries may be sent to {mailto_link}."
+                    ),
+                ),
+                (
                     "Contact",
                     f"Questions regarding these Terms or legal notices may be directed to {mailto_link} ({esc_base}).",
                 ),
             ],
         }
     if slug == "privacy":
+        if not accounts_enabled:
+            return {
+                "nav": nav_labels,
+                "title": "Privacy Policy & KVKK Notice — Colure",
+                "description": (
+                    "Colure Privacy Policy and KVKK Article 10 / GDPR notice for the public "
+                    "zero-personal-data guest-only deployment (accounts disabled)."
+                ),
+                "eyebrow": "PRIVACY POLICY &amp; KVKK / GDPR",
+                "heading": "Privacy Policy &amp; Data Protection Notice",
+                "lead": (
+                    "User accounts are disabled on this public Colure deployment "
+                    "(<code>ENABLE_ACCOUNTS=0</code>). No personal data is collected, stored on the "
+                    "server, or transferred to any user database abroad."
+                ),
+                "sections": [
+                    (
+                        "Data Controller &amp; Contact (KVKK Article 10)",
+                        (
+                            f"Data Controller: <strong>{esc_controller}</strong> ({esc_base}). "
+                            f"For any inquiries or requests under Turkish Law No. 6698 (KVKK Article 10 &amp; "
+                            f"Article 11) or GDPR, contact {mailto_link}. Requests are answered within 30 days."
+                        ),
+                    ),
+                    (
+                        "Accounts Disabled — Zero Personal Data Storage",
+                        (
+                            "Registration, sign-in, Google OAuth, transactional emails, and server-side "
+                            "watchlists are disabled on this public deployment (<code>ENABLE_ACCOUNTS=0</code>). "
+                            "No email addresses, names, passwords, session cookies, or user profiles are collected "
+                            "or stored in any database. Theme, language, pro-metrics panel, and Quick Watch "
+                            "preferences remain strictly inside your browser’s <code>localStorage</code>."
+                        ),
+                    ),
+                    (
+                        "Transient Network Delivery &amp; Rate Limiting",
+                        (
+                            "Standard web delivery and DDoS/WAF protection are handled by edge/hosting "
+                            "infrastructure (<strong>Cloudflare</strong> TLS/WAF and <strong>Render</strong> HTTP "
+                            "delivery), which process transient connection metadata to serve requests. "
+                            "Application-level rate-limit counters exist strictly in memory for up to 60 seconds "
+                            "and are never written to disk or database. Zero advertising trackers, web analytics, "
+                            "or direct third-party font/logo browser requests are used."
+                        ),
+                    ),
+                    (
+                        "Your Rights (KVKK Article 11 &amp; GDPR)",
+                        (
+                            "You retain your statutory rights under KVKK Article 11 and GDPR. Contact "
+                            f"{mailto_link} with any privacy inquiry, or lodge a complaint with the Turkish "
+                            "Personal Data Protection Authority (KVKK Kurumu) or your relevant EU supervisory authority."
+                        ),
+                    ),
+                ],
+            }
         return {
             "nav": nav_labels,
             "title": "Privacy Policy & KVKK Notice — Colure",
@@ -425,11 +600,15 @@ def _build_page_content(
                         "termination, DDoS/WAF edge protection, and <code>contact@colureterminal.com</code> Email "
                         "Routing), <strong>Render</strong> (cloud application hosting), <strong>Neon PostgreSQL "
                         "/ AWS (US West 2 — Oregon, USA)</strong> (managed database hosting), <strong>Google "
-                        "LLC (Google OAuth 2.0)</strong> (only when you choose “Continue with Google”), and an "
+                        "LLC (Google OAuth 2.0)</strong> (only when you choose “Continue with Google”), an "
                         "optional transactional email provider (<strong>Resend</strong> or configured SMTP — "
-                        "only when password reset or email verification emails are sent). Interface typography "
-                        "is self-hosted directly on Colure’s server with zero external font CDN requests. All "
-                        "processing is protected by technical and organizational safeguards including TLS "
+                        "only when password reset or email verification emails are sent), and optional error "
+                        "diagnostics via <strong>Sentry</strong> (disabled unless <code>SENTRY_DSN</code> is "
+                        "configured, with <code>send_default_pii=False</code>). Interface typography and company "
+                        "logos are served directly via Colure’s server with zero direct browser requests to "
+                        "external font CDNs or logo hosts. Transfers are conducted under KVKK Article 9 statutory "
+                        "safeguards (appropriate safeguards / Standard Contractual Clauses where required) and "
+                        "GDPR Chapter V, protected by technical and organizational measures including TLS "
                         "(Full strict) encryption in transit, encrypted storage, salted <code>scrypt</code> "
                         "password hashing, <code>HttpOnly</code> cookies, and strict access controls."
                     ),
@@ -460,24 +639,43 @@ def _build_page_content(
             "Colure uses a minimal, privacy-first footprint with zero advertising cookies, web analytics "
             "beacons, external font CDN requests, or cross-site tracking scripts."
         ),
-        "sections": [
-            (
-                "Strictly Necessary First-Party Cookies",
+        "sections": (
+            [
                 (
-                    "Colure sets at most two first-party, <code>HttpOnly</code>, <code>SameSite=Lax</code> "
-                    "cookies: (1) <strong><code>catalyst_session</code></strong> (set only when signed in, "
-                    "<code>Secure</code> over HTTPS, up to 30 days) and (2) "
-                    "<strong><code>colure_oauth_state</code></strong> (temporary 10-minute TTL, set only "
-                    "during Google OAuth sign-in for CSRF protection). We do not use advertising cookies, "
-                    "analytics beacons, or third-party tracking scripts."
+                    "Zero HTTP Cookies Set",
+                    (
+                        "User accounts are disabled on this public deployment "
+                        "(<code>ENABLE_ACCOUNTS=0</code>). Consequently, zero first-party or third-party "
+                        "HTTP cookies are set (<code>catalyst_session</code> and "
+                        "<code>colure_oauth_state</code> are inactive). We do not use advertising cookies, "
+                        "analytics beacons, or tracking scripts."
+                    ),
                 ),
-            ),
-            (
-                "Browser Storage for Preferences",
+            ]
+            if not accounts_enabled
+            else [
                 (
-                    "Your theme, language, active calendar mode, and guest Quick Watch pins are stored "
+                    "Strictly Necessary First-Party Cookies",
+                    (
+                        "Colure sets at most two first-party, <code>HttpOnly</code>, <code>SameSite=Lax</code> "
+                        "cookies: (1) <strong><code>catalyst_session</code></strong> (set only when signed in, "
+                        "<code>Secure</code> over HTTPS, up to 30 days) and (2) "
+                        "<strong><code>colure_oauth_state</code></strong> (temporary 10-minute TTL, set only "
+                        "during Google OAuth sign-in for CSRF protection). We do not use advertising cookies, "
+                        "analytics beacons, or third-party tracking scripts."
+                    ),
+                ),
+            ]
+        )
+        + [
+            (
+                "Browser Storage &amp; PWA Static Cache",
+                (
+                    "Your theme, language, pro-metrics panel preference, and guest Quick Watch pins are stored "
                     "directly in your browser’s <code>localStorage</code> so your workspace stays responsive "
-                    "even without an account."
+                    "even without an account. The optional PWA Service Worker (<code>/sw.js</code>) caches "
+                    "only public static interface assets locally and explicitly bypasses all "
+                    "<code>/api/v1/*</code> and authentication endpoints."
                 ),
             ),
             (
@@ -489,12 +687,14 @@ def _build_page_content(
                 ),
             ),
             (
-                "Public Data Attribution",
+                "Public Data Attribution &amp; Proxied Logos",
                 (
                     "Colure aggregates and displays publicly available regulatory and statistical datasets, "
                     "including <strong>SEC EDGAR</strong> filings (U.S. Securities and Exchange Commission "
                     "10-Q, 10-K, and 8-K corporate disclosures), <strong>FRED</strong> (Federal Reserve "
-                    "Economic Data public economic series), and public market price and options feeds."
+                    "Economic Data public economic series), and public market price and options feeds. "
+                    "Company logos are cached and served same-origin from Colure’s server (no direct "
+                    "third-party browser requests) and remain trademarks of their respective owners."
                 ),
             ),
             (
@@ -509,7 +709,8 @@ def _render_legal_page(slug: PageSlug, lang: LangCode) -> str:
     contact_email = _get_contact_email()
     base_url = _get_public_base_url()
     data_controller = _get_data_controller()
-    content = _build_page_content(slug, lang, contact_email, base_url, data_controller)
+    source_repo_url = _get_source_repo_url()
+    content = _build_page_content(slug, lang, contact_email, base_url, data_controller, source_repo_url)
     nav: dict[str, str] = content["nav"]  # type: ignore[assignment]
     sections: list[tuple[str, str]] = content["sections"]  # type: ignore[assignment]
 
@@ -520,6 +721,8 @@ def _render_legal_page(slug: PageSlug, lang: LangCode) -> str:
     esc_alt_en = html.escape(f"{canonical_url}?lang=en", quote=True)
     esc_alt_tr = html.escape(f"{canonical_url}?lang=tr", quote=True)
     esc_email = html.escape(contact_email, quote=True)
+    esc_source = html.escape(source_repo_url, quote=True)
+    source_label = "Kaynak Kod (AGPL-3.0)" if lang == "tr" else "Source (AGPL-3.0)"
 
     lang_qs = f"?lang={lang}"
     nav_links_html = "\n".join(
@@ -845,7 +1048,10 @@ def _render_legal_page(slug: PageSlug, lang: LangCode) -> str:
     <footer class="site-footer">
       <div class="site-footer-inner">
         <span>{nav["footer_note"]}</span>
-        <span style="font-family: var(--font-mono);">COLURE</span>
+        <span style="display: inline-flex; align-items: center; gap: 12px; font-family: var(--font-mono);">
+          <a href="{esc_source}" target="_blank" rel="noopener noreferrer" style="color: inherit; text-decoration: none;">{source_label}</a>
+          <span>COLURE</span>
+        </span>
       </div>
     </footer>
   </div>

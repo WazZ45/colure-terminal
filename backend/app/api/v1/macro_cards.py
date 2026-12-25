@@ -97,7 +97,11 @@ def get_macro_card_png(
     except MacroAssetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except MacroDataUnavailableError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.warning("Macro card upstream error for %s/%s: %s", event_type, asset, exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Macroeconomic market data is temporarily unavailable. Please try again shortly.",
+        ) from exc
 
     clean_theme = "dark" if theme.strip().lower() == "dark" else "light"
     fred_fingerprint = tuple(sorted((k, v) for k, v in report.latest_fred_values.items()))

@@ -64,7 +64,7 @@ cd ..
 $env:PYTHONPATH = "backend"
 uvicorn app.main:app --reload --port 8000
 
-# 5. Run automated tests (251 Python + 7 Rust = 258 tests)
+# 5. Run automated tests (268 Python + 7 Rust = 275 tests)
 $env:PYTHONPATH = "backend"
 $env:CATALYST_DISABLE_WARMUP = "1"
 pytest -q
@@ -132,9 +132,12 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 | `PUBLIC_BASE_URL` | `https://colureterminal.com` | Canonical URL for SEO meta tags, `sitemap.xml`, and reset links |
 | `CORS_ORIGINS` | `https://colureterminal.com,https://www.colureterminal.com` | Strict comma-separated CORS allowlist |
 | `DISABLE_DOCS` | `1` | Disables `/docs`, `/redoc`, and `/openapi.json` in production |
+| `ENABLE_ACCOUNTS` | `0` (public demo) / `1` | Enables/disables accounts, auth cookies & user DB access (`0` = zero-personal-data guest mode) |
 | `TRUSTED_PROXY_HOPS` | `1` (or `2` behind CF + proxy) | Rightmost reverse-proxy hop count for spoof-resistant IP extraction |
 | `TRUST_CLOUDFLARE_HEADER` | `1` (only when behind CF proxy) | Trust `CF-Connecting-IP` header for rate limiting |
 | `CONTACT_EMAIL` | `contact@colureterminal.com` | KVKK/GDPR Data Controller email on legal pages & modals |
+| `DATA_CONTROLLER_NAME` | *(optional override)* | Overrides the KVKK/GDPR Data Controller name shown on `/privacy` |
+| `SOURCE_REPO_URL` | `https://github.com/WazZ45/colure-terminal` | Optional override for AGPL-3.0 source link on legal pages |
 | `SEC_USER_AGENT` | `Colure/1.0 (contact@colureterminal.com)` | Required SEC EDGAR Fair Access User-Agent header |
 | `RESEND_API_KEY` | `re_...` | Resend API key for password-reset & verification emails (preferred) |
 | `SMTP_HOST` / `SMTP_PORT` | `smtp.example.com` / `587` | Alternative SMTP relay (`SMTP_USER`, `SMTP_PASS`) |
@@ -150,6 +153,8 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 ## Security, Contributing & Roadmap
 - **Security Policy:** See [SECURITY.md](SECURITY.md) for responsible disclosure and built-in hardening details.
 - **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for local dev setup, test commands, and PR guidelines.
+- **Code of Conduct:** See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community standards.
+- **Third-Party Licenses:** See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for bundled font, dependency, and public dataset attributions.
 - **Roadmap:** Planned polish items and upcoming features are tracked in [TODO.md](TODO.md).
 
 ## License

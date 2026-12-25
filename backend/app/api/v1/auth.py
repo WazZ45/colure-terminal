@@ -5,6 +5,7 @@ from __future__ import annotations
 from functools import lru_cache
 import hmac
 import logging
+import os
 import secrets
 from typing import NoReturn
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -12,7 +13,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from app.config import settings
+from app.config import is_accounts_enabled, settings
 from app.db.user_store import UserStore
 from app.models.auth import (
     AuthMessageResponse,
@@ -95,6 +96,26 @@ def _is_https_request(request: Request) -> bool:
     return fwd_proto == "https"
 
 
+def require_accounts_enabled() -> None:
+    """Block account/auth routes cleanly without touching UserStore or cookies when disabled."""
+    if not is_accounts_enabled():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="User accounts are disabled on this deployment.",
+            headers={"Cache-Control": "no-store"},
+        )
+
+
+def _trusted_proxy_hops() -> int:
+    raw = os.getenv("TRUSTED_PROXY_HOPS")
+    if raw is None or not raw.strip():
+        return settings.trusted_proxy_hops
+    try:
+        return max(0, int(raw.strip()))
+    except ValueError:
+        return settings.trusted_proxy_hops
+
+
 def _assert_same_origin(request: Request) -> None:
     """Defense-in-depth CSRF check: reject cross-origin mutating auth/watchlist requests."""
     sec_fetch_site = request.headers.get("sec-fetch-site", "").strip().lower()
@@ -103,10 +124,12 @@ def _assert_same_origin(request: Request) -> None:
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Cross-origin auth request rejected.",
         )
-    expected_host = (
+    forwarded_host = (
         request.headers.get("x-forwarded-host", "").split(",")[0].strip().lower()
-        or request.headers.get("host", "").strip().lower()
+        if _trusted_proxy_hops() > 0
+        else ""
     )
+    expected_host = forwarded_host or request.headers.get("host", "").strip().lower()
     origin = request.headers.get("origin", "").strip()
     if origin:
         origin_host = urlsplit(origin).netloc.lower()
@@ -163,7 +186,12 @@ def _raise_auth_http_error(exc: AuthServiceError) -> NoReturn:
     ) from exc
 
 
-@router.post("/register", response_model=AuthSessionResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/register",
+    response_model=AuthSessionResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def register_account(
     payload: RegisterRequest,
     request: Request,
@@ -183,7 +211,11 @@ def register_account(
     return session_resp
 
 
-@router.post("/login", response_model=AuthSessionResponse)
+@router.post(
+    "/login",
+    response_model=AuthSessionResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def login_account(
     payload: LoginRequest,
     request: Request,
@@ -203,7 +235,11 @@ def login_account(
     return session_resp
 
 
-@router.post("/logout", response_model=AuthSessionResponse)
+@router.post(
+    "/logout",
+    response_model=AuthSessionResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def logout_account(
     request: Request,
     response: Response,
@@ -217,7 +253,11 @@ def logout_account(
     return AuthSessionResponse(authenticated=False)
 
 
-@router.post("/logout-all", response_model=AuthSessionResponse)
+@router.post(
+    "/logout-all",
+    response_model=AuthSessionResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def logout_all_sessions(
     request: Request,
     response: Response,
@@ -235,7 +275,11 @@ def logout_all_sessions(
     return AuthSessionResponse(authenticated=False)
 
 
-@router.post("/change-password", response_model=AuthMessageResponse)
+@router.post(
+    "/change-password",
+    response_model=AuthMessageResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def change_password(
     payload: ChangePasswordRequest,
     request: Request,
@@ -262,7 +306,11 @@ def change_password(
     )
 
 
-@router.post("/forgot-password", response_model=AuthMessageResponse)
+@router.post(
+    "/forgot-password",
+    response_model=AuthMessageResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def forgot_password(
     payload: ForgotPasswordRequest,
     request: Request,
@@ -278,7 +326,11 @@ def forgot_password(
     )
 
 
-@router.post("/reset-password", response_model=AuthMessageResponse)
+@router.post(
+    "/reset-password",
+    response_model=AuthMessageResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def reset_password(
     payload: ResetPasswordRequest,
     request: Request,
@@ -298,7 +350,11 @@ def reset_password(
     )
 
 
-@router.post("/verify-email", response_model=AuthMessageResponse)
+@router.post(
+    "/verify-email",
+    response_model=AuthMessageResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def verify_email(
     payload: VerifyEmailRequest,
     request: Request,
@@ -317,7 +373,11 @@ def verify_email(
     )
 
 
-@router.post("/resend-verification", response_model=AuthMessageResponse)
+@router.post(
+    "/resend-verification",
+    response_model=AuthMessageResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def resend_verification(
     request: Request,
     response: Response,
@@ -342,7 +402,11 @@ def resend_verification(
     )
 
 
-@router.get("/google/start", include_in_schema=False)
+@router.get(
+    "/google/start",
+    include_in_schema=False,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def google_oauth_start(
     request: Request,
     next: str = Query(default="/"),
@@ -399,7 +463,11 @@ def google_oauth_start(
     return resp
 
 
-@router.get("/google/callback", include_in_schema=False)
+@router.get(
+    "/google/callback",
+    include_in_schema=False,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def google_oauth_callback(
     request: Request,
     code: str | None = Query(default=None),
@@ -487,18 +555,30 @@ def google_oauth_callback(
 def get_current_account(
     request: Request,
     response: Response,
-    service: AuthService = Depends(get_auth_service),
 ) -> AuthSessionResponse:
     _set_no_store(response)
+    if not is_accounts_enabled():
+        return AuthSessionResponse(
+            authenticated=False,
+            accounts_enabled=False,
+            google_oauth_enabled=False,
+        )
+    auth_dep = request.app.dependency_overrides.get(get_auth_service, get_auth_service)
+    service: AuthService = auth_dep()
     raw_token = request.cookies.get(settings.session_cookie_name)
     session_resp, should_clear = service.get_session(raw_token)
     if should_clear:
         _clear_session_cookie(response, request)
+    session_resp.accounts_enabled = True
     session_resp.google_oauth_enabled = is_google_oauth_configured()
     return session_resp
 
 
-@router.put("/preferences", response_model=UserPreferencesPublic)
+@router.put(
+    "/preferences",
+    response_model=UserPreferencesPublic,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def update_account_preferences(
     payload: UpdatePreferencesRequest,
     request: Request,
@@ -515,7 +595,11 @@ def update_account_preferences(
     return service.update_preferences(user_id, payload)
 
 
-@router.put("/watchlist", response_model=WatchlistSyncResponse)
+@router.put(
+    "/watchlist",
+    response_model=WatchlistSyncResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def update_account_watchlist(
     payload: UpdateWatchlistRequest,
     request: Request,
@@ -533,7 +617,10 @@ def update_account_watchlist(
     return WatchlistSyncResponse(pinned_tickers=synced)
 
 
-@router.get("/export")
+@router.get(
+    "/export",
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def export_account_data(
     request: Request,
     service: AuthService = Depends(get_auth_service),
@@ -557,7 +644,11 @@ def export_account_data(
     )
 
 
-@router.post("/delete-account", response_model=AuthSessionResponse)
+@router.post(
+    "/delete-account",
+    response_model=AuthSessionResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def delete_account(
     payload: DeleteAccountRequest,
     request: Request,

@@ -25,7 +25,7 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
 ## 3. Domain Alınca / Canlı Yayın Kontrol Listesi
 - [ ] **Google ile Giriş (OAuth 2.0) aktivasyonu:**
   - Google Cloud Console → OAuth 2.0 Client ID (Web) oluştur.
-  - Authorized redirect URI: `https://<domain>/api/v1/auth/google/callback`
+  - Authorized redirect URI: `https://colureterminal.com/api/v1/auth/google/callback`
   - Render Environment: `GOOGLE_CLIENT_ID` ve `GOOGLE_CLIENT_SECRET` ekle (buton otomatik görünür).
 - [ ] **Cloudflare kurulumu:**
   - DNS + SSL (`Full (strict)`) + `Always Use HTTPS` + WAF + Bot Fight Mode + Edge Cache.
@@ -36,3 +36,20 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
   - Trafik artınca soğuk başlangıcı tamamen bitirmek için `plan: starter` (veya VPS) geçişi.
 - [ ] **İzleme & analitik:**
   - Gizlilik dostu analitik (Plausible / Umami) ve `/health` için uptime monitörü (Better Stack / UptimeRobot).
+
+---
+
+## 4. Hukuki Uyum & Veri Lisansları
+- [x] **KVKK Madde 9 (canlı demo risk azaltımı):** `ENABLE_ACCOUNTS=0` bayrağı eklendi ve `render.yaml` üzerinde kapatıldı (canlıda kişisel veri toplanmaz, çerez set edilmez, `UserStore` açılmaz). *Not: İleride `ENABLE_ACCOUNTS=1` ile halka açık üyelik açılacaksa Cloudflare, Render, Neon, Google OAuth ve Resend/SMTP için Standart Sözleşme + 5 iş günü Kurum bildirimi veya TR sunucu geçişi gerekir.*
+- [ ] **Ticari/gelir aşamasında lisanslı piyasa verisi:** Abonelik, reklam veya ticari yeniden dağıtıma geçilmeden önce `yahoo_direct.py` / `yfinance` ve `nasdaq_direct.py` yerine lisanslı bir piyasa verisi sağlayıcısına (ör. Polygon, Databento, Tradier) geç.
+- [ ] **Veri Sorumlusu adı & ticari künye (`DATA_CONTROLLER_NAME`):** Şirket/ticari unvan kurulduğunda veya gerçek kişi adının public repoda sabit görünmesi istenmiyorsa `legal_pages.py`, `index.html` ve `i18n.js` varsayılanlarını güncelle; ticari faaliyette künye bilgilerini ekle.
+- [ ] **Watchlist e-posta uyarıları için ETK (6563) / İYS uyumu:** Bilanço bildirim e-postaları eklendiğinde açık `opt-in` onayı ve tek tık `unsubscribe` bağlantısı ekle; pazarlama/tanıtım içeriği olursa İYS yükümlülüğünü kontrol et.
+- [ ] **SPK / SEC sınırı (ürün ilkesi):** Yeni özelliklerde "Al / Sat / Tut" sinyali, hedef fiyat veya kişiselleştirilmiş yatırım tavsiyesi niteliğinde ifadeler kullanma.
+
+---
+
+## 5. GitHub Repo & Yayın Hijyeni
+- [x] **Yerel hukuki/repo değişikliklerini commit & push et:** `OFL-1.1.txt`, `THIRD_PARTY_LICENSES.md`, `CODE_OF_CONDUCT.md`, `.github/dependabot.yml`, Issue/PR şablonları ve AGPL-3.0 / KVKK güncellemelerini GitHub'a gönder; push sonrası CI (`ruff`, `cargo clippy`, `node --check`) yeşil olduğunu doğrula.
+- [x] **Git tag & GitHub Release yayınla:** `v3.0.0` sonrasında biriken değişiklikler için `v3.2.1` tag ve Release oluştur.
+- [x] **Eski branch ve worktree temizliği:** `main`'e merge edilmiş uzak `feat/backend-mvp` ve `feat/rust-engine` branch'lerini ve yereldeki 3 eski `swarm-*` worktree'yi temizle.
+- [ ] **`main` branch protection & CodeQL:** GitHub ayarlarından `main` için CI zorunlu branch koruması ve CodeQL code scanning etkinleştir.

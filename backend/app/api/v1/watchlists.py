@@ -6,7 +6,12 @@ from typing import NoReturn
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
-from app.api.v1.auth import _assert_same_origin, _set_no_store, get_auth_service
+from app.api.v1.auth import (
+    _assert_same_origin,
+    _set_no_store,
+    get_auth_service,
+    require_accounts_enabled,
+)
 from app.api.v1.earnings import get_earnings_service
 from app.config import settings
 from app.models.watchlists import (
@@ -38,6 +43,13 @@ def get_watchlist_service(
     return WatchlistService(store=auth_service.store, earnings_service=earnings_service)
 
 
+def get_guest_watchlist_service(
+    earnings_service: EarningsService = Depends(get_earnings_service),
+) -> WatchlistService:
+    """Store-free WatchlistService for guest summaries (never touches UserStore)."""
+    return WatchlistService(store=None, earnings_service=earnings_service)
+
+
 def _require_authenticated_user(
     request: Request,
     auth_service: AuthService,
@@ -61,7 +73,11 @@ def _raise_wl_http_error(exc: WatchlistServiceError) -> NoReturn:
     ) from exc
 
 
-@router.get("", response_model=WatchlistListResponse)
+@router.get(
+    "",
+    response_model=WatchlistListResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def list_user_watchlists(
     request: Request,
     response: Response,
@@ -73,7 +89,12 @@ def list_user_watchlists(
     return service.list_watchlists(user_id)
 
 
-@router.post("", response_model=WatchlistResponse, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=WatchlistResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def create_user_watchlist(
     payload: CreateWatchlistRequest,
     request: Request,
@@ -95,13 +116,17 @@ def get_guest_watchlist_summary(
     response: Response,
     tickers: str = Query(default="", max_length=1024, description="Comma-separated ticker symbols (max 50)"),
     quarters: int = Query(default=12, ge=1, le=20, description="Number of historical quarters bucket"),
-    service: WatchlistService = Depends(get_watchlist_service),
+    service: WatchlistService = Depends(get_guest_watchlist_service),
 ) -> WatchlistSummaryResponse:
     _set_no_store(response)
     return service.get_guest_summary(raw_tickers=tickers, quarters=quarters)
 
 
-@router.get("/{watchlist_id}/summary", response_model=WatchlistSummaryResponse)
+@router.get(
+    "/{watchlist_id}/summary",
+    response_model=WatchlistSummaryResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def get_user_watchlist_summary(
     watchlist_id: str,
     request: Request,
@@ -122,7 +147,11 @@ def get_user_watchlist_summary(
         _raise_wl_http_error(exc)
 
 
-@router.patch("/{watchlist_id}", response_model=WatchlistResponse)
+@router.patch(
+    "/{watchlist_id}",
+    response_model=WatchlistResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def rename_user_watchlist(
     watchlist_id: str,
     payload: RenameWatchlistRequest,
@@ -140,7 +169,11 @@ def rename_user_watchlist(
         _raise_wl_http_error(exc)
 
 
-@router.delete("/{watchlist_id}", response_model=DeleteWatchlistResponse)
+@router.delete(
+    "/{watchlist_id}",
+    response_model=DeleteWatchlistResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def delete_user_watchlist(
     watchlist_id: str,
     request: Request,
@@ -161,6 +194,7 @@ def delete_user_watchlist(
     "/{watchlist_id}/items",
     response_model=AddWatchlistItemResponse,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_accounts_enabled)],
 )
 def add_item_to_watchlist(
     watchlist_id: str,
@@ -179,7 +213,11 @@ def add_item_to_watchlist(
         _raise_wl_http_error(exc)
 
 
-@router.patch("/{watchlist_id}/items/{ticker}", response_model=UpdateWatchlistItemResponse)
+@router.patch(
+    "/{watchlist_id}/items/{ticker}",
+    response_model=UpdateWatchlistItemResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def update_item_in_watchlist(
     watchlist_id: str,
     ticker: str,
@@ -198,7 +236,11 @@ def update_item_in_watchlist(
         _raise_wl_http_error(exc)
 
 
-@router.delete("/{watchlist_id}/items/{ticker}", response_model=DeleteWatchlistItemResponse)
+@router.delete(
+    "/{watchlist_id}/items/{ticker}",
+    response_model=DeleteWatchlistItemResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def delete_item_from_watchlist(
     watchlist_id: str,
     ticker: str,
@@ -216,7 +258,11 @@ def delete_item_from_watchlist(
         _raise_wl_http_error(exc)
 
 
-@router.put("/{watchlist_id}/reorder", response_model=ReorderWatchlistResponse)
+@router.put(
+    "/{watchlist_id}/reorder",
+    response_model=ReorderWatchlistResponse,
+    dependencies=[Depends(require_accounts_enabled)],
+)
 def reorder_user_watchlist(
     watchlist_id: str,
     payload: ReorderWatchlistRequest,

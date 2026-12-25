@@ -12,6 +12,7 @@ import re
 import threading
 import time
 import urllib.error
+from urllib.parse import urlsplit
 import urllib.request
 
 from fastapi import APIRouter, HTTPException, Response
@@ -59,16 +60,37 @@ def _render_monogram_svg(ticker: str) -> bytes:
     return svg.encode("utf-8")
 
 
+_ALLOWED_LOGO_HOSTS = frozenset(
+    {
+        "assets.parqet.com",
+        "cdn.parqet.com",
+        "financialmodelingprep.com",
+    }
+)
+
+
+class _SafeLogoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Only allow HTTPS redirects to explicitly allowlisted upstream logo hosts."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):  # type: ignore[override]
+        parsed = urlsplit(str(newurl or ""))
+        host = (parsed.hostname or "").lower()
+        if parsed.scheme.lower() != "https" or host not in _ALLOWED_LOGO_HOSTS:
+            raise urllib.error.URLError("Blocked logo redirect to disallowed host")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
 def _fetch_upstream_logo_png(ticker: str, *, timeout: float = 3.5) -> bytes | None:
     candidates = (
         f"https://assets.parqet.com/logos/symbol/{ticker}?format=png",
         f"https://financialmodelingprep.com/image-stock/{ticker}.png",
     )
     headers = {"User-Agent": "Mozilla/5.0 (compatible; Colure/1.0)"}
+    opener = urllib.request.build_opener(_SafeLogoRedirectHandler)
     for url in candidates:
         req = urllib.request.Request(url, headers=headers)
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:
+            with opener.open(req, timeout=timeout) as resp:
                 if getattr(resp, "status", 200) != 200:
                     continue
                 data = resp.read(_MAX_LOGO_BYTES + 1)

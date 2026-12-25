@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an improvement, new analytic metric, or workspace enhancement.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for suggesting an improvement for **Colure**! Keep in mind Colure provides strictly informational, historical, and statistical analytics (no buy/sell signals or investment advice).
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow or question does this help solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the feature, API change, or UI behavior you envision.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false

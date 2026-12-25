@@ -125,18 +125,23 @@ class WatchlistService:
     def __init__(
         self,
         *,
-        store: UserStore,
+        store: UserStore | None = None,
         earnings_service: EarningsService,
     ) -> None:
         self.store = store
         self.earnings_service = earnings_service
+
+    def _require_store(self) -> UserStore:
+        if self.store is None:
+            raise RuntimeError("UserStore is not configured.")
+        return self.store
 
     # ------------------------------------------------------------------
     # CRUD operations
     # ------------------------------------------------------------------
 
     def list_watchlists(self, user_id: str) -> WatchlistListResponse:
-        rows = self.store.list_watchlists_with_tickers(user_id, _utc_now_iso())
+        rows = self._require_store().list_watchlists_with_tickers(user_id, _utc_now_iso())
         return WatchlistListResponse(
             watchlists=[WatchlistPublic.model_validate(row) for row in rows]
         )
@@ -144,7 +149,7 @@ class WatchlistService:
     def create_watchlist(self, user_id: str, name: str) -> WatchlistResponse:
         clean_name = validate_watchlist_name(name)
         try:
-            created = self.store.create_watchlist(
+            created = self._require_store().create_watchlist(
                 user_id=user_id,
                 name=clean_name,
                 now_iso=_utc_now_iso(),
@@ -156,7 +161,7 @@ class WatchlistService:
 
     def rename_watchlist(self, user_id: str, watchlist_id: str, name: str) -> WatchlistResponse:
         clean_name = validate_watchlist_name(name)
-        updated = self.store.rename_watchlist(
+        updated = self._require_store().rename_watchlist(
             user_id=user_id,
             watchlist_id=watchlist_id,
             name=clean_name,
@@ -168,7 +173,7 @@ class WatchlistService:
 
     def delete_watchlist(self, user_id: str, watchlist_id: str) -> DeleteWatchlistResponse:
         try:
-            deleted = self.store.delete_watchlist(user_id=user_id, watchlist_id=watchlist_id)
+            deleted = self._require_store().delete_watchlist(user_id=user_id, watchlist_id=watchlist_id)
         except DefaultWatchlistDeleteError as exc:
             raise WatchlistServiceError(400, str(exc)) from exc
         if not deleted:
@@ -185,7 +190,7 @@ class WatchlistService:
         clean_note = validate_note(req.note)
         note_explicitly_set = "note" in req.model_fields_set
         try:
-            result = self.store.add_watchlist_item(
+            result = self._require_store().add_watchlist_item(
                 user_id=user_id,
                 watchlist_id=watchlist_id,
                 ticker=sym,
@@ -215,7 +220,7 @@ class WatchlistService:
         clean_note = validate_note(req.note) if req.note is not None else None
         if req.position is not None and req.position < 0:
             raise WatchlistServiceError(400, "Position must be a non-negative integer.")
-        updated = self.store.update_watchlist_item(
+        updated = self._require_store().update_watchlist_item(
             user_id=user_id,
             watchlist_id=watchlist_id,
             ticker=sym,
@@ -234,7 +239,7 @@ class WatchlistService:
         raw_ticker: str,
     ) -> DeleteWatchlistItemResponse:
         sym = validate_ticker(raw_ticker)
-        tickers = self.store.delete_watchlist_item(
+        tickers = self._require_store().delete_watchlist_item(
             user_id=user_id,
             watchlist_id=watchlist_id,
             ticker=sym,
@@ -250,7 +255,7 @@ class WatchlistService:
         watchlist_id: str,
         raw_tickers: list[str],
     ) -> ReorderWatchlistResponse:
-        tickers = self.store.reorder_watchlist_items(
+        tickers = self._require_store().reorder_watchlist_items(
             user_id=user_id,
             watchlist_id=watchlist_id,
             ordered_tickers=raw_tickers,
@@ -498,7 +503,7 @@ class WatchlistService:
         watchlist_id: str,
         quarters: int = 12,
     ) -> WatchlistSummaryResponse:
-        wl = self.store.get_watchlist(user_id, watchlist_id)
+        wl = self._require_store().get_watchlist(user_id, watchlist_id)
         if wl is None:
             raise WatchlistServiceError(404, "Watchlist not found.")
         meta = WatchlistMeta(

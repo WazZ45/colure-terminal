@@ -2,7 +2,9 @@
 name = "catalyst_engine"
 version = "0.1.0"
 edition = "2021"
-description = "High-performance Rust quantitative pricing & event-study engine for Catalyst Terminal"
+license = "AGPL-3.0-only"
+repository = "https://github.com/WazZ45/colure-terminal"
+description = "High-performance Rust quantitative pricing & event-study engine for Colure"
 
 [lib]
 name = "catalyst_engine"

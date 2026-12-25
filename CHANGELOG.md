@@ -2,6 +2,24 @@
 
 All notable releases of **Colure**.
 
+## [v3.2.1] — 2026-12-25
+
+### Added
+- **Privacy-by-Default Guest Mode (`ENABLE_ACCOUNTS=0`)**: Added dynamic `ENABLE_ACCOUNTS` feature flag across backend (`auth.py`, `watchlists.py`, `config.py`, `legal_pages.py`), frontend (`auth.js`, `state.js`, `watchlist_workspace.js`, `index.html`), and `render.yaml` (`ENABLE_ACCOUNTS: "0"`). When disabled, zero personal data, auth cookies, or `UserStore` DB touches occur while `GET /api/v1/watchlists/guest/summary` and all analytics workspaces remain active.
+- **AGPL-3.0 Open-Source Release & Legal Attributions**: Prepared open-source release under `AGPL-3.0` (`d9a6cb1`), added `backend/app/static/fonts/OFL-1.1.txt` (SIL OFL 1.1 notices for IBM Plex Mono, Newsreader, and Plus Jakarta Sans), `THIRD_PARTY_LICENSES.md`, AGPL-3.0 Section 13 source links on the web footer and legal pages, and third-party trademark/nominative-use disclosures.
+- **GitHub Community & Dependency Automation**: Added `CODE_OF_CONDUCT.md`, `.github/ISSUE_TEMPLATE/` (`bug_report.yml`, `feature_request.yml`, `config.yml`), `.github/PULL_REQUEST_TEMPLATE.md`, and `.github/dependabot.yml` (`pip`, `cargo`, `github-actions`).
+- **Branded 404 Page & Auth/Edge Caching Hardening**: Added bilingual branded 404 page, hardened auth error caching, and edge `Cache-Control` headers (`5ed1fca`).
+
+### Changed
+- **KVKK/GDPR Compliance, Self-Hosted Fonts & Consent Guard**: Self-hosted web fonts, enforced explicit registration consent, added mailer token redaction in production (`145d189`), documented KVKK Article 9 safeguards, optional Sentry (`send_default_pii=False`), PWA static-only caching, and same-origin proxied logos across `/terms`, `/privacy`, `/cookies`, and the in-app legal modal.
+- **Canonical Domain Migration & Card/Radar Polish**: Migrated canonical domain and contact defaults to `colureterminal.com` (`615183d`), removed duplicate card brand wordmark and clarified Radar `VS PAST` labels (`a500df0`), and aligned web Catalyst Radar EN/TR column headers with PNG cards (`f715776`).
+- **Legacy Renderer & Crate Hygiene**: Removed residual Google Fonts CDN links from legacy Chromium card renderers (`card_renderer.py`, `macro_card_renderer.py`) and updated `engine/Cargo.toml` metadata (`license`, `repository`, `description`).
+
+### Fixed
+- **Email Verification Link Handling**: Fixed verification query parameter being stripped by `syncUrlState` before auth bootstrap (`e13e4c8`).
+
+---
+
 ## [v3.2.0] — 2026-12-24
 
 ### Added

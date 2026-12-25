@@ -481,12 +481,6 @@ def render_card_html(report: Mapping[str, Any] | Any) -> str:
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
-    rel="stylesheet"
-  />
   <style>
     * {{ box-sizing: border-box; margin: 0; padding: 0; }}
     html, body {{

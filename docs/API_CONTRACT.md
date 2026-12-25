@@ -149,6 +149,11 @@ Supported `event_type` values: `FOMC`, `CPI`, `NFP`, `PCE`.
 
 ## 6. Authentication & Account Lifecycle (`/api/v1/auth`)
 
+When `ENABLE_ACCOUNTS=0` (privacy-by-default guest-only mode, used in `render.yaml`):
+- `GET /api/v1/auth/me` returns `200` with `authenticated: false`, `accounts_enabled: false`, `google_oauth_enabled: false`, `Cache-Control: no-store`, and **zero** `Set-Cookie` headers without touching `UserStore`.
+- All other `/api/v1/auth/*` routes and authenticated `/api/v1/watchlists/*` routes return `403 Forbidden` with `Cache-Control: no-store` and **zero** `Set-Cookie` headers.
+- `GET /api/v1/watchlists/guest/summary` stays active using a store-free dependency.
+
 All auth responses set `Cache-Control: no-store`. State-changing endpoints enforce same-origin checks against CSRF. Sessions use `HttpOnly`, `SameSite=Lax` cookies (`catalyst_session`, `SESSION_TTL_DAYS`, default `30`).
 
 | Method & Path | Auth | Description |

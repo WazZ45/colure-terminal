@@ -36,6 +36,10 @@ def _is_production_runtime() -> bool:
     """Return True in production deployments where raw auth tokens must never be logged."""
     if os.getenv("MAILER_LOG_TOKENS", "").strip().lower() in _TRUTHY_VALUES:
         return False
+    if os.getenv("LOG_FORMAT", "").strip().lower() == "json":
+        return True
+    if os.getenv("DATABASE_URL", "").strip().lower().startswith(("postgres://", "postgresql://")):
+        return True
     return any(
         os.getenv(var, "").strip().lower() in _TRUTHY_VALUES
         for var in ("RENDER", "REQUIRE_PERSISTENT_DB", "DISABLE_DOCS")
@@ -202,6 +206,10 @@ class Mailer:
                     if server.has_extn("starttls"):
                         server.starttls(context=context)
                         server.ehlo()
+                    elif user or password:
+                        raise MailerError(
+                            "SMTP server does not advertise STARTTLS; refusing plaintext authentication."
+                        )
                     if user:
                         server.login(user, password)
                     server.send_message(msg)

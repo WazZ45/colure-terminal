@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta, timezone
+import logging
 from typing import Any
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
@@ -22,6 +23,7 @@ from app.services.providers import ProviderError
 from app.services.seo import resolve_public_base_url
 
 router = APIRouter(prefix="/earnings", tags=["Calendar Export"])
+logger = logging.getLogger(__name__)
 
 _NY_TZ = ZoneInfo("America/New_York")
 _VALID_SESSIONS = frozenset({"BMO", "AMC", "TBD"})
@@ -295,9 +297,10 @@ def download_earnings_calendar_ics(
         except TickerNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ProviderError as exc:
+            logger.warning("ICS calendar upstream error for %s: %s", sym, exc)
             raise HTTPException(
                 status_code=503,
-                detail=f"Upstream market data temporarily unavailable: {exc}",
+                detail="Upstream market data temporarily unavailable. Please try again shortly.",
             ) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

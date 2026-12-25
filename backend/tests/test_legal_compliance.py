@@ -355,6 +355,7 @@ def test_i18n_en_tr_exact_key_parity_and_legal_keys() -> None:
         "auth.legal_prefix",
         "auth.legal_and",
         "auth.legal_suffix",
+        "footer.source",
         "legal.terms_h1",
         "legal.terms_p1",
         "legal.terms_h4",
@@ -399,3 +400,301 @@ def test_no_stale_catalyst_terminal_local_in_app_code() -> None:
                 offenders.append(f"{path.relative_to(BACKEND_APP_DIR)} contains {needle!r}")
 
     assert offenders == [], f"Stale brand identifiers found: {offenders}"
+
+
+# ---------------------------------------------------------------------------
+# 6. Font Licenses, AGPL-3.0 Source Offer, Legacy CDN Cleanup & Repo Hygiene
+# ---------------------------------------------------------------------------
+
+
+def test_font_ofl_license_and_third_party_attributions_present() -> None:
+    repo_root = BACKEND_APP_DIR.parents[1]
+    ofl_path = STATIC_DIR / "fonts" / "OFL-1.1.txt"
+    tpl_path = repo_root / "THIRD_PARTY_LICENSES.md"
+
+    assert ofl_path.is_file(), "Missing backend/app/static/fonts/OFL-1.1.txt"
+    assert tpl_path.is_file(), "Missing THIRD_PARTY_LICENSES.md"
+
+    ofl_text = ofl_path.read_text(encoding="utf-8")
+    tpl_text = tpl_path.read_text(encoding="utf-8")
+
+    for required in (
+        "SIL OPEN FONT LICENSE Version 1.1",
+        "IBM Plex Mono",
+        "Newsreader",
+        "Plus Jakarta Sans",
+    ):
+        assert required in ofl_text, f"{required!r} missing from OFL-1.1.txt"
+
+    for required in ("SIL OFL 1.1", "IBM Plex Mono", "Newsreader", "Plus Jakarta Sans", "AGPL-3.0"):
+        assert required in tpl_text, f"{required!r} missing from THIRD_PARTY_LICENSES.md"
+
+
+@pytest.mark.parametrize("path", ["/terms", "/privacy", "/cookies"])
+@pytest.mark.parametrize("lang", ["en", "tr"])
+def test_agpl_source_offer_link_on_legal_pages_and_index(
+    path: str,
+    lang: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("SOURCE_REPO_URL", raising=False)
+    client = TestClient(app)
+    resp = client.get(f"{path}?lang={lang}")
+    assert resp.status_code == 200
+    assert "https://github.com/WazZ45/colure-terminal" in resp.text
+
+    if lang == "en" and path == "/terms":
+        index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+        assert 'id="footer-source-link"' in index_html
+        assert 'href="https://github.com/WazZ45/colure-terminal"' in index_html
+
+
+def test_source_repo_url_env_override_is_html_escaped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("SOURCE_REPO_URL", 'https://github.com/example/repo"><script>alert(3)</script>')
+    client = TestClient(app)
+    resp = client.get("/terms?lang=en")
+    assert resp.status_code == 200
+    assert "<script>alert(3)</script>" not in resp.text
+    assert "&lt;script&gt;alert(3)&lt;/script&gt;" in resp.text
+
+
+def test_legacy_chromium_card_renderers_have_no_google_fonts_cdn() -> None:
+    for rel in ("services/card_renderer.py", "services/macro_card_renderer.py"):
+        text = (BACKEND_APP_DIR / rel).read_text(encoding="utf-8")
+        assert "fonts.googleapis.com" not in text, f"{rel} still references fonts.googleapis.com"
+        assert "fonts.gstatic.com" not in text, f"{rel} still references fonts.gstatic.com"
+
+
+def test_github_community_files_and_cargo_metadata_present() -> None:
+    repo_root = BACKEND_APP_DIR.parents[1]
+    expected_files = (
+        "CODE_OF_CONDUCT.md",
+        ".github/dependabot.yml",
+        ".github/PULL_REQUEST_TEMPLATE.md",
+        ".github/ISSUE_TEMPLATE/bug_report.yml",
+        ".github/ISSUE_TEMPLATE/feature_request.yml",
+        ".github/ISSUE_TEMPLATE/config.yml",
+    )
+    for rel in expected_files:
+        assert (repo_root / rel).is_file(), f"Missing repository health file: {rel}"
+
+    cargo_toml = (repo_root / "engine" / "Cargo.toml").read_text(encoding="utf-8")
+    assert 'license = "AGPL-3.0-only"' in cargo_toml
+    assert "Catalyst Terminal" not in cargo_toml
+    assert 'repository = "https://github.com/WazZ45/colure-terminal"' in cargo_toml
+
+
+# ---------------------------------------------------------------------------
+# 7. ENABLE_ACCOUNTS=0 Privacy-by-Default Mode & Security Audit Fixes
+# ---------------------------------------------------------------------------
+
+
+def test_enable_accounts_disabled_blocks_auth_never_sets_cookies_or_opens_user_store(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import app.api.v1.auth as auth_api
+    import app.db.user_store as user_store_mod
+
+    monkeypatch.setenv("ENABLE_ACCOUNTS", "0")
+
+    def _boom(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("UserStore must not be instantiated when ENABLE_ACCOUNTS=0")
+
+    monkeypatch.setattr(user_store_mod, "UserStore", _boom)
+    monkeypatch.setattr(auth_api, "UserStore", _boom)
+    monkeypatch.setattr(auth_api, "get_auth_service", _boom)
+
+    client = TestClient(app)
+
+    # 1. /auth/me returns 200 with accounts_enabled=False and ZERO set-cookie headers
+    for cookies in (None, {"catalyst_session": "stale-token-value"}):
+        r_me = client.get("/api/v1/auth/me", cookies=cookies)
+        assert r_me.status_code == 200
+        assert r_me.headers.get("cache-control") == "no-store"
+        assert "set-cookie" not in {k.lower() for k in r_me.headers}
+        assert r_me.json() == {
+            "authenticated": False,
+            "user": None,
+            "preferences": None,
+            "pinned_tickers": [],
+            "google_oauth_enabled": False,
+            "accounts_enabled": False,
+        }
+
+    # 2. All account routes return 403 no-store with zero set-cookie headers
+    blocked_calls = [
+        ("POST", "/api/v1/auth/register", {"email": "a@b.com", "password": "Password123", "terms_accepted": True}),
+        ("POST", "/api/v1/auth/login", {"email": "a@b.com", "password": "Password123"}),
+        ("POST", "/api/v1/auth/logout", None),
+        ("POST", "/api/v1/auth/logout-all", None),
+        ("POST", "/api/v1/auth/change-password", {"current_password": "old", "new_password": "Password123"}),
+        ("POST", "/api/v1/auth/forgot-password", {"email": "a@b.com"}),
+        ("POST", "/api/v1/auth/reset-password", {"token": "abc", "new_password": "Password123"}),
+        ("POST", "/api/v1/auth/verify-email", {"token": "abc"}),
+        ("POST", "/api/v1/auth/resend-verification", None),
+        ("GET", "/api/v1/auth/google/start", None),
+        ("GET", "/api/v1/auth/google/callback?code=x&state=y", None),
+        ("PUT", "/api/v1/auth/preferences", {"theme": "dark"}),
+        ("PUT", "/api/v1/auth/watchlist", {"tickers": ["NVDA"]}),
+        ("GET", "/api/v1/auth/export", None),
+        ("POST", "/api/v1/auth/delete-account", {"password": "Password123"}),
+        ("GET", "/api/v1/watchlists", None),
+        ("POST", "/api/v1/watchlists", {"name": "Tech"}),
+        ("GET", "/api/v1/watchlists/wl-1/summary", None),
+        ("PATCH", "/api/v1/watchlists/wl-1", {"name": "Renamed"}),
+        ("DELETE", "/api/v1/watchlists/wl-1", None),
+        ("POST", "/api/v1/watchlists/wl-1/items", {"ticker": "NVDA"}),
+        ("PATCH", "/api/v1/watchlists/wl-1/items/NVDA", {"note": "hi"}),
+        ("DELETE", "/api/v1/watchlists/wl-1/items/NVDA", None),
+        ("PUT", "/api/v1/watchlists/wl-1/reorder", {"tickers": ["NVDA"]}),
+    ]
+    for method, url, payload in blocked_calls:
+        resp = client.request(method, url, json=payload, follow_redirects=False)
+        assert resp.status_code == 403, f"Expected 403 for {method} {url}, got {resp.status_code}"
+        assert resp.headers.get("cache-control") == "no-store"
+        assert "set-cookie" not in {k.lower() for k in resp.headers}, f"Unexpected cookie on {method} {url}"
+
+    # 3. Guest watchlist summary MUST stay active with zero UserStore access and zero cookies
+    r_guest = client.get("/api/v1/watchlists/guest/summary?tickers=NVDA,AAPL&quarters=12")
+    assert r_guest.status_code == 200
+    assert "set-cookie" not in {k.lower() for k in r_guest.headers}
+    body = r_guest.json()
+    assert body["watchlist"] is None
+    assert [it["ticker"] for it in body["items"]] == ["NVDA", "AAPL"]
+
+
+@pytest.mark.parametrize("lang", ["en", "tr"])
+def test_legal_pages_reflect_disabled_accounts_mode(
+    lang: str,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("ENABLE_ACCOUNTS", "0")
+    monkeypatch.delenv("DATA_CONTROLLER_NAME", raising=False)
+    client = TestClient(app)
+
+    privacy_html = client.get(f"/privacy?lang={lang}").text
+    assert "ENABLE_ACCOUNTS=0" in privacy_html
+    assert "Muhammet Mehmet Sağlam" in privacy_html
+    assert "Neon PostgreSQL" not in privacy_html
+    assert "Google OAuth 2.0" not in privacy_html
+
+    cookies_html = client.get(f"/cookies?lang={lang}").text
+    assert "ENABLE_ACCOUNTS=0" in cookies_html
+    assert "catalyst_session" in cookies_html
+    assert "Muhammet Mehmet Sağlam" not in cookies_html
+
+
+def test_sanitized_503_for_calendar_export_macro_and_macro_cards() -> None:
+    from app.api.v1.earnings import get_earnings_service
+    from app.api.v1.macro import get_macro_service
+    from app.services.macro_service import MacroDataUnavailableError
+    from app.services.providers import ProviderError
+
+    class _EmptyCache:
+        def list_keys_by_prefix(self, _prefix: str) -> list[str]:
+            return []
+
+        def get(self, _key: str, **_kwargs: Any) -> Any:
+            return None
+
+    class _FakeEarningsSvc:
+        cache = _EmptyCache()
+
+        def get_earnings_report(self, **_kwargs: Any) -> Any:
+            raise ProviderError("secret-internal-upstream-trace-123")
+
+    class _FakeMacroSvc:
+        def get_macro_report(self, **_kwargs: Any) -> Any:
+            raise MacroDataUnavailableError("secret-macro-upstream-trace-456")
+
+    app.dependency_overrides[get_earnings_service] = lambda: _FakeEarningsSvc()
+    app.dependency_overrides[get_macro_service] = lambda: _FakeMacroSvc()
+    try:
+        client = TestClient(app)
+        r_ics = client.get("/api/v1/earnings/NVDA/calendar.ics")
+        assert r_ics.status_code == 503
+        assert "secret-internal-upstream-trace-123" not in r_ics.text
+
+        r_mac = client.get("/api/v1/macro/FOMC?asset=SPY")
+        assert r_mac.status_code == 503
+        assert "secret-macro-upstream-trace-456" not in r_mac.text
+
+        r_card = client.get("/api/v1/macro/FOMC/card.png?asset=SPY")
+        assert r_card.status_code == 503
+        assert "secret-macro-upstream-trace-456" not in r_card.text
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_mailer_refuses_plaintext_smtp_auth_and_redacts_in_json_log_mode(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import logging
+    from app.services.mailer import Mailer, MailerError
+
+    # 1. Plaintext SMTP auth refused when server lacks STARTTLS
+    class _NoTLSServer:
+        def __init__(self, _host: str, _port: int, timeout: float = 10.0) -> None:
+            pass
+
+        def __enter__(self) -> _NoTLSServer:
+            return self
+
+        def __exit__(self, *_args: Any) -> None:
+            return None
+
+        def ehlo(self) -> None:
+            return None
+
+        def has_extn(self, _name: str) -> bool:
+            return False
+
+    monkeypatch.setattr("smtplib.SMTP", _NoTLSServer)
+    mailer_smtp = Mailer(
+        smtp_host="smtp.example.com",
+        smtp_port=587,
+        smtp_user="user",
+        smtp_pass="pass",
+    )
+    with pytest.raises(MailerError, match="STARTTLS"):
+        mailer_smtp.send_password_reset_email(to_email="u@example.com", reset_token="tok_123")
+
+    # 2. LOG_FORMAT=json triggers production token redaction even without RENDER env var
+    monkeypatch.delenv("RENDER", raising=False)
+    monkeypatch.delenv("REQUIRE_PERSISTENT_DB", raising=False)
+    monkeypatch.delenv("DISABLE_DOCS", raising=False)
+    monkeypatch.delenv("MAILER_LOG_TOKENS", raising=False)
+    monkeypatch.setenv("LOG_FORMAT", "json")
+    mailer_log = Mailer(resend_api_key="", smtp_host="")
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="app.services.mailer"):
+        mailer_log.send_password_reset_email(to_email="hidden@example.com", reset_token="secret_json_tok")
+    assert "secret_json_tok" not in caplog.text
+    assert "hidden@example.com" not in caplog.text
+
+
+def test_logo_redirect_handler_blocks_disallowed_hosts_and_http() -> None:
+    import urllib.error
+    import urllib.request
+    from app.api.v1.logos import _SafeLogoRedirectHandler
+
+    handler = _SafeLogoRedirectHandler()
+    req = urllib.request.Request("https://assets.parqet.com/logos/symbol/NVDA?format=png")
+
+    for bad_url in (
+        "http://assets.parqet.com/logos/symbol/NVDA?format=png",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://evil.example.com/logo.png",
+        "file:///etc/passwd",
+    ):
+        with pytest.raises(urllib.error.URLError, match="disallowed host"):
+            handler.redirect_request(req, None, 302, "Found", {}, bad_url)
+
+    allowed = handler.redirect_request(
+        req, None, 302, "Found", {}, "https://cdn.parqet.com/logos/NVDA.png"
+    )
+    assert allowed is not None
+    assert allowed.full_url == "https://cdn.parqet.com/logos/NVDA.png"

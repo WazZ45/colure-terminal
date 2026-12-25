@@ -81,7 +81,7 @@
             </div>
           </div>
 
-          <div id="auth-slot" class="auth-slot">
+          <div id="auth-slot" class="auth-slot hidden">
             <button
               type="button"
               id="auth-trigger-btn"
@@ -2176,6 +2176,7 @@
         <a href="/terms" id="footer-legal-terms" class="footer-link-btn" data-i18n="footer.terms">Terms &amp; Disclaimer</a>
         <a href="/privacy" id="footer-legal-privacy" class="footer-link-btn" data-i18n="footer.privacy">Privacy &amp; KVKK</a>
         <a href="/cookies" id="footer-legal-cookies" class="footer-link-btn" data-i18n="footer.cookies">Cookies &amp; Data</a>
+        <a href="https://github.com/WazZ45/colure-terminal" id="footer-source-link" class="footer-link-btn" target="_blank" rel="noopener noreferrer" data-i18n="footer.source">Source (AGPL-3.0)</a>
         <span class="footer-right mono">COLURE · ET</span>
       </div>
     </footer>
@@ -2618,7 +2619,7 @@
           </div>
           <div class="legal-section">
             <h4 data-i18n="legal.terms_h4">Eligibility (18+) &amp; Governing Law</h4>
-            <p data-i18n="legal.terms_p4">Colure is intended for individuals aged 18 or older (or the legal age of majority in your jurisdiction). These Terms are governed by the laws of the Republic of Türkiye, without prejudice to mandatory consumer or data protection rights applicable to you.</p>
+            <p data-i18n="legal.terms_p4">Colure is intended for individuals aged 18 or older (or the legal age of majority in your jurisdiction). These Terms are governed by the laws of the Republic of Türkiye, without prejudice to mandatory consumer or data protection rights applicable to you. Source code is available under AGPL-3.0 (see footer link). Company names, tickers, and logos belong to their respective owners and are shown solely for identification.</p>
           </div>
         </div>
 
@@ -2637,7 +2638,7 @@
           </div>
           <div class="legal-section">
             <h4 data-i18n="legal.privacy_h4">Cross-Border Data Transfer (KVKK Article 9 / GDPR)</h4>
-            <p data-i18n="legal.privacy_p4">Data and traffic may be processed on international providers: Cloudflare (DNS, HTTPS/TLS, WAF/DDoS protection, Email Routing), Render (hosting), Neon PostgreSQL / AWS (US West 2 — Oregon, USA), Google LLC (Google OAuth 2.0, only if you choose it), and an optional transactional mail provider (Resend or SMTP, only when sending reset/verification emails). Protected by TLS, encrypted storage, scrypt hashing, and HttpOnly cookies.</p>
+            <p data-i18n="legal.privacy_p4">Data and traffic may be processed on international providers: Cloudflare (DNS, HTTPS/TLS, WAF/DDoS protection, Email Routing), Render (hosting), Neon PostgreSQL / AWS (US West 2 — Oregon, USA), Google LLC (Google OAuth 2.0, only if you choose it), an optional transactional mail provider (Resend or SMTP, only for reset/verification emails), and optional Sentry error diagnostics (disabled unless configured; send_default_pii=False). Transfers follow KVKK Art. 9 safeguards (SCCs where required) and GDPR Ch. V, protected by TLS, encrypted storage, scrypt hashing, and HttpOnly cookies.</p>
           </div>
           <div class="legal-section">
             <h4 data-i18n="legal.privacy_h3">Your Rights (KVKK &amp; GDPR)</h4>
@@ -2652,17 +2653,17 @@
           </div>
           <div class="legal-section">
             <h4 data-i18n="legal.cookies_h2">Browser Storage for Preferences</h4>
-            <p data-i18n="legal.cookies_p2">Your theme, language, active calendar mode, and guest Quick Watch pins are stored directly in your browser storage so your workspace stays responsive even without an account.</p>
+            <p data-i18n="legal.cookies_p2">Your theme, language, pro-metrics panel preference, and guest Quick Watch pins are stored directly in your browser storage so your workspace stays responsive even without an account. The optional PWA Service Worker (/sw.js) caches only static UI assets and bypasses all /api/v1/* and auth endpoints.</p>
           </div>
           <div class="legal-section">
             <h4 data-i18n="legal.cookies_h3">Self-Hosted Fonts &amp; Public Data Attribution</h4>
-            <p data-i18n="legal.cookies_p3">Interface typography is self-hosted directly on Colure’s server with zero external font CDN requests. Cloudflare provides edge DNS/WAF security without Web Analytics. Historical corporate financial statements and 8-K filings reference official U.S. SEC regulatory filings, macro series reference FRED (Federal Reserve Economic Data), and prices/options reference public market feeds.</p>
+            <p data-i18n="legal.cookies_p3">Interface typography and company logos are served same-origin from Colure’s server with zero direct browser requests to external font CDNs or logo hosts. Cloudflare provides edge DNS/WAF security without Web Analytics. Historical statements and 8-K filings reference official U.S. SEC regulatory filings, macro series reference FRED, and prices/options reference public market feeds.</p>
           </div>
         </div>
 
         <div class="legal-footer-row">
           <div class="legal-updated" data-i18n="legal.updated">Last updated: December 25, 2026</div>
-          <a id="legal-standalone-link" class="legal-standalone-link" href="/terms" target="_blank" rel="noopener" data-i18n="legal.open_page">Open standalone page ↗</a>
+          <a id="legal-standalone-link" class="legal-standalone-link" href="/terms" target="_blank" rel="noopener noreferrer" data-i18n="legal.open_page">Open standalone page ↗</a>
         </div>
       </div>
     </div>

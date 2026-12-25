@@ -508,7 +508,7 @@ def test_home_route_uses_radar_og_image_and_health_reports_current_version(
 
     r_health = client.get("/health")
     assert r_health.status_code == 200
-    assert r_health.json()["version"] == "3.2.0"
+    assert r_health.json()["version"] == "3.2.1"
 
 
 def test_branded_bilingual_404_html_and_json_api_404() -> None:

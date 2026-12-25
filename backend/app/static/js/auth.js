@@ -18,6 +18,7 @@ let googleOauthEnabled = false;
 let authCallbacks = {
   onSessionApplied: null,
   onSessionCleared: null,
+  onBootstrapped: null,
 };
 
 function getInitials(user) {
@@ -175,6 +176,7 @@ function syncChangePasswordModalCopy() {
 }
 
 export function refreshAuthUi() {
+  const authSlot = $("auth-slot");
   const triggerBtn = $("auth-trigger-btn");
   const signupBtn = $("auth-signup-btn");
   const userWrap = $("auth-user-wrap");
@@ -185,13 +187,15 @@ export function refreshAuthUi() {
   const verifyBadge = $("auth-verify-badge");
   const resendVerifyBtn = $("auth-resend-verify-btn");
   const changePwdOpenBtn = $("auth-change-pwd-open-btn");
-  const signedIn = Boolean(state.authUser);
+  const accountsEnabled = Boolean(state.accountsEnabled);
+  const signedIn = Boolean(accountsEnabled && state.authUser);
 
-  if (triggerBtn) triggerBtn.classList.toggle("hidden", signedIn);
-  if (signupBtn) signupBtn.classList.toggle("hidden", signedIn);
+  if (authSlot) authSlot.classList.toggle("hidden", !accountsEnabled);
+  if (triggerBtn) triggerBtn.classList.toggle("hidden", !accountsEnabled || signedIn);
+  if (signupBtn) signupBtn.classList.toggle("hidden", !accountsEnabled || signedIn);
   if (userWrap) userWrap.classList.toggle("hidden", !signedIn);
   const googleSection = $("auth-google-section");
-  if (googleSection) googleSection.classList.toggle("hidden", !googleOauthEnabled);
+  if (googleSection) googleSection.classList.toggle("hidden", !accountsEnabled || !googleOauthEnabled);
 
   if (signedIn && state.authUser) {
     const displayName = state.authUser.display_name || state.authUser.email || "";
@@ -253,6 +257,7 @@ export function isAuthModalOpen() {
 }
 
 export function openAuthModal(mode = "login") {
+  if (!state.accountsEnabled) return;
   const modal = $("auth-modal");
   if (!modal) return;
   closeUserMenu();
@@ -353,6 +358,7 @@ export function isPasswordResetModalOpen() {
 }
 
 export function openPasswordResetModal(mode = "forgot", { token = "" } = {}) {
+  if (!state.accountsEnabled) return;
   const modal = $("password-reset-modal");
   if (!modal) return;
   closeUserMenu();
@@ -930,14 +936,16 @@ async function bootstrapSession() {
       cache: "no-store",
     });
     if (!resp.ok) {
+      state.accountsEnabled = false;
       state.authUser = null;
       state.authLoaded = true;
       refreshAuthUi();
-      return;
+      return false;
     }
     const data = await resp.json();
-    googleOauthEnabled = Boolean(data?.google_oauth_enabled);
-    if (data && data.authenticated && data.user) {
+    state.accountsEnabled = data?.accounts_enabled !== false;
+    googleOauthEnabled = Boolean(state.accountsEnabled && data?.google_oauth_enabled);
+    if (state.accountsEnabled && data && data.authenticated && data.user) {
       state.authUser = data.user;
       state.authLoaded = true;
       refreshAuthUi();
@@ -949,20 +957,23 @@ async function bootstrapSession() {
       state.authLoaded = true;
       refreshAuthUi();
     }
+    return state.accountsEnabled;
   } catch {
+    state.accountsEnabled = false;
     state.authUser = null;
     state.authLoaded = true;
     refreshAuthUi();
+    return false;
   }
 }
 
 export function syncAccountWatchlist(tickers) {
-  if (!state.authUser) return;
+  if (!state.accountsEnabled || !state.authUser) return;
   const snapshot = Array.isArray(tickers) ? tickers.slice(0, 50) : [];
   if (watchlistSyncTimer) clearTimeout(watchlistSyncTimer);
   watchlistSyncTimer = setTimeout(() => {
     watchlistSyncTimer = null;
-    if (!state.authUser) return;
+    if (!state.accountsEnabled || !state.authUser) return;
     fetch("/api/v1/auth/watchlist", {
       method: "PUT",
       credentials: "same-origin",
@@ -975,7 +986,7 @@ export function syncAccountWatchlist(tickers) {
 }
 
 export function syncAccountPreferences(patch) {
-  if (!state.authUser || !patch || typeof patch !== "object") return;
+  if (!state.accountsEnabled || !state.authUser || !patch || typeof patch !== "object") return;
   fetch("/api/v1/auth/preferences", {
     method: "PUT",
     credentials: "same-origin",
@@ -986,8 +997,8 @@ export function syncAccountPreferences(patch) {
   });
 }
 
-export function initAuth({ onSessionApplied = null, onSessionCleared = null } = {}) {
-  authCallbacks = { onSessionApplied, onSessionCleared };
+export function initAuth({ onSessionApplied = null, onSessionCleared = null, onBootstrapped = null } = {}) {
+  authCallbacks = { onSessionApplied, onSessionCleared, onBootstrapped };
 
   $("auth-trigger-btn")?.addEventListener("click", () => openAuthModal("login"));
   $("auth-signup-btn")?.addEventListener("click", () => openAuthModal("register"));
@@ -1070,8 +1081,32 @@ export function initAuth({ onSessionApplied = null, onSessionCleared = null } = 
   });
 
   refreshAuthUi();
-  bootstrapSession();
-  checkUrlVerifyEmailToken();
-  checkUrlResetToken();
-  checkUrlOauthResult();
+  bootstrapSession().then((accountsEnabled) => {
+    if (typeof authCallbacks.onBootstrapped === "function") {
+      authCallbacks.onBootstrapped(accountsEnabled);
+    }
+    if (accountsEnabled) {
+      checkUrlVerifyEmailToken();
+      checkUrlResetToken();
+      checkUrlOauthResult();
+    } else {
+      // Silently strip stale auth callback/token params when accounts are disabled
+      try {
+        const url = new URL(window.location.href);
+        let dirty = false;
+        for (const key of ["verify_email", "reset_token", "auth_provider", "auth_error"]) {
+          if (url.searchParams.has(key)) {
+            url.searchParams.delete(key);
+            dirty = true;
+          }
+        }
+        if (dirty) {
+          const cleanUrl = `${url.pathname}${url.search}${url.hash}`;
+          window.history.replaceState(window.history.state, "", cleanUrl || "/");
+        }
+      } catch {
+        // Ignore malformed URLs
+      }
+    }
+  });
 }

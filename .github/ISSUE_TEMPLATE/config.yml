@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/WazZ45/colure-terminal/security/advisories/new
+    about: Please disclose security issues privately via GitHub Security Advisories instead of opening a public issue.
+  - name: Privacy / KVKK / Trademark inquiries
+    url: https://colureterminal.com/privacy
+    about: Contact contact@colureterminal.com for KVKK/GDPR data subject requests or trademark removal notices.

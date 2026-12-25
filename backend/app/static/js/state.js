@@ -5,6 +5,7 @@ export const state = {
   theme: "light",
   authUser: null,
   authLoaded: false,
+  accountsEnabled: false,
   activeTab: "radar",
   radarData: null,
   radarLoading: false,

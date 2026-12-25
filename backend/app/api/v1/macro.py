@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -15,6 +16,7 @@ from app.services.macro_service import (
 
 PUBLIC_MACRO_CACHE_CONTROL = "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
 router = APIRouter(prefix="/macro", tags=["Macro Catalysts"])
+logger = logging.getLogger(__name__)
 
 _default_service = MacroService()
 
@@ -109,4 +111,8 @@ def get_macro_report(
     except MacroAssetNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except MacroDataUnavailableError as exc:
-        raise HTTPException(status_code=503, detail=str(exc)) from exc
+        logger.warning("Macro report upstream error for %s/%s: %s", event_type, asset, exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Macroeconomic market data is temporarily unavailable. Please try again shortly.",
+        ) from exc

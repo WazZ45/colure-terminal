@@ -339,7 +339,7 @@ async function fetchActiveSummaryOnly() {
 function renderGuestBanner() {
   const banner = $("wl-guest-banner");
   if (!banner) return;
-  banner.classList.toggle("hidden", Boolean(state.authUser));
+  banner.classList.toggle("hidden", !state.accountsEnabled || Boolean(state.authUser));
 }
 
 function renderHeaderBar() {
@@ -650,11 +650,13 @@ function renderWatchlistTable() {
             <span class="wl-note-status mono" data-note-status="${escapeHtml(sym)}"></span>
           </div>
         `
-        : `
+        : state.accountsEnabled
+        ? `
           <button type="button" class="wl-note-guest-btn" data-guest-note="true">
             ${escapeHtml(t("wl.note_guest_hint"))}
           </button>
-        `;
+        `
+        : `<span class="text-muted mono">—</span>`;
 
       const reorderBtnsHtml = canReorder
         ? `
@@ -1165,6 +1167,14 @@ async function fetchWlSuggestions(rawQuery) {
     renderWlSuggestMenu();
   } catch (err) {
     if (err && err.name !== "AbortError") closeWlSuggestMenu();
+  }
+}
+
+export function handleAccountsFlagResolved() {
+  renderHeaderBar();
+  renderGuestBanner();
+  if (state.watchlistSummary) {
+    renderWatchlistTable();
   }
 }
 

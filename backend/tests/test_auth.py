@@ -102,6 +102,7 @@ def test_me_as_guest_returns_200_unauthenticated(auth_client: tuple[TestClient, 
         "preferences": None,
         "pinned_tickers": [],
         "google_oauth_enabled": False,
+        "accounts_enabled": True,
     }
 
 
@@ -335,6 +336,8 @@ def test_user_store_ping_sqlite(tmp_path: Path) -> None:
         "user_preferences",
         "watchlists",
         "watchlist_items",
+        "password_reset_tokens",
+        "email_verification_tokens",
     }
 
 

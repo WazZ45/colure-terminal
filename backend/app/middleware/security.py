@@ -384,6 +384,7 @@ class RateLimitMiddleware:
             in (
                 "/api/v1/auth/login",
                 "/api/v1/auth/register",
+                "/api/v1/auth/logout",
                 "/api/v1/auth/delete-account",
                 "/api/v1/auth/forgot-password",
                 "/api/v1/auth/reset-password",
@@ -412,7 +413,10 @@ class RateLimitMiddleware:
         if method == "GET":
             if path_lower.startswith("/api/v1/earnings/"):
                 tail = path_lower[len("/api/v1/earnings/") :]
-                if tail and "/" not in tail and tail not in ("upcoming", "calendar", "screener", "search"):
+                if (
+                    (tail and "/" not in tail and tail not in ("upcoming", "calendar", "screener", "search"))
+                    or tail.endswith("/calendar.ics")
+                ):
                     buckets.append(("earnings_read", self.earnings_limit))
             elif path_lower.startswith("/api/v1/fundamentals/"):
                 tail = path_lower[len("/api/v1/fundamentals/") :]

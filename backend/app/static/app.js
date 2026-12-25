@@ -22,7 +22,7 @@ import { applyTheme, getTheme, loadSavedTheme } from "./js/theme.js";
 import { parseUrlState, syncUrlState } from "./js/url.js";
 import { escapeHtml, showToast } from "./js/utils.js";
 import { loadPinnedTickers, renderQuickWatch, savePinnedTickers, shareWatchlistLink, toggleWatchTicker } from "./js/watchlist.js";
-import { handleWatchlistAuthChanged, initWatchlistWorkspace } from "./js/watchlist_workspace.js";
+import { handleAccountsFlagResolved, handleWatchlistAuthChanged, initWatchlistWorkspace } from "./js/watchlist_workspace.js";
 
 // --- Event Binding & Keyboard Shortcuts ---
 function init() {
@@ -839,6 +839,9 @@ function init() {
       renderQuickWatch();
       if (state.upcomingItems.length) renderUpcomingList();
       handleWatchlistAuthChanged();
+    },
+    onBootstrapped: () => {
+      handleAccountsFlagResolved();
     },
   });
 }
