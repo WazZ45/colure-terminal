@@ -1,6 +1,21 @@
 # Colure
 
-Institutional-grade US equities earnings & macroeconomic catalyst event-study platform powered by a **Rust + Python** quantitative options pricing engine, bilingual **EN / TR** web workspaces, clean SEO routes, and shareable 2400×1350 retina PNG data cards.
+[![CI](https://github.com/WazZ45/colure-terminal/actions/workflows/ci.yml/badge.svg)](https://github.com/WazZ45/colure-terminal/actions/workflows/ci.yml)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)](requirements.txt)
+[![Rust 1.84+](https://img.shields.io/badge/rust-1.84%2B-000000?logo=rust&logoColor=white)](engine/)
+[![License: AGPL v3](https://img.shields.io/badge/License-AGPLv3-blue.svg)](LICENSE)
+
+Open-source, institutional-grade US equities earnings & macroeconomic catalyst event-study platform powered by a **Rust + Python** quantitative options pricing engine, bilingual **EN / TR** web workspaces, clean SEO routes, and shareable editorial 2400×1350 retina PNG data cards.
+
+## Visual Highlights
+
+Generated in-process in ~80 ms with pure-Python Pillow (`<12 MB` RAM, zero headless browser required) in both **Daylight Light** and **Obsidian Dark** themes:
+
+![Catalyst Radar Snapshot Card](docs/assets/radar_card.png)
+
+| Earnings Memory (Light) | Macro Catalysts (Dark) |
+| --- | --- |
+| ![NVDA Earnings Memory Card](docs/assets/nvda_earnings_card.png) | ![FOMC SPY Macro Card](docs/assets/fomc_macro_card.png) |
 
 ## Six Integrated Workspaces
 1. **Catalyst Radar** (`/radar`) — Zero-latency daily overview highlighting overpriced (*Rich*) vs. underpriced (*Cheap*) earnings options, behavioral streaks, next macro event VIX regime pulse, recent expected-vs-actual scorecard, and shareable 2400×1350 Radar snapshot PNG cards.
@@ -132,7 +147,14 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 | `SENTRY_DSN` | `https://...@sentry.io/...` | Optional Sentry DSN for error tracking & tracing (disabled when unset) |
 | `SENTRY_TRACES_SAMPLE_RATE` | `0.05` | Transaction tracing sample rate (`0.0`–`1.0`) when `SENTRY_DSN` is set |
 
+## Security, Contributing & Roadmap
+- **Security Policy:** See [SECURITY.md](SECURITY.md) for responsible disclosure and built-in hardening details.
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for local dev setup, test commands, and PR guidelines.
+- **Roadmap:** Planned polish items and upcoming features are tracked in [TODO.md](TODO.md).
+
+## License
+Colure is licensed under the **GNU Affero General Public License v3.0 (AGPL-3.0)** — see [LICENSE](LICENSE) for full terms.
+
 ## Docs
 - [Rust Engine Guide (TR)](docs/RUST_ENGINE_GUIDE.md)
 - [API Contract & Architecture v1](docs/API_CONTRACT.md)
-- [Project Summary (TR)](PROJE_OZETI.md)

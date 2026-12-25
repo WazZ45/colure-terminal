@@ -639,7 +639,8 @@ def _draw_earnings_bar_chart(
         )
 
         # Clean tabular value label above/below bar
-        val_txt = f"{v:+.1f}%"
+        val_disp = 0.0 if abs(round(v, 1)) == 0.0 else v
+        val_txt = "0.0%" if val_disp == 0.0 else f"{val_disp:+.1f}%"
         ly = (by1 - 24.0) if is_pos else (by2 + 24.0)
         ly = max(y1 + 18.0, min(plot_b - 10.0, ly))
         _draw_text_vcenter(
@@ -648,7 +649,7 @@ def _draw_earnings_bar_chart(
             ly,
             val_txt,
             font_val,
-            base_col,
+            pal["muted"] if val_disp == 0.0 else base_col,
             anchor_x="m",
             stroke_width=4,
             stroke_fill=pal["bg"],
@@ -1016,7 +1017,11 @@ def _draw_macro_bar_chart(
             corners=corners,
         )
 
-        val_txt = f"{v:+.1f} bps" if is_bps else f"{v:+.1f}%"
+        val_disp = 0.0 if abs(round(v, 1)) == 0.0 else v
+        if is_bps:
+            val_txt = "0.0 bps" if val_disp == 0.0 else f"{val_disp:+.1f} bps"
+        else:
+            val_txt = "0.0%" if val_disp == 0.0 else f"{val_disp:+.1f}%"
         ly = (by1 - 24.0) if is_pos else (by2 + 24.0)
         ly = max(y1 + 18.0, min(plot_b - 10.0, ly))
         _draw_text_vcenter(
@@ -1025,7 +1030,7 @@ def _draw_macro_bar_chart(
             ly,
             val_txt,
             font_val,
-            base_col,
+            pal["muted"] if val_disp == 0.0 else base_col,
             anchor_x="m",
             stroke_width=4,
             stroke_fill=pal["bg"],

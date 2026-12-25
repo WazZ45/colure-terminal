@@ -335,7 +335,7 @@ def test_ics_builder_bmo_amc_tbd_escaping_and_line_folding() -> None:
     assert "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" in ics_bmo
     assert "DTSTART:20270115T130000Z\r\n" in ics_bmo
     assert "DTEND:20270115T133000Z\r\n" in ics_bmo
-    assert "UID:colure-earnings-JPM-20270115@colure.app\r\n" in ics_bmo
+    assert "UID:colure-earnings-JPM-20270115@colure.com\r\n" in ics_bmo
     assert "URL:https://colure.com/earnings/JPM\r\n" in ics_bmo
     unfolded_bmo = ics_bmo.replace("\r\n ", "")
     assert "JPMorgan Chase\\, Inc." in unfolded_bmo
