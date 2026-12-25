@@ -400,13 +400,20 @@ def _get_card_palette(theme: str = "light") -> dict[str, RGB]:
     }
 
 
-def _draw_editorial_footer(draw: ImageDraw.ImageDraw, left_note: str, pal: dict[str, RGB]) -> None:
+def _draw_editorial_footer(
+    draw: ImageDraw.ImageDraw,
+    left_note: str,
+    pal: dict[str, RGB],
+    *,
+    show_brand: bool = True,
+) -> None:
     pad_x = 96
     y_line = 1234
     cy = 1274
     draw.line([(pad_x, y_line), (CARD_WIDTH - pad_x, y_line)], fill=pal["divider"], width=2)
     _draw_text_vcenter(draw, pad_x, cy, left_note, _get_font("sans_reg", 21), pal["muted"], anchor_x="l")
-    _draw_text_vcenter(draw, CARD_WIDTH - pad_x, cy, "colure.", _get_font("sans_bold", 32), pal["ink"], anchor_x="r")
+    if show_brand:
+        _draw_text_vcenter(draw, CARD_WIDTH - pad_x, cy, "colure.", _get_font("sans_bold", 32), pal["ink"], anchor_x="r")
 
 
 def _draw_company_logo(
@@ -1215,6 +1222,7 @@ def render_macro_card_png_pillow(
         draw,
         f"colureterminal.com/macro/{raw_event_type}  ·  {raw_asset} historical macro catalyst reactions  ·  Not investment advice",
         pal,
+        show_brand=False,
     )
     return _encode_png(img)
 
@@ -1362,8 +1370,8 @@ def render_radar_card_png_pillow(
         f_col = _get_font("sans_bold", 16)
         _draw_text_vcenter(draw, x1, hdr_y, "COMPANY", f_col, pal["muted"], anchor_x="l")
         _draw_text_vcenter(draw, x1 + 430, hdr_y, "EARNINGS", f_col, pal["muted"], anchor_x="l")
-        _draw_text_vcenter(draw, x1 + 610, hdr_y, "IMPLIED / AVG", f_col, pal["muted"], anchor_x="l")
-        _draw_text_vcenter(draw, x2, hdr_y, "EDGE", f_col, pal["muted"], anchor_x="r")
+        _draw_text_vcenter(draw, x1 + 610, hdr_y, "IMPLIED / PAST", f_col, pal["muted"], anchor_x="l")
+        _draw_text_vcenter(draw, x2, hdr_y, "VS PAST", f_col, pal["muted"], anchor_x="r")
         draw.line([(x1, 412), (x2, 412)], fill=pal["divider"], width=2)
 
         if not items:
@@ -1414,7 +1422,7 @@ def render_radar_card_png_pillow(
             imp = float(it.get("implied_move_pct") or 0.0)
             real = float(it.get("avg_realized_move_pct") or 0.0)
             _draw_text_vcenter(draw, x1 + 610, ry_mid - 15, f"±{imp:.1f}%", _get_font("mono_bold", 25), pal["ink"], anchor_x="l")
-            _draw_text_vcenter(draw, x1 + 610, ry_mid + 20, f"vs ±{real:.1f}% avg", _get_font("sans_reg", 20), pal["muted"], anchor_x="l")
+            _draw_text_vcenter(draw, x1 + 610, ry_mid + 20, f"past avg ±{real:.1f}%", _get_font("sans_reg", 20), pal["muted"], anchor_x="l")
 
             prem = float(it.get("premium_pct") or 0.0)
             _draw_text_vcenter(draw, x2, ry_mid, f"{prem:+.0f}%", _get_font("mono_bold", 32), accent, anchor_x="r")
@@ -1423,5 +1431,10 @@ def render_radar_card_png_pillow(
     _draw_editorial_col(mid_x + 48, content_right, "Underpriced Options (Cheap)", cheap_count, cheap_items, is_rich=False)
 
     # --- 4. Quiet Editorial Footer ---
-    _draw_editorial_footer(draw, "colureterminal.com/radar  ·  Options implied move vs. historical average  ·  Not investment advice", pal)
+    _draw_editorial_footer(
+        draw,
+        "colureterminal.com/radar  ·  Options implied move vs. historical average  ·  Not investment advice",
+        pal,
+        show_brand=False,
+    )
     return _encode_png(img)
