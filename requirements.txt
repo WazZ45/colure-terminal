@@ -1,20 +1,20 @@
 # Data & Finance
 yfinance>=1.9.0
-pandas>=2.2.0
+pandas>=3.1.2
 numpy>=2.5.5
-requests>=2.32.0
-curl_cffi>=0.7.0
+requests>=2.34.2
+curl_cffi>=0.17.1
 tzdata>=2026.6
 
 # Backend API
 fastapi>=0.168.4
-uvicorn[standard]>=0.32.0
-pydantic>=2.9.0
+uvicorn[standard]>=0.58.0
+pydantic>=2.14.4
 Pillow>=13.0.0
 
 # Database (optional Postgres / Neon driver; lazy-imported when DATABASE_URL is set)
-psycopg[binary]>=3.2.0
+psycopg[binary]>=3.3.10
 
 # Testing
-pytest>=8.3.0
+pytest>=9.2.0
 httpx>=0.29.0
