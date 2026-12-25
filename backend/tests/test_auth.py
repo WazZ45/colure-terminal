@@ -892,6 +892,12 @@ def test_email_verification_lifecycle_and_non_blocking_registration(
         me_linked = client.get("/api/v1/auth/me").json()["user"]
         assert me_linked["email_verified"] is True
         assert store.get_user_by_id(me_linked["id"])["email_verified_at"] is not None
+
+        # Regression guard: syncUrlState("replace") must not strip ?verify_email= before initAuth()
+        url_js = (Path(__file__).resolve().parents[1] / "app" / "static" / "js" / "url.js").read_text(
+            encoding="utf-8"
+        )
+        assert 'curParams.has("verify_email")' in url_js
     finally:
         app.dependency_overrides.clear()
 

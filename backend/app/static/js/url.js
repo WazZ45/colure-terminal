@@ -339,7 +339,7 @@ export function syncUrlState(mode = "push") {
   if (!mode || !window.history || typeof window.history.pushState !== "function") return;
   if (mode === "replace") {
     const curParams = new URLSearchParams(window.location.search || "");
-    if (curParams.has("reset_token") || curParams.has("auth_provider") || curParams.has("auth_error")) {
+    if (curParams.has("reset_token") || curParams.has("verify_email") || curParams.has("auth_provider") || curParams.has("auth_error")) {
       return;
     }
   }
