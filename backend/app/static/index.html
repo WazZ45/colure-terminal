@@ -10,12 +10,6 @@
     type="image/svg+xml"
     href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230F172A'/%3E%3Ctext x='15.5' y='23' text-anchor='middle' font-family='Georgia,serif' font-size='21' font-weight='700' fill='%23F8FAFC'%3EC%3C/text%3E%3C/svg%3E"
   />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
-    rel="stylesheet"
-  />
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2612,7 +2606,7 @@
         <div id="legal-panel-terms" class="legal-panel" role="tabpanel">
           <div class="legal-section">
             <h4 data-i18n="legal.terms_h1">No Investment Advice (SEC / SPK Disclaimer)</h4>
-            <p data-i18n="legal.terms_p1">Colure provides historical earnings statistics, macroeconomic event studies, implied vs. realized move ratios (Rich/Fair/Cheap), and theoretical options models strictly as purely historical and statistical informational tools. Nothing on this site constitutes investment, legal, or tax advice under SEC or SPK regulations, nor a recommendation to buy or sell any security.</p>
+            <p data-i18n="legal.terms_p1">Colure is a free informational and research analytics platform providing historical earnings statistics, macroeconomic event studies, implied vs. realized move ratios (Rich/Fair/Cheap), and theoretical options models strictly as historical and statistical tools. Nothing on this site constitutes investment, legal, or tax advice under SEC or SPK regulations, nor a recommendation to buy or sell any security.</p>
           </div>
           <div class="legal-section">
             <h4 data-i18n="legal.terms_h2">Data Accuracy &amp; Market Delays</h4>
@@ -2622,48 +2616,52 @@
             <h4 data-i18n="legal.terms_h3">Limitation of Liability &amp; Acceptable Use</h4>
             <p data-i18n="legal.terms_p3">You agree not to abuse, scrape aggressively, or attempt unauthorized access to the service. To the maximum extent permitted by law, Colure is provided without warranties of any kind and bears no liability for trading or financial losses.</p>
           </div>
+          <div class="legal-section">
+            <h4 data-i18n="legal.terms_h4">Eligibility (18+) &amp; Governing Law</h4>
+            <p data-i18n="legal.terms_p4">Colure is intended for individuals aged 18 or older (or the legal age of majority in your jurisdiction). These Terms are governed by the laws of the Republic of Türkiye, without prejudice to mandatory consumer or data protection rights applicable to you.</p>
+          </div>
         </div>
 
         <div id="legal-panel-privacy" class="legal-panel hidden" role="tabpanel">
           <div class="legal-section">
             <h4 data-i18n="legal.privacy_h0">Data Controller &amp; Contact (KVKK Article 10)</h4>
-            <p data-i18n="legal.privacy_p0">Data Controller: Colure. For any privacy inquiries or data subject requests under Law No. 6698 (KVKK Article 10 &amp; Article 11) and GDPR, contact us at contact@colureterminal.com.</p>
+            <p data-i18n="legal.privacy_p0">Data Controller: Muhammet Mehmet Sağlam (Colure). For any privacy inquiries or data subject requests under Law No. 6698 (KVKK Article 10 &amp; Article 11) and GDPR, contact contact@colureterminal.com. Requests are answered within 30 days.</p>
           </div>
           <div class="legal-section">
-            <h4 data-i18n="legal.privacy_h1">What Data We Collect</h4>
-            <p data-i18n="legal.privacy_p1">You can browse Colure as a guest without creating an account. When you voluntarily register, we store your email address, optional display name, securely hashed password, theme/language preferences, watchlists, and personal thesis notes. Passwords are never stored in plain text.</p>
+            <h4 data-i18n="legal.privacy_h1">Data Categories &amp; Collection Method</h4>
+            <p data-i18n="legal.privacy_p1">You can browse Colure as a guest without creating an account. When you register, we collect electronically via your input or Google OAuth (if chosen): email, optional display name, scrypt-hashed password, legal consent timestamp and version, preferences (theme/language), watchlists, thesis notes, session user agent, and transient in-memory IP addresses for rate limiting. Passwords are never stored in plain text.</p>
           </div>
           <div class="legal-section">
-            <h4 data-i18n="legal.privacy_h2">Why We Process It &amp; Retention</h4>
-            <p data-i18n="legal.privacy_p2">Your account data is processed solely to sign you in and synchronize your preferences and watchlists across devices. We do not sell your personal data, run third-party ad trackers, or send marketing emails. Data is retained only while your account remains active.</p>
+            <h4 data-i18n="legal.privacy_h2">Purpose, Legal Basis &amp; Retention Periods</h4>
+            <p data-i18n="legal.privacy_p2">Data is processed solely for authentication, security, rate limiting, and syncing preferences/watchlists (KVKK Art. 5/2-c, 5/2-f; GDPR Art. 6(1)(b), 6(1)(f)). We do not sell data, run ad trackers, send marketing emails, or enable web analytics. Retention: account data until deletion; sessions up to 30 days; password reset tokens 30 minutes; email verification tokens 24 hours; rate-limit IPs in memory only for up to 60 seconds.</p>
           </div>
           <div class="legal-section">
             <h4 data-i18n="legal.privacy_h4">Cross-Border Data Transfer (KVKK Article 9 / GDPR)</h4>
-            <p data-i18n="legal.privacy_p4">Account data and infrastructure may be processed on international cloud providers (Render, Neon PostgreSQL / AWS), and interface typography loads from Google Fonts, subject to appropriate technical safeguards including TLS encryption, encrypted storage, and hashed credentials.</p>
+            <p data-i18n="legal.privacy_p4">Data and traffic may be processed on international providers: Cloudflare (DNS, HTTPS/TLS, WAF/DDoS protection, Email Routing), Render (hosting), Neon PostgreSQL / AWS (US West 2 — Oregon, USA), Google LLC (Google OAuth 2.0, only if you choose it), and an optional transactional mail provider (Resend or SMTP, only when sending reset/verification emails). Protected by TLS, encrypted storage, scrypt hashing, and HttpOnly cookies.</p>
           </div>
           <div class="legal-section">
             <h4 data-i18n="legal.privacy_h3">Your Rights (KVKK &amp; GDPR)</h4>
-            <p data-i18n="legal.privacy_p3">Under applicable data protection laws (including Law No. 6698 KVKK Article 11 and GDPR), you may access, export, correct, or permanently erase your account data at any time. Signed-in users can download a JSON copy or permanently delete their account directly from the top-right account menu, or contact contact@colureterminal.com.</p>
+            <p data-i18n="legal.privacy_p3">Under Law No. 6698 (KVKK Article 11) and GDPR, you may access, export, correct, object to processing, or permanently erase your data at any time. Use the top-right account menu to download a JSON copy or permanently delete your account, or contact contact@colureterminal.com. You may also lodge a complaint with the Turkish KVKK Authority or your local EU supervisory authority.</p>
           </div>
         </div>
 
         <div id="legal-panel-cookies" class="legal-panel hidden" role="tabpanel">
           <div class="legal-section">
-            <h4 data-i18n="legal.cookies_h1">Strictly Necessary Session Cookie</h4>
-            <p data-i18n="legal.cookies_p1">When you sign in, Colure sets a single first-party, HttpOnly session cookie solely to keep you signed in securely. We do not use advertising cookies, analytics beacons, or cross-site tracking scripts.</p>
+            <h4 data-i18n="legal.cookies_h1">Strictly Necessary Cookies</h4>
+            <p data-i18n="legal.cookies_p1">Colure uses at most two first-party, HttpOnly, SameSite=Lax cookies: catalyst_session (up to 30 days, Secure over HTTPS, set only when signed in) and colure_oauth_state (10-minute TTL, set only during Google OAuth sign-in). We do not use advertising cookies, web analytics, or tracking scripts.</p>
           </div>
           <div class="legal-section">
             <h4 data-i18n="legal.cookies_h2">Browser Storage for Preferences</h4>
             <p data-i18n="legal.cookies_p2">Your theme, language, active calendar mode, and guest Quick Watch pins are stored directly in your browser storage so your workspace stays responsive even without an account.</p>
           </div>
           <div class="legal-section">
-            <h4 data-i18n="legal.cookies_h3">Public Data Attribution</h4>
-            <p data-i18n="legal.cookies_p3">Historical corporate financial statements and 8-K filings reference official U.S. SEC regulatory filings, macroeconomic series reference FRED (Federal Reserve Economic Data) public releases, market prices and options reference public market feeds, and interface typography loads from Google Fonts.</p>
+            <h4 data-i18n="legal.cookies_h3">Self-Hosted Fonts &amp; Public Data Attribution</h4>
+            <p data-i18n="legal.cookies_p3">Interface typography is self-hosted directly on Colure’s server with zero external font CDN requests. Cloudflare provides edge DNS/WAF security without Web Analytics. Historical corporate financial statements and 8-K filings reference official U.S. SEC regulatory filings, macro series reference FRED (Federal Reserve Economic Data), and prices/options reference public market feeds.</p>
           </div>
         </div>
 
         <div class="legal-footer-row">
-          <div class="legal-updated" data-i18n="legal.updated">Last updated: December 2026</div>
+          <div class="legal-updated" data-i18n="legal.updated">Last updated: December 25, 2026</div>
           <a id="legal-standalone-link" class="legal-standalone-link" href="/terms" target="_blank" rel="noopener" data-i18n="legal.open_page">Open standalone page ↗</a>
         </div>
       </div>

@@ -635,10 +635,18 @@ function checkUrlOauthResult() {
       showToast(t("auth.toast_google_signed_in"), "success");
       return;
     }
+    if (errCode === "google_consent_required") {
+      openAuthModal("register");
+      setFormError(t("auth.err_google_consent_required"));
+      showToast(t("auth.err_google_consent_required"), "error");
+      setTimeout(() => $("auth-legal-consent")?.focus(), 40);
+      return;
+    }
     const errKeyMap = {
       google_cancelled: "auth.err_google_cancelled",
       google_state: "auth.err_google_state",
       google_unconfigured: "auth.err_google_unconfigured",
+      google_consent_required: "auth.err_google_consent_required",
     };
     showToast(t(errKeyMap[errCode] || "auth.err_google_failed"), "error");
   } catch {
@@ -838,6 +846,7 @@ async function handleAuthSubmit(evt) {
         guest_tickers: Array.isArray(state.pinnedTickers) ? state.pinnedTickers : [],
         lang: state.lang === "tr" ? "tr" : "en",
         theme: state.theme === "dark" ? "dark" : "light",
+        terms_accepted: Boolean($("auth-legal-consent")?.checked),
       }
     : {
         email,
@@ -1001,6 +1010,9 @@ export function initAuth({ onSessionApplied = null, onSessionCleared = null } = 
       lang: state.lang || "en",
       theme: state.theme || "light",
     });
+    if (authMode === "register") {
+      qs.set("terms_accepted", "1");
+    }
     window.location.assign(`/api/v1/auth/google/start?${qs.toString()}`);
   });
   $("auth-form")?.addEventListener("submit", handleAuthSubmit);

@@ -29,6 +29,17 @@ DeliveryTransport = Literal["resend", "smtp", "log"]
 _RESEND_API_URL = "https://api.resend.com/emails"
 _DEFAULT_MAIL_FROM = "contact@colureterminal.com"
 _DEFAULT_PUBLIC_BASE_URL = "https://colureterminal.com"
+_TRUTHY_VALUES = frozenset({"1", "true", "yes", "on"})
+
+
+def _is_production_runtime() -> bool:
+    """Return True in production deployments where raw auth tokens must never be logged."""
+    if os.getenv("MAILER_LOG_TOKENS", "").strip().lower() in _TRUTHY_VALUES:
+        return False
+    return any(
+        os.getenv(var, "").strip().lower() in _TRUTHY_VALUES
+        for var in ("RENDER", "REQUIRE_PERSISTENT_DB", "DISABLE_DOCS")
+    )
 
 
 class MailerError(Exception):
@@ -205,6 +216,7 @@ class Mailer:
         text_body: str,
         html_body: str,
         log_fallback_msg: str,
+        redacted_fallback_msg: str,
     ) -> DeliveryTransport:
         mail_from = self._resolve_mail_from()
         resend_key = self._resolve_resend_key()
@@ -234,7 +246,10 @@ class Mailer:
             )
             return "smtp"
 
-        logger.info("%s", log_fallback_msg)
+        if _is_production_runtime():
+            logger.warning("%s", redacted_fallback_msg)
+        else:
+            logger.info("%s", log_fallback_msg)
         return "log"
 
     def send_password_reset_email(
@@ -270,6 +285,10 @@ class Mailer:
                 f"Password reset requested for {to_email} "
                 f"(no mail provider configured); reset link: {reset_url}"
             ),
+            redacted_fallback_msg=(
+                "Password reset email skipped: no mail provider configured in production "
+                "(reset token not logged)."
+            ),
         )
 
     def send_verification_email(
@@ -304,5 +323,9 @@ class Mailer:
             log_fallback_msg=(
                 f"Email verification requested for {to_email} "
                 f"(no mail provider configured); verification link: {verify_url}"
+            ),
+            redacted_fallback_msg=(
+                "Email verification skipped: no mail provider configured in production "
+                "(verification token not logged)."
             ),
         )

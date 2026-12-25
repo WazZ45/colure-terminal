@@ -24,14 +24,14 @@ Message = dict[str, Any]
 Receive = Callable[[], Awaitable[Message]]
 Send = Callable[[Message], Awaitable[None]]
 
-# Pragmatic CSP compatible with Google Fonts, inline <svg>, blob:/data: PNG previews
+# Pragmatic CSP compatible with self-hosted fonts, inline <svg>, blob:/data: PNG previews
 # & client-side CSV downloads, inline style attributes (skeleton bars/tooltips),
 # and same-origin /static/* scripts without requiring 'unsafe-inline' for scripts.
 DEFAULT_CSP_POLICY = (
     "default-src 'self'; "
     "script-src 'self'; "
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
-    "font-src 'self' https://fonts.gstatic.com data:; "
+    "style-src 'self' 'unsafe-inline'; "
+    "font-src 'self' data:; "
     "img-src 'self' data: blob:; "
     "connect-src 'self'; "
     "object-src 'none'; "

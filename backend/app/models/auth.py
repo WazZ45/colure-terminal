@@ -38,6 +38,7 @@ class RegisterRequest(BaseModel):
     guest_tickers: list[str] = Field(default_factory=list)
     lang: Literal["en", "tr"] = "en"
     theme: Literal["light", "dark"] = "light"
+    terms_accepted: bool = False
 
 
 class LoginRequest(BaseModel):

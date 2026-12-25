@@ -16,6 +16,7 @@ from typing import Callable
 import uuid
 import weakref
 
+from app.api.v1.legal_pages import CURRENT_LEGAL_VERSION
 from app.db.user_store import DuplicateEmailError, UserStore
 from app.models.auth import (
     AuthSessionResponse,
@@ -335,6 +336,11 @@ class AuthService:
         return raw_token
 
     def register(self, req: RegisterRequest, user_agent: str = "") -> tuple[AuthSessionResponse, str]:
+        if not req.terms_accepted:
+            raise AuthServiceError(
+                400,
+                "You must accept the Terms & Disclaimer and Privacy & KVKK Notice to create an account.",
+            )
         email = normalize_email(req.email)
         password = validate_password(req.password)
         display_name = normalize_display_name(req.display_name, email)
@@ -358,6 +364,7 @@ class AuthService:
                 has_password=True,
                 email_verified=False,
                 terms_accepted_at=now_iso,
+                legal_version=CURRENT_LEGAL_VERSION,
             )
         except DuplicateEmailError as exc:
             raise AuthServiceError(409, "An account with this email already exists.") from exc
@@ -672,6 +679,7 @@ class AuthService:
         lang: str = "en",
         theme: str = "light",
         user_agent: str = "",
+        terms_accepted: bool = False,
     ) -> tuple[AuthSessionResponse, str]:
         """Sign in an existing verified-email account or create a new passwordless-random account."""
         norm_email = normalize_email(email)
@@ -691,6 +699,9 @@ class AuthService:
             raw_token = self._issue_session(user_id, user_agent=user_agent)
             return self._build_session_response(existing), raw_token
 
+        if not terms_accepted:
+            raise AuthServiceError(400, "google_consent_required")
+
         norm_name = normalize_display_name(display_name, norm_email)
         user_id = str(uuid.uuid4())
         pw_hash = hash_password(secrets.token_urlsafe(32))
@@ -709,6 +720,7 @@ class AuthService:
                 email_verified=True,
                 email_verified_at=now_iso,
                 terms_accepted_at=now_iso,
+                legal_version=CURRENT_LEGAL_VERSION,
             )
         except DuplicateEmailError:
             # Handle rare concurrent callback for the same email gracefully

@@ -224,8 +224,10 @@ def _assert_security_headers(resp) -> None:
     csp = resp.headers.get("content-security-policy", "")
     assert "default-src 'self'" in csp
     assert "script-src 'self'" in csp
-    assert "https://fonts.googleapis.com" in csp
-    assert "https://fonts.gstatic.com" in csp
+    assert "style-src 'self' 'unsafe-inline'" in csp
+    assert "font-src 'self' data:" in csp
+    assert "https://fonts.googleapis.com" not in csp
+    assert "https://fonts.gstatic.com" not in csp
     assert "data:" in csp
     assert "blob:" in csp
     assert "frame-ancestors 'none'" in csp

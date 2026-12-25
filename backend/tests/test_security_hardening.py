@@ -316,7 +316,7 @@ def test_account_level_brute_force_lockout_ttl_and_reset(
         client = TestClient(app)
         reg = client.post(
             "/api/v1/auth/register",
-            json={"email": "victim@example.com", "password": "ValidPassword123!"},
+            json={"email": "victim@example.com", "password": "ValidPassword123!", "terms_accepted": True},
         )
         assert reg.status_code == 201
 
@@ -405,7 +405,7 @@ def test_change_password_and_logout_all_sessions(
         # Register on device A and login on device B
         assert device_a.post(
             "/api/v1/auth/register",
-            json={"email": "multi@example.com", "password": "InitialPass123!"},
+            json={"email": "multi@example.com", "password": "InitialPass123!", "terms_accepted": True},
         ).status_code == 201
         assert device_b.post(
             "/api/v1/auth/login",
@@ -490,7 +490,7 @@ def test_forgot_and_reset_password_flow_single_use_and_expiry(
 
         assert client.post(
             "/api/v1/auth/register",
-            json={"email": "resetme@example.com", "password": "OriginalPass123!"},
+            json={"email": "resetme@example.com", "password": "OriginalPass123!", "terms_accepted": True},
         ).status_code == 201
         assert other_device.post(
             "/api/v1/auth/login",
@@ -681,6 +681,35 @@ def test_mailer_log_resend_and_smtp_transports(
     assert "starttls" in smtp_events
     assert "login:smtp_user" in smtp_events
     assert "send:smtp@example.com" in smtp_events
+
+
+def test_mailer_redacts_tokens_and_emails_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.delenv("SMTP_HOST", raising=False)
+    monkeypatch.delenv("MAILER_LOG_TOKENS", raising=False)
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setenv("REQUIRE_PERSISTENT_DB", "1")
+
+    mailer = Mailer()
+    caplog.clear()
+    with caplog.at_level(logging.WARNING, logger="app.services.mailer"):
+        t_reset = mailer.send_password_reset_email(
+            to_email="private-user@example.com",
+            reset_token="secret_reset_tok_999",
+        )
+        t_verify = mailer.send_verification_email(
+            to_email="private-user@example.com",
+            verify_token="secret_verify_tok_888",
+        )
+    assert t_reset == "log"
+    assert t_verify == "log"
+    assert "secret_reset_tok_999" not in caplog.text
+    assert "secret_verify_tok_888" not in caplog.text
+    assert "private-user@example.com" not in caplog.text
+    assert "not logged" in caplog.text
 
 
 # ---------------------------------------------------------------------------

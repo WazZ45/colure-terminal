@@ -348,6 +348,7 @@ def google_oauth_start(
     next: str = Query(default="/"),
     lang: str = Query(default="en"),
     theme: str = Query(default="light"),
+    terms_accepted: bool = Query(default=False),
 ) -> RedirectResponse:
     safe_next = _sanitize_next_path(next)
     clean_lang = "tr" if lang.strip().lower() == "tr" else "en"
@@ -382,6 +383,7 @@ def google_oauth_start(
             "next": safe_next,
             "lang": clean_lang,
             "theme": clean_theme,
+            "terms_accepted": "1" if terms_accepted else "0",
         },
         resolve_oauth_state_secret(client_secret),
     )
@@ -462,13 +464,20 @@ def google_oauth_callback(
         logger.warning("Google OAuth callback failed: %s", exc)
         return _finish_redirect(_append_query_param(safe_next, "auth_error", "google_failed"))
 
-    _, raw_token = service.login_or_register_oauth_user(
-        email=user_info.email,
-        display_name=user_info.name,
-        lang=clean_lang,
-        theme=clean_theme,
-        user_agent=request.headers.get("user-agent", ""),
-    )
+    terms_accepted = str(cookie_data.get("terms_accepted", "")).strip() == "1"
+    try:
+        _, raw_token = service.login_or_register_oauth_user(
+            email=user_info.email,
+            display_name=user_info.name,
+            lang=clean_lang,
+            theme=clean_theme,
+            user_agent=request.headers.get("user-agent", ""),
+            terms_accepted=terms_accepted,
+        )
+    except AuthServiceError as exc:
+        if exc.detail == "google_consent_required":
+            return _finish_redirect(_append_query_param(safe_next, "auth_error", "google_consent_required"))
+        raise
     resp = _finish_redirect(_append_query_param(safe_next, "auth_provider", "google"))
     _set_session_cookie(resp, request, raw_token)
     return resp

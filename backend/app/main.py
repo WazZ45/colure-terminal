@@ -274,11 +274,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 
 class RevalidatingStaticFiles(StaticFiles):
-    """Force browsers to revalidate JS/CSS assets via ETag instead of heuristic caching."""
+    """Force browsers to revalidate JS/CSS assets via ETag and cache WOFF2 fonts immutably."""
 
     async def get_response(self, path: str, scope: dict) -> Response:
         response = await super().get_response(path, scope)
-        if path.lower().endswith((".js", ".css")):
+        low_path = path.lower()
+        if low_path.endswith(".woff2"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        elif low_path.endswith((".js", ".css")):
             response.headers["Cache-Control"] = "no-cache"
         return response
 

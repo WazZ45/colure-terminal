@@ -48,6 +48,9 @@ def test_legal_pages_return_crawlable_html_en_and_tr(
     assert f'href="/{path.lstrip("/")}?lang=tr"' in body
     assert 'href="/?lang=' in body
     assert "contact@colureterminal.com" in body
+    assert 'href="/static/css/fonts.css"' in body
+    assert "fonts.googleapis.com" not in body
+    assert "fonts.gstatic.com" not in body
     assert "<script" not in body.lower()
 
 
@@ -69,6 +72,7 @@ def test_legal_pages_respect_contact_email_and_public_base_url_env(
 ) -> None:
     monkeypatch.setenv("CONTACT_EMAIL", "legal@example-colureterminal.com")
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://analytics.colure.example/")
+    monkeypatch.setenv("DATA_CONTROLLER_NAME", "Example Controller")
 
     client = TestClient(app)
     resp = client.get("/privacy?lang=en")
@@ -77,6 +81,7 @@ def test_legal_pages_respect_contact_email_and_public_base_url_env(
     assert "legal@example-colureterminal.com" in resp.text
     assert 'href="mailto:legal@example-colureterminal.com"' in resp.text
     assert '<link rel="canonical" href="https://analytics.colure.example/privacy"' in resp.text
+    assert "Example Controller" in resp.text
 
 
 def test_legal_pages_escape_env_values_against_html_injection(
@@ -84,40 +89,58 @@ def test_legal_pages_escape_env_values_against_html_injection(
 ) -> None:
     monkeypatch.setenv("CONTACT_EMAIL", 'evil@x.com"><script>alert(1)</script>')
     monkeypatch.setenv("PUBLIC_BASE_URL", 'https://colureterminal.com/"><img src=x>')
+    monkeypatch.setenv("DATA_CONTROLLER_NAME", '<b>Evil</b><script>alert(2)</script>')
 
     client = TestClient(app)
     resp = client.get("/privacy")
 
     assert resp.status_code == 200
     assert "<script>alert(1)</script>" not in resp.text
+    assert "<script>alert(2)</script>" not in resp.text
+    assert "<b>Evil</b>" not in resp.text
     assert "<img src=x>" not in resp.text
 
 
-def test_privacy_page_discloses_kvkk_controller_and_cross_border_transfer() -> None:
+def test_privacy_page_discloses_kvkk_controller_and_cross_border_transfer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("DATA_CONTROLLER_NAME", raising=False)
     client = TestClient(app)
 
     en_body = client.get("/privacy?lang=en").text
     assert "Data Controller" in en_body
+    assert "Muhammet Mehmet Sağlam" in en_body
     assert "KVKK Article 10" in en_body
     assert "KVKK Article 11" in en_body
     assert "KVKK Article 9" in en_body
     assert "GDPR" in en_body
+    assert "Cloudflare" in en_body
     assert "Render" in en_body
     assert "Neon PostgreSQL" in en_body
-    assert "AWS" in en_body
-    assert "Google Fonts" in en_body
+    assert "US West 2" in en_body
+    assert "Google OAuth" in en_body
+    assert "30 days" in en_body
+    assert "24 hours" in en_body
+    assert "fonts.googleapis.com" not in en_body
+    assert "fonts.gstatic.com" not in en_body
     assert "TLS" in en_body
 
     tr_body = client.get("/privacy?lang=tr").text
     assert "Veri Sorumlusu" in tr_body
+    assert "Muhammet Mehmet Sağlam" in tr_body
     assert "KVKK Madde 10" in tr_body
     assert "KVKK Madde 9" in tr_body
     assert "KVKK Madde 11" in tr_body
     assert "GDPR" in tr_body
+    assert "Cloudflare" in tr_body
     assert "Render" in tr_body
     assert "Neon PostgreSQL" in tr_body
-    assert "AWS" in tr_body
-    assert "Google Fonts" in tr_body
+    assert "US West 2" in tr_body
+    assert "Google OAuth" in tr_body
+    assert "30 gün" in tr_body
+    assert "24 saat" in tr_body
+    assert "fonts.googleapis.com" not in tr_body
+    assert "fonts.gstatic.com" not in tr_body
 
 
 def test_terms_page_contains_spk_sec_disclaimer_and_valuation_ratios() -> None:
@@ -129,6 +152,9 @@ def test_terms_page_contains_spk_sec_disclaimer_and_valuation_ratios() -> None:
     assert "Rich / Fair / Cheap" in en_body
     assert "not" in en_body.lower() and "investment" in en_body.lower()
     assert "Black-Scholes" in en_body
+    assert "18" in en_body
+    assert "Republic of Türkiye" in en_body
+    assert "Muhammet Mehmet Sağlam" not in en_body
 
     tr_body = client.get("/terms?lang=tr").text
     assert "SPK" in tr_body
@@ -136,6 +162,9 @@ def test_terms_page_contains_spk_sec_disclaimer_and_valuation_ratios() -> None:
     assert "Pahalı / Adil / Ucuz" in tr_body
     assert "Rich / Fair / Cheap" in tr_body
     assert "yatırım" in tr_body.lower()
+    assert "18" in tr_body
+    assert "Türkiye Cumhuriyeti" in tr_body
+    assert "Muhammet Mehmet Sağlam" not in tr_body
 
 
 def test_cookies_page_contains_public_data_attribution_and_session_cookie_notice() -> None:
@@ -143,15 +172,23 @@ def test_cookies_page_contains_public_data_attribution_and_session_cookie_notice
 
     en_body = client.get("/cookies?lang=en").text
     assert "HttpOnly" in en_body
+    assert "catalyst_session" in en_body
+    assert "colure_oauth_state" in en_body
     assert "SEC EDGAR" in en_body
     assert "FRED" in en_body
-    assert "Google Fonts" in en_body
+    assert "self-hosted" in en_body.lower()
+    assert "fonts.googleapis.com" not in en_body
+    assert "Muhammet Mehmet Sağlam" not in en_body
 
     tr_body = client.get("/cookies?lang=tr").text
     assert "HttpOnly" in tr_body
+    assert "catalyst_session" in tr_body
+    assert "colure_oauth_state" in tr_body
     assert "SEC EDGAR" in tr_body
     assert "FRED" in tr_body
-    assert "Google Fonts" in tr_body
+    assert "self-hosted" in tr_body.lower()
+    assert "fonts.googleapis.com" not in tr_body
+    assert "Muhammet Mehmet Sağlam" not in tr_body
 
 
 # ---------------------------------------------------------------------------
@@ -247,8 +284,22 @@ def test_index_html_has_registration_consent_and_direct_legal_links() -> None:
     assert 'data-i18n="legal.privacy_p0"' in index_html
     assert 'data-i18n="legal.privacy_h4"' in index_html
     assert 'data-i18n="legal.privacy_p4"' in index_html
+    assert 'data-i18n="legal.terms_h4"' in index_html
     assert 'id="legal-standalone-link"' in index_html
     assert 'contact@colureterminal.com' in index_html
+    assert "fonts.googleapis.com" not in index_html
+    assert "fonts.gstatic.com" not in index_html
+
+    # Controller name appears ONLY inside #legal-panel-privacy in index.html
+    privacy_match = re.search(
+        r'<div id="legal-panel-privacy"[^>]*>(.*?)</div>\s*<div id="legal-panel-cookies"',
+        index_html,
+        flags=re.DOTALL,
+    )
+    assert privacy_match is not None
+    assert "Muhammet Mehmet Sağlam" in privacy_match.group(1)
+    index_without_privacy = index_html.replace(privacy_match.group(1), "")
+    assert "Muhammet Mehmet Sağlam" not in index_without_privacy
 
 
 def test_legal_js_wires_capture_phase_registration_consent_validation() -> None:
@@ -306,6 +357,9 @@ def test_i18n_en_tr_exact_key_parity_and_legal_keys() -> None:
         "auth.legal_suffix",
         "legal.terms_h1",
         "legal.terms_p1",
+        "legal.terms_h4",
+        "legal.terms_p4",
+        "auth.err_google_consent_required",
         "legal.privacy_h0",
         "legal.privacy_p0",
         "legal.privacy_h1",

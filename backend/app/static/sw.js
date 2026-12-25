@@ -38,7 +38,7 @@ function isCacheFirstAsset(url) {
   if (url.pathname === "/static/bundle.css" && url.searchParams.has("v")) {
     return true;
   }
-  if (url.pathname.startsWith("/static/icons/")) {
+  if (url.pathname.startsWith("/static/icons/") || url.pathname.startsWith("/static/fonts/")) {
     return true;
   }
   return false;

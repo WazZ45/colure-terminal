@@ -67,6 +67,7 @@ _USER_MIGRATION_COLUMNS: tuple[tuple[str, str], ...] = (
     ("email_verified", "INTEGER NOT NULL DEFAULT 0"),
     ("email_verified_at", "TEXT"),
     ("terms_accepted_at", "TEXT"),
+    ("legal_version", "TEXT"),
 )
 
 
@@ -82,6 +83,7 @@ _SCHEMA_STATEMENTS: tuple[str, ...] = (
         email_verified INTEGER NOT NULL DEFAULT 0,
         email_verified_at TEXT,
         terms_accepted_at TEXT,
+        legal_version TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         last_login_at TEXT
@@ -326,6 +328,7 @@ class UserStore:
         email_verified: bool = False,
         email_verified_at: str | None = None,
         terms_accepted_at: str | None = None,
+        legal_version: str | None = None,
     ) -> dict[str, Any]:
         default_wl_id = str(uuid.uuid4())
         has_pwd_int = 1 if has_password else 0
@@ -337,10 +340,11 @@ class UserStore:
                     """
                     INSERT INTO users (
                         id, email, password_hash, display_name,
-                        auth_provider, has_password, email_verified, email_verified_at, terms_accepted_at,
+                        auth_provider, has_password, email_verified, email_verified_at,
+                        terms_accepted_at, legal_version,
                         created_at, updated_at, last_login_at
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         user_id,
@@ -352,6 +356,7 @@ class UserStore:
                         verified_int,
                         email_verified_at,
                         terms_accepted_at,
+                        legal_version,
                         now_iso,
                         now_iso,
                         now_iso,
@@ -387,6 +392,7 @@ class UserStore:
             "email_verified": bool(email_verified),
             "email_verified_at": email_verified_at,
             "terms_accepted_at": terms_accepted_at,
+            "legal_version": legal_version,
             "created_at": now_iso,
             "updated_at": now_iso,
             "last_login_at": now_iso,
@@ -399,7 +405,8 @@ class UserStore:
                 """
                 SELECT
                     id, email, password_hash, display_name,
-                    auth_provider, has_password, email_verified, email_verified_at, terms_accepted_at,
+                    auth_provider, has_password, email_verified, email_verified_at,
+                    terms_accepted_at, legal_version,
                     created_at, updated_at, last_login_at
                 FROM users
                 WHERE email = ?
@@ -415,7 +422,8 @@ class UserStore:
                 """
                 SELECT
                     id, email, password_hash, display_name,
-                    auth_provider, has_password, email_verified, email_verified_at, terms_accepted_at,
+                    auth_provider, has_password, email_verified, email_verified_at,
+                    terms_accepted_at, legal_version,
                     created_at, updated_at, last_login_at
                 FROM users
                 WHERE id = ?
@@ -492,6 +500,7 @@ class UserStore:
                     u.email_verified,
                     u.email_verified_at,
                     u.terms_accepted_at,
+                    u.legal_version,
                     u.created_at
                 FROM sessions s
                 JOIN users u ON u.id = s.user_id
@@ -1417,7 +1426,8 @@ class UserStore:
                 """
                 SELECT
                     id, email, display_name,
-                    auth_provider, has_password, email_verified, email_verified_at, terms_accepted_at,
+                    auth_provider, has_password, email_verified, email_verified_at,
+                    terms_accepted_at, legal_version,
                     created_at, updated_at, last_login_at
                 FROM users
                 WHERE id = ?
@@ -1503,6 +1513,7 @@ class UserStore:
                     "email_verified": bool(user_row.get("email_verified", 0)),
                     "email_verified_at": user_row.get("email_verified_at"),
                     "terms_accepted_at": user_row.get("terms_accepted_at"),
+                    "legal_version": user_row.get("legal_version"),
                     "created_at": str(user_row["created_at"]),
                     "updated_at": str(user_row["updated_at"]),
                     "last_login_at": user_row.get("last_login_at"),

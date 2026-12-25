@@ -16,6 +16,8 @@ LangCode = Literal["en", "tr"]
 
 DEFAULT_CONTACT_EMAIL = "contact@colureterminal.com"
 DEFAULT_PUBLIC_BASE_URL = "https://colureterminal.com"
+DEFAULT_DATA_CONTROLLER = "Muhammet Mehmet Sağlam (Colure)"
+CURRENT_LEGAL_VERSION = "2026-12-25"
 
 _FAVICON_DATA_URI = (
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
@@ -34,6 +36,10 @@ def _get_public_base_url() -> str:
     return raw.rstrip("/")
 
 
+def _get_data_controller() -> str:
+    return os.getenv("DATA_CONTROLLER_NAME", "").strip() or DEFAULT_DATA_CONTROLLER
+
+
 def _normalize_lang(lang: str | None) -> LangCode:
     return "tr" if (lang or "").strip().lower() == "tr" else "en"
 
@@ -43,9 +49,11 @@ def _build_page_content(
     lang: LangCode,
     contact_email: str,
     base_url: str,
+    data_controller: str,
 ) -> dict[str, object]:
     esc_email = html.escape(contact_email, quote=True)
     esc_base = html.escape(base_url, quote=True)
+    esc_controller = html.escape(data_controller, quote=True)
     mailto_link = f'<a href="mailto:{esc_email}">{esc_email}</a>'
 
     if lang == "tr":
@@ -54,7 +62,7 @@ def _build_page_content(
             "privacy": "Gizlilik &amp; KVKK",
             "cookies": "Çerezler &amp; Veri",
             "back": "← Platforma Dön",
-            "updated": "Son güncelleme: Aralık 2026",
+            "updated": f"Son güncelleme: 25 Aralık 2026 (v{CURRENT_LEGAL_VERSION})",
             "footer_note": "Colure — Bilanço ve Makro Analiz Platformu · Yalnızca bilgilendirme amaçlıdır.",
             "contact_label": "İletişim",
         }
@@ -64,13 +72,14 @@ def _build_page_content(
                 "title": "Kullanım Koşulları ve Yasal Uyarı — Colure",
                 "description": (
                     "Colure kullanım koşulları, SPK ve SEC yatırım tavsiyesi değildir uyarısı, "
-                    "veri doğruluğu ve sorumluluk sınırı."
+                    "veri doğruluğu, yaş sınırı, uygulanacak hukuk ve sorumluluk sınırı."
                 ),
                 "eyebrow": "YASAL UYARI &amp; KOŞULLAR",
                 "heading": "Kullanım Koşulları ve Yasal Uyarı",
                 "lead": (
-                    "Colure’da sunulan tüm bilanço istatistikleri, opsiyon beklenti oranları ve makroekonomik "
-                    "analizler yalnızca tarihsel ve istatistiksel bilgi amaçlıdır."
+                    "Colure ücretsiz olarak sunulan bir araştırma ve analiz platformudur; tüm bilanço "
+                    "istatistikleri, opsiyon beklenti oranları ve makroekonomik analizler yalnızca tarihsel "
+                    "ve istatistiksel bilgi amaçlıdır."
                 ),
                 "sections": [
                     (
@@ -79,7 +88,7 @@ def _build_page_content(
                             "Colure; geçmiş bilanço tepkileri, makroekonomik olay çalışmaları, "
                             "beklenen/gerçekleşen hareket oranları (<em>Pahalı / Adil / Ucuz</em> — "
                             "<em>Rich / Fair / Cheap</em>) ve teorik Black-Scholes opsiyon modellerini yalnızca "
-                            "tarihsel, istatistiksel ve eğitimsel araştırma aracı olarak sunar. "
+                            "ücretsiz, tarihsel, istatistiksel ve eğitimsel araştırma aracı olarak sunar. "
                             "Bu sitede yer alan hiçbir içerik, Sermaye Piyasası Kurulu (SPK) mevzuatı veya "
                             "ABD Menkul Kıymetler ve Borsa Komisyonu (SEC) düzenlemeleri kapsamında yatırım "
                             "danışmanlığı, alım-satım tavsiyesi, hukuki veya vergi danışmanlığı niteliği taşımaz."
@@ -105,6 +114,22 @@ def _build_page_content(
                         ),
                     ),
                     (
+                        "Yaş Sınırı ve Ehliyet (18+)",
+                        (
+                            "Colure, 18 yaşını doldurmuş (veya bulunduğu ülkede yasal reşitlik yaşına ulaşmış) "
+                            "bireylerin kullanımına yöneliktir. Platformu kullanarak veya hesap oluşturarak "
+                            "bu yaş şartını sağladığınızı beyan etmiş olursunuz."
+                        ),
+                    ),
+                    (
+                        "Uygulanacak Hukuk ve Yetki",
+                        (
+                            "İşbu Kullanım Koşulları, yürürlükteki emredici tüketici ve kişisel verilerin "
+                            "korunması hükümleri saklı kalmak kaydıyla Türkiye Cumhuriyeti kanunlarına tabidir. "
+                            "Doğabilecek uyuşmazlıklarda Türkiye Cumhuriyeti mahkemeleri ve icra daireleri yetkilidir."
+                        ),
+                    ),
+                    (
                         "İletişim",
                         (
                             f"Kullanım koşulları veya yasal bildirimler hakkında bizimle {mailto_link} "
@@ -119,64 +144,84 @@ def _build_page_content(
                 "title": "Gizlilik Politikası ve KVKK Aydınlatma Metni — Colure",
                 "description": (
                     "Colure 6698 sayılı KVKK Madde 10 aydınlatma metni, veri sorumlusu iletişimi, "
-                    "yurt dışına veri aktarımı (KVKK Madde 9 / GDPR) ve veri sahibi hakları."
+                    "saklama süreleri, yurt dışına veri aktarımı (KVKK Madde 9 / GDPR) ve veri sahibi hakları."
                 ),
                 "eyebrow": "GİZLİLİK &amp; KVKK AYDINLATMA METNİ",
                 "heading": "Gizlilik Politikası ve KVKK Aydınlatma Metni",
                 "lead": (
                     "6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) Madde 10 ve Avrupa Birliği Genel "
-                    "Veri Koruma Tüzüğü (GDPR) kapsamında kişisel verilerinizin nasıl işlendiğini açıklar."
+                    "Veri Koruma Tüzüğü (GDPR) kapsamında kişisel verilerinizin nasıl işlendiğini, "
+                    "saklandığını ve korunduğunu açıklar."
                 ),
                 "sections": [
                     (
                         "Veri Sorumlusu ve İletişim (KVKK Madde 10)",
                         (
-                            f"Veri Sorumlusu: <strong>Colure</strong> ({esc_base}). "
+                            f"Veri Sorumlusu: <strong>{esc_controller}</strong> ({esc_base}). "
                             f"6698 sayılı KVKK’nın 10. ve 11. maddeleri ile GDPR kapsamındaki tüm bilgi, erişim, "
-                            f"düzeltme, dışa aktarma ve silme taleplerinizi doğrudan {mailto_link} e-posta "
-                            "adresine iletebilirsiniz."
+                            f"düzeltme, dışa aktarma, itiraz ve silme taleplerinizi doğrudan {mailto_link} e-posta "
+                            "adresine iletebilirsiniz. Başvurularınız yasal süre olan en geç 30 gün içinde yanıtlanır."
                         ),
                     ),
                     (
-                        "Hangi Kişisel Verileri İşliyoruz?",
+                        "İşlenen Kişisel Veri Kategorileri ve Toplama Yöntemi",
                         (
-                            "Colure’u hesap açmadan misafir olarak kullanabilirsiniz. Kendi isteğinizle hesap "
-                            "oluşturduğunuzda yalnızca e-posta adresiniz, isteğe bağlı görünen adınız, güvenli "
-                            "tek yönlü karma (hash) ile saklanan parolanız, tema/dil tercihleriniz, izleme "
-                            "listeleriniz ve kişisel tez notlarınız saklanır. Şifreler asla düz metin olarak "
-                            "tutulmaz."
+                            "Colure’u hesap açmadan misafir olarak kullanabilirsiniz. Hesap oluşturduğunuzda "
+                            "elektronik ortamda (form girişi, tercih ettiyseniz Google OAuth yetkilendirmesi ve "
+                            "otomatik oturum/güvenlik mekanizmaları aracılığıyla) şu veriler işlenir: "
+                            "<strong>kimlik/iletişim verileri</strong> (e-posta adresi, isteğe bağlı görünen ad, "
+                            "<code>scrypt</code> ile tek yönlü karmalanmış parola, yasal onay zaman damgası ve "
+                            "sözleşme sürümü <code>legal_version</code>), <strong>tercih ve kullanıcı içeriği</strong> "
+                            "(tema/dil tercihi, izleme listeleri, kişisel tez notları) ve <strong>işlem güvenliği verileri</strong> "
+                            "(oturum <code>user_agent</code> bilgisi, hız sınırlama için yalnızca bellekte tutulan "
+                            "geçici IP adresi ve Cloudflare uç güvenlik kayıtları). Parolalar asla düz metin olarak saklanmaz."
                         ),
                     ),
                     (
-                        "İşleme Amacı, Hukuki Sebep ve Saklama Süresi",
+                        "İşleme Amacı, Hukuki Sebep ve Saklama Süreleri",
                         (
-                            "Hesap verileriniz yalnızca kimlik doğrulama, oturum güvenliği ve tercih/izleme "
-                            "listelerinizin cihazlar arasında eşitlenmesi amacıyla (hizmet sözleşmesinin ifası ve "
-                            "açık rızanız kapsamında) işlenir. Kişisel verileriniz satılmaz, üçüncü taraf reklam "
-                            "izleyicileri çalıştırılmaz ve pazarlama e-postası gönderilmez. Veriler yalnızca "
-                            "hesabınız aktif olduğu sürece saklanır."
+                            "Verileriniz yalnızca kimlik doğrulama, oturum güvenliği, kötüye kullanım/hız sınırlama "
+                            "koruması ve tercih/izleme listelerinizin cihazlar arasında eşitlenmesi amacıyla "
+                            "(KVKK m. 5/2-c hizmet sözleşmesinin ifası, m. 5/2-f meşru menfaat ve gereken hallerde "
+                            "açık rızanız; GDPR Madde 6(1)(b) ve 6(1)(f) kapsamında) işlenir. Kişisel verileriniz "
+                            "satılmaz, reklam izleyicisi çalıştırılmaz, pazarlama e-postası gönderilmez ve üçüncü "
+                            "taraf web analizi yapılmaz. <strong>Somut saklama süreleri:</strong> hesap bilgileri, "
+                            "tercihler, izleme listeleri ve notlar hesabınız aktif olduğu sürece (hesap silindiğinde "
+                            "<code>ON DELETE CASCADE</code> ile anında ve kalıcı olarak silinir); oturum kayıtları en "
+                            "fazla 30 gün (veya çıkış yapıldığında derhal); şifre sıfırlama tokenları 30 dakika "
+                            "(tek kullanımlık, SHA-256 karmalı); e-posta doğrulama tokenları 24 saat (tek kullanımlık, "
+                            "SHA-256 karmalı); hız sınırlama IP sayaçları diske veya veritabanına yazılmadan yalnızca "
+                            "bellekte en fazla 60 saniye tutulur."
                         ),
                     ),
                     (
                         "Yurt Dışına Veri Aktarımı (KVKK Madde 9 / GDPR)",
                         (
-                            "Hesap verileriniz, oturum kayıtlarınız ve uygulama altyapımız uluslararası bulut "
-                            "hizmet sağlayıcıları üzerinde işlenebilir ve barındırılabilir: uygulama sunumu için "
-                            "<strong>Render</strong>, yönetilen veritabanı ve bulut altyapısı için "
-                            "<strong>Neon PostgreSQL / AWS</strong> ve arayüz yazı tipleri için "
-                            "<strong>Google Fonts</strong>. Bu aktarımlar; aktarım sırasında TLS şifreleme, "
-                            "şifreli depolama, tek yönlü parola karmalama ve sıkı erişim kontrolleri gibi uygun "
-                            "teknik ve idari güvenlik önlemleri altında gerçekleştirilir."
+                            "Hesap verileriniz, oturum kayıtlarınız ve uygulama trafiğiniz uluslararası altyapı "
+                            "sağlayıcıları üzerinden işlenebilir ve barındırılabilir: DNS, HTTPS/TLS sonlandırma, "
+                            "DDoS/WAF uç koruması ve <code>contact@colureterminal.com</code> e-posta yönlendirmesi "
+                            "için <strong>Cloudflare</strong>; bulut uygulama barındırma için <strong>Render</strong>; "
+                            "yönetilen veritabanı barındırma için <strong>Neon PostgreSQL / AWS "
+                            "(US West 2 — Oregon, ABD)</strong>; yalnızca “Google ile Devam Et” seçeneğini "
+                            "kullandığınızda kimlik doğrulama için <strong>Google LLC (Google OAuth 2.0)</strong>; "
+                            "ve yalnızca şifre sıfırlama/e-posta doğrulama iletileri gönderildiğinde isteğe bağlı "
+                            "e-posta sağlayıcısı (<strong>Resend</strong> veya yapılandırılan SMTP sunucusu). "
+                            "Arayüz yazı tipleri doğrudan Colure sunucusundan sunulur (harici font CDN isteği yapılmaz). "
+                            "Bu aktarımlar aktarım sırasında TLS (Full strict) şifreleme, şifreli depolama, tuzlanmış "
+                            "<code>scrypt</code> parola karmalama, <code>HttpOnly</code> çerezler ve sıkı erişim "
+                            "kontrolleri gibi teknik ve idari güvenlik önlemleri altında yürütülür."
                         ),
                     ),
                     (
                         "KVKK Madde 11 ve GDPR Kapsamındaki Haklarınız",
                         (
                             "İlgili kişi olarak kişisel verilerinizin işlenip işlenmediğini öğrenme, işlenmişse "
-                            "bilgi talep etme, düzeltilmesini veya kalıcı olarak silinmesini isteme ve verilerinizi "
-                            "taşınabilir biçimde alma hakkına sahipsiniz. Giriş yapmış kullanıcılar sağ üstteki "
-                            "hesap menüsünden verilerini JSON olarak indirebilir veya hesaplarını kalıcı olarak "
-                            f"silebilir; ayrıca her zaman {mailto_link} adresinden bize ulaşabilirsiniz."
+                            "bilgi talep etme, düzeltilmesini, işlenmesine itiraz edilmesini veya kalıcı olarak "
+                            "silinmesini isteme ve verilerinizi taşınabilir biçimde alma hakkına sahipsiniz. "
+                            "Giriş yapmış kullanıcılar sağ üstteki hesap menüsünden verilerini JSON olarak indirebilir "
+                            f"veya hesaplarını kalıcı olarak silebilir; ayrıca her zaman {mailto_link} adresinden "
+                            "bize ulaşabilirsiniz. Gerekli gördüğünüzde Kişisel Verileri Koruma Kurumu’na (KVKK) "
+                            "veya bulunduğunuz AB ülkesindeki denetleyici otoriteye şikâyette bulunma hakkınız saklıdır."
                         ),
                     ),
                 ],
@@ -185,22 +230,25 @@ def _build_page_content(
             "nav": nav_labels,
             "title": "Çerez Politikası ve Veri Kaynakları — Colure",
             "description": (
-                "Colure zorunlu oturum çerezi, tarayıcı yerel belleği ve SEC EDGAR / FRED "
-                "kamuya açık veri kaynakları bildirimi."
+                "Colure zorunlu çerezleri, yerel yazı tipi (self-host) kullanımı, Cloudflare güvenlik "
+                "katmanı ve SEC EDGAR / FRED kamuya açık veri kaynakları bildirimi."
             ),
             "eyebrow": "ÇEREZLER &amp; VERİ KAYNAKLARI",
             "heading": "Çerez Politikası ve Kamuya Açık Veri Kaynakları",
             "lead": (
-                "Colure gizlilik odaklı bir mimari benimser: reklam çerezi, analiz takipçisi veya "
-                "üçüncü taraf izleme betiği kullanılmaz."
+                "Colure gizlilik odaklı bir mimari benimser: reklam çerezi, web analizi takipçisi, "
+                "harici font CDN isteği veya üçüncü taraf izleme betiği kullanılmaz."
             ),
             "sections": [
                 (
-                    "Yalnızca Zorunlu Oturum Çerezi",
+                    "Yalnızca Zorunlu Birinci Taraf Çerezler",
                     (
-                        "Hesabınıza giriş yaptığınızda Colure, oturumunuzu güvenli biçimde sürdürmek amacıyla "
-                        "yalnızca tek bir birinci taraf, <code>HttpOnly</code> oturum çerezi yerleştirir. "
-                        "Reklam çerezleri, pazarlama pikselleri veya siteler arası izleme betikleri kullanılmaz."
+                        "Colure en fazla iki adet birinci taraf, <code>HttpOnly</code> ve "
+                        "<code>SameSite=Lax</code> çerez kullanır: (1) <strong><code>catalyst_session</code></strong> "
+                        "(yalnızca giriş yaptığınızda oturumunuzu güvenli biçimde sürdürmek için; HTTPS üzerinde "
+                        "<code>Secure</code>, en fazla 30 gün) ve (2) <strong><code>colure_oauth_state</code></strong> "
+                        "(yalnızca Google OAuth ile giriş sırasında CSRF koruması için geçici 10 dakikalık çerez). "
+                        "Reklam çerezleri, pazarlama pikselleri, analiz takipçileri veya siteler arası izleme betikleri kullanılmaz."
                     ),
                 ),
                 (
@@ -212,13 +260,20 @@ def _build_page_content(
                     ),
                 ),
                 (
+                    "Yerel Yazı Tipleri (Self-Hosted) ve Uç Güvenlik",
+                    (
+                        "Arayüz yazı tipleri doğrudan Colure sunucusundan (self-hosted) sunulur; tarayıcınız "
+                        "harici bir yazı tipi CDN’ine istek göndermez. <strong>Cloudflare</strong> yalnızca "
+                        "DNS, HTTPS/TLS ve DDoS/WAF uç güvenliği sağlar; Cloudflare Web Analytics kapalıdır."
+                    ),
+                ),
+                (
                     "Kamuya Açık Veri Kaynakları ve Atıflar",
                     (
                         "Colure aşağıdaki kamuya açık kaynaklardan ve resmi bildirimlerden yararlanır: "
                         "<strong>SEC EDGAR</strong> (ABD Menkul Kıymetler ve Borsa Komisyonu 10-Q, 10-K ve "
                         "8-K şirket bildirimleri), <strong>FRED</strong> (Federal Reserve Economic Data kamuya "
-                        "açık makroekonomik serileri) ve halka açık piyasa fiyat/opsiyon veri akışları. "
-                        "Arayüz tipografisi <strong>Google Fonts</strong> üzerinden yüklenir."
+                        "açık makroekonomik serileri) ve halka açık piyasa fiyat/opsiyon veri akışları."
                     ),
                 ),
                 (
@@ -234,7 +289,7 @@ def _build_page_content(
         "privacy": "Privacy &amp; KVKK",
         "cookies": "Cookies &amp; Data",
         "back": "← Back to App",
-        "updated": "Last updated: December 2026",
+        "updated": f"Last updated: December 25, 2026 (v{CURRENT_LEGAL_VERSION})",
         "footer_note": "Colure — Institutional Earnings &amp; Macro Analytics · Informational analytics only.",
         "contact_label": "Contact",
     }
@@ -244,13 +299,13 @@ def _build_page_content(
             "title": "Terms of Use & Disclaimer — Colure",
             "description": (
                 "Colure Terms of Use, SEC & SPK no-investment-advice disclaimer, market data accuracy, "
-                "and limitation of liability."
+                "18+ eligibility, governing law, and limitation of liability."
             ),
             "eyebrow": "LEGAL NOTICE &amp; TERMS",
             "heading": "Terms of Use &amp; Disclaimer",
             "lead": (
-                "All earnings statistics, options pricing ratios, and macroeconomic event studies on Colure "
-                "are purely historical and statistical informational tools."
+                "Colure is a free informational and research analytics platform. All earnings statistics, "
+                "options pricing ratios, and macroeconomic event studies are purely historical and statistical tools."
             ),
             "sections": [
                 (
@@ -258,7 +313,7 @@ def _build_page_content(
                     (
                         "Colure provides historical earnings statistics, macroeconomic event studies, "
                         "implied vs. realized move ratios (<em>Rich / Fair / Cheap</em>), and theoretical "
-                        "Black-Scholes options models strictly as purely historical and statistical "
+                        "Black-Scholes options models strictly as free, purely historical and statistical "
                         "informational and educational research tools. Nothing on this site constitutes "
                         "investment, legal, or tax advice, nor a recommendation to buy, sell, or hold any "
                         "security or derivative under U.S. Securities and Exchange Commission (SEC) regulations "
@@ -284,6 +339,23 @@ def _build_page_content(
                     ),
                 ),
                 (
+                    "Eligibility (18+)",
+                    (
+                        "Colure is intended for individuals aged 18 or older (or the legal age of majority in "
+                        "your jurisdiction). By using the service or creating an account, you represent that "
+                        "you meet this requirement."
+                    ),
+                ),
+                (
+                    "Governing Law",
+                    (
+                        "These Terms are governed by the laws of the Republic of Türkiye, without prejudice "
+                        "to any mandatory consumer or data protection rights available to you under applicable "
+                        "law. Disputes shall be subject to the competent courts and enforcement offices of the "
+                        "Republic of Türkiye."
+                    ),
+                ),
+                (
                     "Contact",
                     f"Questions regarding these Terms or legal notices may be directed to {mailto_link} ({esc_base}).",
                 ),
@@ -294,53 +366,72 @@ def _build_page_content(
             "nav": nav_labels,
             "title": "Privacy Policy & KVKK Notice — Colure",
             "description": (
-                "Colure Privacy Policy, KVKK Article 10 Data Controller disclosure, cross-border data "
-                "transfer notice (KVKK Article 9 / GDPR), and user rights."
+                "Colure Privacy Policy, KVKK Article 10 Data Controller disclosure, retention periods, "
+                "cross-border data transfer notice (KVKK Article 9 / GDPR), and user rights."
             ),
             "eyebrow": "PRIVACY POLICY &amp; KVKK / GDPR",
             "heading": "Privacy Policy &amp; Data Protection Notice",
             "lead": (
-                "Information on how Colure collects, processes, protects, and transfers personal data under "
-                "Turkish Law No. 6698 (KVKK Article 10 &amp; Article 11) and GDPR."
+                "Information on how Colure collects, processes, retains, protects, and transfers personal "
+                "data under Turkish Law No. 6698 (KVKK Article 10 &amp; Article 11) and GDPR."
             ),
             "sections": [
                 (
                     "Data Controller &amp; Contact (KVKK Article 10)",
                     (
-                        f"Data Controller: <strong>Colure</strong> ({esc_base}). "
+                        f"Data Controller: <strong>{esc_controller}</strong> ({esc_base}). "
                         f"For any inquiries or requests under Turkish Law No. 6698 (KVKK Article 10 &amp; "
-                        f"Article 11) or GDPR — including access, correction, export, or deletion requests — "
-                        f"contact our Data Controller directly at {mailto_link}."
+                        f"Article 11) or GDPR — including access, correction, export, objection, or deletion "
+                        f"requests — contact our Data Controller directly at {mailto_link}. Requests are "
+                        "answered within 30 days."
                     ),
                 ),
                 (
-                    "What Data We Collect",
+                    "Personal Data Categories &amp; Collection Method",
                     (
                         "You can browse Colure as a guest without creating an account. When you voluntarily "
-                        "register, we store your email address, optional display name, securely hashed password, "
-                        "theme/language preferences, watchlists, and personal thesis notes. Passwords are never "
+                        "register, we collect electronically via your input, Google OAuth authorization (if "
+                        "chosen), and automated security/session mechanisms: <strong>account identity &amp; "
+                        "contact data</strong> (email address, optional display name, <code>scrypt</code>-hashed "
+                        "password, legal consent timestamp and <code>legal_version</code>), <strong>preferences "
+                        "&amp; user content</strong> (theme, language, watchlists, personal thesis notes), and "
+                        "<strong>security data</strong> (session <code>user_agent</code>, transient in-memory "
+                        "IP address for rate limiting, and Cloudflare edge security logs). Passwords are never "
                         "stored in plain text."
                     ),
                 ),
                 (
-                    "Why We Process It &amp; Retention",
+                    "Purpose, Legal Basis &amp; Retention Periods",
                     (
-                        "Your account data is processed solely to authenticate your session and synchronize "
-                        "your preferences, watchlists, and notes across devices. We do not sell your personal "
-                        "data, run third-party advertising trackers, or send marketing emails. Account data is "
-                        "retained only while your account remains active."
+                        "Data is processed solely for authentication, session security, abuse/rate-limit "
+                        "protection, and cross-device preference/watchlist sync (KVKK Art. 5/2-c performance "
+                        "of service, Art. 5/2-f legitimate interest for security, and explicit consent where "
+                        "required; GDPR Art. 6(1)(b) and 6(1)(f)). We do not sell personal data, run advertising "
+                        "trackers, send marketing emails, or enable web analytics. <strong>Concrete retention "
+                        "periods:</strong> account data, preferences, watchlists, and notes are kept while "
+                        "your account is active and permanently erased immediately upon account deletion "
+                        "(<code>ON DELETE CASCADE</code>); sessions up to 30 days (or deleted immediately on "
+                        "sign-out / sign-out-all); password reset tokens 30 minutes (single-use, SHA-256 "
+                        "hashed); email verification tokens 24 hours (single-use, SHA-256 hashed); rate-limit "
+                        "IP counters remain in memory only for up to 60 seconds and are never written to disk "
+                        "or database."
                     ),
                 ),
                 (
                     "Cross-Border Data Transfer (KVKK Article 9 / GDPR)",
                     (
-                        "Account data, session records, and application infrastructure may be processed and "
-                        "stored on international cloud infrastructure providers: <strong>Render</strong> "
-                        "(application hosting), <strong>Neon PostgreSQL / AWS</strong> (managed database and "
-                        "cloud infrastructure), and <strong>Google Fonts</strong> (interface typography). "
-                        "All cross-border processing is protected by appropriate technical and organizational "
-                        "safeguards, including TLS encryption in transit, encrypted storage, salted password "
-                        "hashing, and strict access controls."
+                        "Account data, session records, and application traffic may be processed and hosted on "
+                        "international infrastructure providers: <strong>Cloudflare</strong> (DNS, HTTPS/TLS "
+                        "termination, DDoS/WAF edge protection, and <code>contact@colureterminal.com</code> Email "
+                        "Routing), <strong>Render</strong> (cloud application hosting), <strong>Neon PostgreSQL "
+                        "/ AWS (US West 2 — Oregon, USA)</strong> (managed database hosting), <strong>Google "
+                        "LLC (Google OAuth 2.0)</strong> (only when you choose “Continue with Google”), and an "
+                        "optional transactional email provider (<strong>Resend</strong> or configured SMTP — "
+                        "only when password reset or email verification emails are sent). Interface typography "
+                        "is self-hosted directly on Colure’s server with zero external font CDN requests. All "
+                        "processing is protected by technical and organizational safeguards including TLS "
+                        "(Full strict) encryption in transit, encrypted storage, salted <code>scrypt</code> "
+                        "password hashing, <code>HttpOnly</code> cookies, and strict access controls."
                     ),
                 ),
                 (
@@ -349,7 +440,9 @@ def _build_page_content(
                         "Under KVKK Article 11 and GDPR, you have the right to access, export, rectify, object "
                         "to processing, or permanently erase your personal data at any time. Signed-in users "
                         "can download a JSON copy of their account data or permanently delete their account "
-                        f"directly from the top-right account menu, or contact {mailto_link}."
+                        f"directly from the top-right account menu, or contact {mailto_link}. You also have "
+                        "the right to lodge a complaint with the Turkish Personal Data Protection Authority "
+                        "(KVKK Kurumu) or your relevant EU supervisory authority."
                     ),
                 ),
             ],
@@ -358,21 +451,24 @@ def _build_page_content(
         "nav": nav_labels,
         "title": "Cookies & Public Data Attribution — Colure",
         "description": (
-            "Colure strictly necessary session cookie notice, browser storage disclosure, and public data "
-            "attribution for SEC EDGAR, FRED, and market feeds."
+            "Colure strictly necessary cookies notice, self-hosted fonts disclosure, Cloudflare edge "
+            "security, and public data attribution for SEC EDGAR, FRED, and market feeds."
         ),
         "eyebrow": "COOKIES &amp; DATA ATTRIBUTION",
         "heading": "Cookies &amp; Public Data Attribution",
         "lead": (
-            "Colure uses a minimal, privacy-first footprint with zero advertising cookies, analytics beacons, "
-            "or cross-site tracking scripts."
+            "Colure uses a minimal, privacy-first footprint with zero advertising cookies, web analytics "
+            "beacons, external font CDN requests, or cross-site tracking scripts."
         ),
         "sections": [
             (
-                "Strictly Necessary Session Cookie",
+                "Strictly Necessary First-Party Cookies",
                 (
-                    "When you sign in, Colure sets a single first-party, <code>HttpOnly</code> session cookie "
-                    "strictly necessary to keep you authenticated securely. We do not use advertising cookies, "
+                    "Colure sets at most two first-party, <code>HttpOnly</code>, <code>SameSite=Lax</code> "
+                    "cookies: (1) <strong><code>catalyst_session</code></strong> (set only when signed in, "
+                    "<code>Secure</code> over HTTPS, up to 30 days) and (2) "
+                    "<strong><code>colure_oauth_state</code></strong> (temporary 10-minute TTL, set only "
+                    "during Google OAuth sign-in for CSRF protection). We do not use advertising cookies, "
                     "analytics beacons, or third-party tracking scripts."
                 ),
             ),
@@ -385,13 +481,20 @@ def _build_page_content(
                 ),
             ),
             (
+                "Self-Hosted Fonts &amp; Edge Security",
+                (
+                    "Interface typography is self-hosted directly on Colure’s server with zero external font "
+                    "CDN requests. <strong>Cloudflare</strong> provides edge DNS, HTTPS/TLS, and DDoS/WAF "
+                    "protection; Cloudflare Web Analytics is disabled."
+                ),
+            ),
+            (
                 "Public Data Attribution",
                 (
                     "Colure aggregates and displays publicly available regulatory and statistical datasets, "
                     "including <strong>SEC EDGAR</strong> filings (U.S. Securities and Exchange Commission "
                     "10-Q, 10-K, and 8-K corporate disclosures), <strong>FRED</strong> (Federal Reserve "
-                    "Economic Data public economic series), and public market price and options feeds. "
-                    "Interface typography is served via <strong>Google Fonts</strong>."
+                    "Economic Data public economic series), and public market price and options feeds."
                 ),
             ),
             (
@@ -405,7 +508,8 @@ def _build_page_content(
 def _render_legal_page(slug: PageSlug, lang: LangCode) -> str:
     contact_email = _get_contact_email()
     base_url = _get_public_base_url()
-    content = _build_page_content(slug, lang, contact_email, base_url)
+    data_controller = _get_data_controller()
+    content = _build_page_content(slug, lang, contact_email, base_url, data_controller)
     nav: dict[str, str] = content["nav"]  # type: ignore[assignment]
     sections: list[tuple[str, str]] = content["sections"]  # type: ignore[assignment]
 
@@ -448,12 +552,7 @@ def _render_legal_page(slug: PageSlug, lang: LangCode) -> str:
   <link rel="alternate" hreflang="tr" href="{esc_alt_tr}" />
   <link rel="alternate" hreflang="x-default" href="{esc_canonical}" />
   <link rel="icon" type="image/svg+xml" href="{_FAVICON_DATA_URI}" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link
-    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Newsreader:opsz,wght@6..72,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-    rel="stylesheet"
-  />
+  <link rel="stylesheet" href="/static/css/fonts.css" />
   <style>
     :root {{
       color-scheme: light dark;

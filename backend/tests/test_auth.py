@@ -118,6 +118,7 @@ def test_register_login_sync_and_logout_flow(auth_client: tuple[TestClient, User
             "guest_tickers": ["nvda", "bad ticker!", "AVGO", "NVDA", "BRK.B"],
             "lang": "tr",
             "theme": "dark",
+            "terms_accepted": True,
         },
         headers={"X-Forwarded-For": "203.0.113.10"},
     )
@@ -138,7 +139,7 @@ def test_register_login_sync_and_logout_flow(auth_client: tuple[TestClient, User
     # Duplicate email (case-insensitive) -> 409
     dup = client.post(
         "/api/v1/auth/register",
-        json={"email": "TRADER@example.com", "password": "AnotherPassword99"},
+        json={"email": "TRADER@example.com", "password": "AnotherPassword99", "terms_accepted": True},
         headers={"X-Forwarded-For": "203.0.113.11"},
     )
     assert dup.status_code == 409
@@ -211,16 +212,36 @@ def test_register_login_sync_and_logout_flow(auth_client: tuple[TestClient, User
 
 def test_register_validation_errors(auth_client: tuple[TestClient, UserStore]) -> None:
     client, _store = auth_client
+    missing_consent = client.post(
+        "/api/v1/auth/register",
+        json={"email": "noconsent@example.com", "password": "StrongPassword123"},
+        headers={"X-Forwarded-For": "203.0.113.19"},
+    )
+    assert missing_consent.status_code == 400
+
+    false_consent = client.post(
+        "/api/v1/auth/register",
+        json={
+            "email": "falseconsent@example.com",
+            "password": "StrongPassword123",
+            "terms_accepted": False,
+        },
+        headers={"X-Forwarded-For": "203.0.113.18"},
+    )
+    assert false_consent.status_code == 400
+    assert _store.get_user_by_email("noconsent@example.com") is None
+    assert _store.get_user_by_email("falseconsent@example.com") is None
+
     bad_email = client.post(
         "/api/v1/auth/register",
-        json={"email": "not-an-email", "password": "StrongPassword123"},
+        json={"email": "not-an-email", "password": "StrongPassword123", "terms_accepted": True},
         headers={"X-Forwarded-For": "203.0.113.20"},
     )
     assert bad_email.status_code == 400
 
     short_pwd = client.post(
         "/api/v1/auth/register",
-        json={"email": "valid@example.com", "password": "short"},
+        json={"email": "valid@example.com", "password": "short", "terms_accepted": True},
         headers={"X-Forwarded-For": "203.0.113.21"},
     )
     assert short_pwd.status_code == 400
@@ -361,6 +382,7 @@ def test_account_export_delete_and_hardened_csrf(
                 "guest_tickers": ["NVDA", "AAPL"],
                 "lang": "tr",
                 "theme": "dark",
+                "terms_accepted": True,
             },
         )
         assert r_reg.status_code == 201
@@ -450,7 +472,7 @@ def test_google_oauth_flow_account_creation_linking_and_security(
     assert r_cancel.status_code == 302
     assert "auth_error=google_cancelled" in r_cancel.headers["location"]
 
-    # 5. Valid callback creates new user & starts authenticated session
+    # 5a. New Google user WITHOUT terms_accepted=1 is redirected with google_consent_required
     monkeypatch.setattr(
         "app.api.v1.auth.exchange_google_code_for_userinfo",
         lambda **_kwargs: GoogleUserInfo(
@@ -460,8 +482,22 @@ def test_google_oauth_flow_account_creation_linking_and_security(
             email_verified=True,
         ),
     )
-    r_start2 = client.get(
+    r_start_nc = client.get(
         "/api/v1/auth/google/start?next=/radar&lang=tr&theme=dark",
+        follow_redirects=False,
+    )
+    state_nc = parse_qs(urlsplit(r_start_nc.headers["location"]).query)["state"][0]
+    r_cb_nc = client.get(
+        f"/api/v1/auth/google/callback?code=good-code&state={state_nc}",
+        follow_redirects=False,
+    )
+    assert r_cb_nc.status_code == 302
+    assert r_cb_nc.headers["location"] == "/radar?auth_error=google_consent_required"
+    assert _store.get_user_by_email("oauth-user@example.com") is None
+
+    # 5b. Valid callback WITH terms_accepted=1 creates new user & starts authenticated session
+    r_start2 = client.get(
+        "/api/v1/auth/google/start?next=/radar&lang=tr&theme=dark&terms_accepted=1",
         follow_redirects=False,
     )
     state2 = parse_qs(urlsplit(r_start2.headers["location"]).query)["state"][0]
@@ -552,7 +588,7 @@ def test_google_oauth_pkce_and_signed_state_cookie_security(
 
     monkeypatch.setattr("app.api.v1.auth.exchange_google_code_for_userinfo", _fake_exchange)
 
-    r_start = client.get("/api/v1/auth/google/start?next=/radar", follow_redirects=False)
+    r_start = client.get("/api/v1/auth/google/start?next=/radar&terms_accepted=1", follow_redirects=False)
     assert r_start.status_code == 302
     query = parse_qs(urlsplit(r_start.headers["location"]).query)
     state = query["state"][0]
@@ -651,7 +687,7 @@ def test_oauth_passwordless_user_delete_and_set_password_flow(
                     email_verified=True,
                 ),
             )
-            r_start = client.get("/api/v1/auth/google/start?next=/", follow_redirects=False)
+            r_start = client.get("/api/v1/auth/google/start?next=/&terms_accepted=1", follow_redirects=False)
             state = parse_qs(urlsplit(r_start.headers["location"]).query)["state"][0]
             r_cb = client.get(
                 f"/api/v1/auth/google/callback?code=c&state={state}",
@@ -673,6 +709,7 @@ def test_oauth_passwordless_user_delete_and_set_password_flow(
         assert export_data["profile"]["email_verified"] is True
         assert export_data["profile"]["email_verified_at"]
         assert export_data["profile"]["terms_accepted_at"]
+        assert export_data["profile"]["legal_version"] == "2026-12-25"
         assert "password_hash" not in str(export_data)
 
         # Wrong or empty confirm_email rejected with 400
@@ -768,14 +805,16 @@ def test_email_verification_lifecycle_and_non_blocking_registration(
         mailer.fail_next = True
         r_reg = client.post(
             "/api/v1/auth/register",
-            json={"email": "verifyme@example.com", "password": "StrongPassword123!"},
+            json={"email": "verifyme@example.com", "password": "StrongPassword123!", "terms_accepted": True},
         )
         assert r_reg.status_code == 201
         user = r_reg.json()["user"]
         assert user["auth_provider"] == "password"
         assert user["has_password"] is True
         assert user["email_verified"] is False
-        assert store.get_user_by_id(user["id"])["terms_accepted_at"] is not None
+        created_row = store.get_user_by_id(user["id"])
+        assert created_row["terms_accepted_at"] is not None
+        assert created_row["legal_version"] == "2026-12-25"
 
         # Resend issues a fresh token (hashed in DB, never plaintext)
         r_resend = client.post("/api/v1/auth/resend-verification")
@@ -818,7 +857,7 @@ def test_email_verification_lifecycle_and_non_blocking_registration(
         client.post("/api/v1/auth/logout")
         assert client.post(
             "/api/v1/auth/register",
-            json={"email": "expireme@example.com", "password": "StrongPassword123!"},
+            json={"email": "expireme@example.com", "password": "StrongPassword123!", "terms_accepted": True},
         ).status_code == 201
         exp_token = str(mailer.sent[-1]["verify_token"])
         exp_hash = hash_session_token(exp_token)
@@ -904,6 +943,7 @@ def test_user_store_online_sqlite_legacy_schema_migration(tmp_path: Path) -> Non
     assert bool(migrated["email_verified"]) is False
     assert migrated["email_verified_at"] is None
     assert migrated["terms_accepted_at"] is None
+    assert migrated["legal_version"] is None
 
     with sqlite3.connect(str(db_path)) as conn:
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}

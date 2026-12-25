@@ -231,6 +231,7 @@ def _register_client(
             "password": "StrongPassword123!",
             "display_name": email.split("@")[0],
             "guest_tickers": guest_tickers or [],
+            "terms_accepted": True,
         },
         headers={"X-Forwarded-For": ip},
     )
