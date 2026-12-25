@@ -33,17 +33,17 @@ services:
 
       # --- Public Identity, SEO & Compliance ---
       - key: PUBLIC_BASE_URL
-        value: https://colure.com
+        value: https://colureterminal.com
       - key: CONTACT_EMAIL
-        value: contact@colure.com
+        value: contact@colureterminal.com
       - key: SEC_USER_AGENT
-        value: "Colure/1.0 (contact@colure.com)"
+        value: "Colure/1.0 (contact@colureterminal.com)"
 
       # --- Security, CORS & Reverse Proxy ---
       # Include your staging `https://<service>.onrender.com` origin here if testing
       # cross-origin requests before cutting over to your custom `.com` domain.
       - key: CORS_ORIGINS
-        value: "https://colure.com,https://www.colure.com"
+        value: "https://colureterminal.com,https://www.colureterminal.com"
       - key: DISABLE_DOCS
         value: "1"
       # Render terminates TLS at 1 reverse proxy hop. If Cloudflare Orange Cloud
@@ -62,7 +62,7 @@ services:
       # `GOOGLE_REDIRECT_URI`) as secret env vars in the Render Dashboard to enable
       # the "Continue with Google" button inside the Sign In modal.
       - key: MAIL_FROM
-        value: contact@colure.com
+        value: contact@colureterminal.com
 
       # --- Runtime, Logging & Memory Guardrails (512MB Safe) ---
       - key: PYTHONUNBUFFERED

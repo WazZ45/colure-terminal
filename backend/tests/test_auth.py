@@ -734,7 +734,7 @@ def test_email_verification_lifecycle_and_non_blocking_registration(
 
     class _VerifyCapturingMailer(Mailer):
         def __init__(self) -> None:
-            super().__init__(public_base_url="https://colure.com")
+            super().__init__(public_base_url="https://colureterminal.com")
             self.sent: list[dict[str, str | int]] = []
             self.fail_next = False
 
@@ -782,7 +782,7 @@ def test_email_verification_lifecycle_and_non_blocking_registration(
         assert r_resend.status_code == 200
         assert len(mailer.sent) == 1
         token_1 = str(mailer.sent[-1]["verify_token"])
-        assert str(mailer.sent[-1]["verify_url"]).startswith("https://colure.com/?verify_email=")
+        assert str(mailer.sent[-1]["verify_url"]).startswith("https://colureterminal.com/?verify_email=")
 
         tok_hash_1 = hash_session_token(token_1)
         assert store.get_email_verification_token(tok_hash_1) is not None

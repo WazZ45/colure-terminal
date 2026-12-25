@@ -877,7 +877,7 @@ def render_earnings_card_png_pillow(
     # --- 4. Quiet Editorial Footer ---
     _draw_editorial_footer(
         draw,
-        f"colure.com/earnings/{raw_ticker}  ·  Historical earnings reaction & Black-Scholes implied move  ·  Not investment advice",
+        f"colureterminal.com/earnings/{raw_ticker}  ·  Historical earnings reaction & Black-Scholes implied move  ·  Not investment advice",
         pal,
     )
     return _encode_png(img)
@@ -1213,7 +1213,7 @@ def render_macro_card_png_pillow(
     # --- 4. Quiet Editorial Footer ---
     _draw_editorial_footer(
         draw,
-        f"colure.com/macro/{raw_event_type}  ·  {raw_asset} historical macro catalyst reactions  ·  Not investment advice",
+        f"colureterminal.com/macro/{raw_event_type}  ·  {raw_asset} historical macro catalyst reactions  ·  Not investment advice",
         pal,
     )
     return _encode_png(img)
@@ -1423,5 +1423,5 @@ def render_radar_card_png_pillow(
     _draw_editorial_col(mid_x + 48, content_right, "Underpriced Options (Cheap)", cheap_count, cheap_items, is_rich=False)
 
     # --- 4. Quiet Editorial Footer ---
-    _draw_editorial_footer(draw, "colure.com/radar  ·  Options implied move vs. historical average  ·  Not investment advice", pal)
+    _draw_editorial_footer(draw, "colureterminal.com/radar  ·  Options implied move vs. historical average  ·  Not investment advice", pal)
     return _encode_png(img)

@@ -27,8 +27,8 @@ logger = logging.getLogger(__name__)
 DeliveryTransport = Literal["resend", "smtp", "log"]
 
 _RESEND_API_URL = "https://api.resend.com/emails"
-_DEFAULT_MAIL_FROM = "contact@colure.com"
-_DEFAULT_PUBLIC_BASE_URL = "https://colure.com"
+_DEFAULT_MAIL_FROM = "contact@colureterminal.com"
+_DEFAULT_PUBLIC_BASE_URL = "https://colureterminal.com"
 
 
 class MailerError(Exception):

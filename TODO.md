@@ -6,7 +6,7 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
 
 ## 1. Teknik Cilalar & Küçük Eksikler
 - [x] **Google OAuth hesap silme & şifre belirleme (KVKK/GDPR):** Google ile giriş yapan kullanıcılara rastgele şifre atandığı için mevcut `delete-account` şifre zorunluluğu engel oluşturuyor (`backend/app/services/auth_service.py`). OAuth hesapları için onay metniyle şifresiz silme ve "Şifre belirle" akışı ekle.
-- [x] **Eski `colure.app` referanslarını temizle:** `backend/app/static/js/ics.js` ve `backend/app/api/v1/calendar_export.py` içindeki `colure.app` adreslerini `colure.com` ile hizala.
+- [x] **Eski `colure.app` referanslarını temizle:** `backend/app/static/js/ics.js` ve `backend/app/api/v1/calendar_export.py` içindeki `colure.app` adreslerini `colureterminal.com` ile hizala.
 - [x] **Ana sayfa (`/`) `og:image` güncellemesi:** `backend/app/services/seo.py` içinde `/` rotası artık `/api/v1/radar/card.png` döndürüyor.
 - [x] **Kalan public GET uçlarına Cloudflare `Cache-Control`:** `/api/v1/fundamentals/{ticker}`, `/api/v1/macro/{event_type}`, `/api/v1/macro/upcoming`, `/api/v1/earnings/{ticker}` ve `/api/v1/earnings/search` uçlarına edge-cache uyumlu `Cache-Control` başlığı eklendi (`?refresh=true` ise `no-store`).
 - [x] **Markalı 404 sayfası:** `/api/*` dışındaki geçersiz URL'ler için HTML isteklerinde temiz EN/TR "Sayfa bulunamadı · Radar'a dön" sayfası döndürülüyor (`backend/app/main.py`).

@@ -260,7 +260,7 @@ def test_rate_limit_buckets_for_earnings_fundamentals_macro_and_logo() -> None:
 
 class _CapturingMailer(Mailer):
     def __init__(self) -> None:
-        super().__init__(public_base_url="https://colure.com")
+        super().__init__(public_base_url="https://colureterminal.com")
         self.sent: list[dict[str, Any]] = []
 
     def send_password_reset_email(
@@ -515,7 +515,7 @@ def test_forgot_and_reset_password_flow_single_use_and_expiry(
         assert len(mailer.sent) == 1
         raw_token = mailer.sent[0]["reset_token"]
         assert raw_token not in r_known.text
-        assert mailer.sent[0]["reset_url"].startswith("https://colure.com/?reset_token=")
+        assert mailer.sent[0]["reset_url"].startswith("https://colureterminal.com/?reset_token=")
 
         # Verify DB stores SHA-256 hash only (never plaintext token)
         token_hash = hash_session_token(raw_token)
@@ -598,7 +598,7 @@ def test_mailer_log_resend_and_smtp_transports(
             reset_token="tok_log_123",
         )
     assert transport == "log"
-    assert "https://colure.com/?reset_token=tok_log_123" in caplog.text
+    assert "https://colureterminal.com/?reset_token=tok_log_123" in caplog.text
 
     # 2. Resend API transport
     captured_req: dict[str, Any] = {}
@@ -622,8 +622,8 @@ def test_mailer_log_resend_and_smtp_transports(
         return _FakeResp()
 
     monkeypatch.setenv("RESEND_API_KEY", "re_test_secret")
-    monkeypatch.setenv("MAIL_FROM", "noreply@colure.com")
-    monkeypatch.setenv("PUBLIC_BASE_URL", "https://app.colure.com")
+    monkeypatch.setenv("MAIL_FROM", "noreply@colureterminal.com")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://app.colureterminal.com")
     monkeypatch.setattr("urllib.request.urlopen", _fake_urlopen)
 
     transport_resend = mailer.send_password_reset_email(
@@ -633,9 +633,9 @@ def test_mailer_log_resend_and_smtp_transports(
     assert transport_resend == "resend"
     assert captured_req["url"] == "https://api.resend.com/emails"
     assert captured_req["auth"] == "Bearer re_test_secret"
-    assert captured_req["body"]["from"] == "noreply@colure.com"
+    assert captured_req["body"]["from"] == "noreply@colureterminal.com"
     assert captured_req["body"]["to"] == ["user@example.com"]
-    assert "https://app.colure.com/?reset_token=tok_resend_456" in captured_req["body"]["text"]
+    assert "https://app.colureterminal.com/?reset_token=tok_resend_456" in captured_req["body"]["text"]
 
     # 3. SMTP transport
     monkeypatch.delenv("RESEND_API_KEY")
@@ -730,9 +730,9 @@ def test_require_persistent_db_guardrail(
 
 
 def test_production_config_defaults() -> None:
-    assert settings.public_base_url == "https://colure.com"
-    assert settings.contact_email == "contact@colure.com"
-    assert settings.sec_user_agent == "Colure/1.0 (contact@colure.com)"
+    assert settings.public_base_url == "https://colureterminal.com"
+    assert settings.contact_email == "contact@colureterminal.com"
+    assert settings.sec_user_agent == "Colure/1.0 (contact@colureterminal.com)"
     assert settings.trusted_proxy_hops >= 0
     assert isinstance(settings.disable_docs, bool)
     assert isinstance(settings.require_persistent_db, bool)

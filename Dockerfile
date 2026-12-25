@@ -39,10 +39,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     TRUSTED_PROXY_HOPS=1 \
     TRUST_CLOUDFLARE_HEADER=0 \
     LOG_FORMAT=json \
-    PUBLIC_BASE_URL=https://colure.com \
-    CONTACT_EMAIL=contact@colure.com \
-    MAIL_FROM=contact@colure.com \
-    SEC_USER_AGENT="Colure/1.0 (contact@colure.com)"
+    PUBLIC_BASE_URL=https://colureterminal.com \
+    CONTACT_EMAIL=contact@colureterminal.com \
+    MAIL_FROM=contact@colureterminal.com \
+    SEC_USER_AGENT="Colure/1.0 (contact@colureterminal.com)"
 
 WORKDIR /app
 

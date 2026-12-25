@@ -43,11 +43,11 @@ def test_legal_pages_return_crawlable_html_en_and_tr(
     body = resp.text
     assert f'<html lang="{lang}">' in body
     assert '<meta name="robots" content="index, follow"' in body
-    assert f'<link rel="canonical" href="https://colure.com{path}"' in body
+    assert f'<link rel="canonical" href="https://colureterminal.com{path}"' in body
     assert f'href="/{path.lstrip("/")}?lang=en"' in body
     assert f'href="/{path.lstrip("/")}?lang=tr"' in body
     assert 'href="/?lang=' in body
-    assert "contact@colure.com" in body
+    assert "contact@colureterminal.com" in body
     assert "<script" not in body.lower()
 
 
@@ -67,15 +67,15 @@ def test_legal_pages_default_and_invalid_lang_fallback_to_en(monkeypatch: pytest
 def test_legal_pages_respect_contact_email_and_public_base_url_env(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("CONTACT_EMAIL", "legal@example-colure.com")
+    monkeypatch.setenv("CONTACT_EMAIL", "legal@example-colureterminal.com")
     monkeypatch.setenv("PUBLIC_BASE_URL", "https://analytics.colure.example/")
 
     client = TestClient(app)
     resp = client.get("/privacy?lang=en")
 
     assert resp.status_code == 200
-    assert "legal@example-colure.com" in resp.text
-    assert 'href="mailto:legal@example-colure.com"' in resp.text
+    assert "legal@example-colureterminal.com" in resp.text
+    assert 'href="mailto:legal@example-colureterminal.com"' in resp.text
     assert '<link rel="canonical" href="https://analytics.colure.example/privacy"' in resp.text
 
 
@@ -83,7 +83,7 @@ def test_legal_pages_escape_env_values_against_html_injection(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("CONTACT_EMAIL", 'evil@x.com"><script>alert(1)</script>')
-    monkeypatch.setenv("PUBLIC_BASE_URL", 'https://colure.com/"><img src=x>')
+    monkeypatch.setenv("PUBLIC_BASE_URL", 'https://colureterminal.com/"><img src=x>')
 
     client = TestClient(app)
     resp = client.get("/privacy")
@@ -164,7 +164,7 @@ def test_sec_user_agent_defaults_and_env_overrides(monkeypatch: pytest.MonkeyPat
     monkeypatch.delenv("CONTACT_EMAIL", raising=False)
 
     default_ua = sec_edgar.get_sec_user_agent()
-    assert default_ua == "Colure/1.0 (contact@colure.com)"
+    assert default_ua == "Colure/1.0 (contact@colureterminal.com)"
     assert ".local" not in default_ua
     assert "CatalystTerminal" not in default_ua
 
@@ -175,18 +175,18 @@ def test_sec_user_agent_defaults_and_env_overrides(monkeypatch: pytest.MonkeyPat
     assert sec_edgar.get_sec_headers()["Accept-Encoding"] == "gzip, deflate"
 
     # Explicit SEC_USER_AGENT takes precedence over CONTACT_EMAIL
-    monkeypatch.setenv("SEC_USER_AGENT", "ColureResearch/2.0 (sec-compliance@colure.com)")
-    assert sec_edgar.get_sec_user_agent() == "ColureResearch/2.0 (sec-compliance@colure.com)"
-    assert sec_edgar.get_sec_headers()["User-Agent"] == "ColureResearch/2.0 (sec-compliance@colure.com)"
+    monkeypatch.setenv("SEC_USER_AGENT", "ColureResearch/2.0 (sec-compliance@colureterminal.com)")
+    assert sec_edgar.get_sec_user_agent() == "ColureResearch/2.0 (sec-compliance@colureterminal.com)"
+    assert sec_edgar.get_sec_headers()["User-Agent"] == "ColureResearch/2.0 (sec-compliance@colureterminal.com)"
 
     # Fast 8-K SEC provider also inherits dynamic SEC_USER_AGENT
     fast_headers = sec_earnings_fast._get_sec_headers()
-    assert fast_headers["User-Agent"] == "ColureResearch/2.0 (sec-compliance@colure.com)"
+    assert fast_headers["User-Agent"] == "ColureResearch/2.0 (sec-compliance@colureterminal.com)"
     assert fast_headers["Accept"] == "application/json"
 
 
 def test_sec_edgar_client_sends_dynamic_user_agent_header(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SEC_USER_AGENT", "ColureClient/1.5 (edgar@colure.com)")
+    monkeypatch.setenv("SEC_USER_AGENT", "ColureClient/1.5 (edgar@colureterminal.com)")
 
     captured_calls: list[dict[str, Any]] = []
 
@@ -209,11 +209,11 @@ def test_sec_edgar_client_sends_dynamic_user_agent_header(monkeypatch: pytest.Mo
     client = sec_edgar.SecEdgarClient(timeout=2.0)
     mapping = client.fetch_ticker_cik_map()
     assert "AAPL" in mapping
-    assert captured_calls[0]["headers"]["User-Agent"] == "ColureClient/1.5 (edgar@colure.com)"
+    assert captured_calls[0]["headers"]["User-Agent"] == "ColureClient/1.5 (edgar@colureterminal.com)"
 
     facts = client.fetch_company_facts("0000320193")
     assert isinstance(facts, dict)
-    assert captured_calls[1]["headers"]["User-Agent"] == "ColureClient/1.5 (edgar@colure.com)"
+    assert captured_calls[1]["headers"]["User-Agent"] == "ColureClient/1.5 (edgar@colureterminal.com)"
 
 
 # ---------------------------------------------------------------------------
@@ -248,7 +248,7 @@ def test_index_html_has_registration_consent_and_direct_legal_links() -> None:
     assert 'data-i18n="legal.privacy_h4"' in index_html
     assert 'data-i18n="legal.privacy_p4"' in index_html
     assert 'id="legal-standalone-link"' in index_html
-    assert 'contact@colure.com' in index_html
+    assert 'contact@colureterminal.com' in index_html
 
 
 def test_legal_js_wires_capture_phase_registration_consent_validation() -> None:

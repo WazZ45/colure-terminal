@@ -120,7 +120,7 @@ class _StubEarningsService(EarningsService):
 def test_clean_spa_routes_emit_tailored_seo_metadata_and_json_ld(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colure.com/")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colureterminal.com/")
     client = TestClient(app)
 
     # /earnings/{ticker}
@@ -128,33 +128,33 @@ def test_clean_spa_routes_emit_tailored_seo_metadata_and_json_ld(
     assert r_earn.status_code == 200
     assert "no-cache" in r_earn.headers.get("cache-control", "")
     assert "<title>NVDA Earnings Memory &amp; Options Implied Move — Colure</title>" in r_earn.text
-    assert '<link rel="canonical" href="https://colure.com/earnings/NVDA" />' in r_earn.text
-    assert '<meta property="og:url" content="https://colure.com/earnings/NVDA" />' in r_earn.text
+    assert '<link rel="canonical" href="https://colureterminal.com/earnings/NVDA" />' in r_earn.text
+    assert '<meta property="og:url" content="https://colureterminal.com/earnings/NVDA" />' in r_earn.text
     assert '<meta name="description" content="Historical NVDA earnings reactions' in r_earn.text
-    assert 'content="https://colure.com/api/v1/earnings/NVDA/card.png?quarters=12"' in r_earn.text
+    assert 'content="https://colureterminal.com/api/v1/earnings/NVDA/card.png?quarters=12"' in r_earn.text
     ld_earn = _extract_json_ld(r_earn.text)
     assert ld_earn["@context"] == "https://schema.org"
     assert ld_earn["@type"] == "Dataset"
-    assert ld_earn["url"] == "https://colure.com/earnings/NVDA"
+    assert ld_earn["url"] == "https://colureterminal.com/earnings/NVDA"
     assert "NVDA" in ld_earn["name"]
 
     # /macro/{event_type} (default SPY asset -> clean canonical without asset query)
     r_macro_default = client.get("/macro/fomc")
     assert r_macro_default.status_code == 200
     assert "<title>FOMC × SPY Macro Study — Colure</title>" in r_macro_default.text
-    assert '<link rel="canonical" href="https://colure.com/macro/FOMC" />' in r_macro_default.text
-    assert '<meta property="og:url" content="https://colure.com/macro/FOMC" />' in r_macro_default.text
-    assert 'content="https://colure.com/api/v1/macro/FOMC/card.png?asset=SPY"' in r_macro_default.text
+    assert '<link rel="canonical" href="https://colureterminal.com/macro/FOMC" />' in r_macro_default.text
+    assert '<meta property="og:url" content="https://colureterminal.com/macro/FOMC" />' in r_macro_default.text
+    assert 'content="https://colureterminal.com/api/v1/macro/FOMC/card.png?asset=SPY"' in r_macro_default.text
     ld_macro = _extract_json_ld(r_macro_default.text)
     assert ld_macro["@type"] == "Dataset"
-    assert ld_macro["url"] == "https://colure.com/macro/FOMC"
+    assert ld_macro["url"] == "https://colureterminal.com/macro/FOMC"
 
     # /macro/{event_type}?asset=QQQ (custom asset included in canonical)
     r_macro_qqq = client.get("/macro/cpi?asset=qqq")
     assert r_macro_qqq.status_code == 200
     assert "<title>CPI × QQQ Macro Study — Colure</title>" in r_macro_qqq.text
-    assert '<link rel="canonical" href="https://colure.com/macro/CPI?asset=QQQ" />' in r_macro_qqq.text
-    assert 'content="https://colure.com/api/v1/macro/CPI/card.png?asset=QQQ"' in r_macro_qqq.text
+    assert '<link rel="canonical" href="https://colureterminal.com/macro/CPI?asset=QQQ" />' in r_macro_qqq.text
+    assert 'content="https://colureterminal.com/api/v1/macro/CPI/card.png?asset=QQQ"' in r_macro_qqq.text
 
     # /screener, /calendar, /watchlist
     for path, title_frag, ld_type in (
@@ -165,12 +165,12 @@ def test_clean_spa_routes_emit_tailored_seo_metadata_and_json_ld(
         resp = client.get(path)
         assert resp.status_code == 200
         assert title_frag in resp.text
-        assert f'<link rel="canonical" href="https://colure.com{path}" />' in resp.text
-        assert f'<meta property="og:url" content="https://colure.com{path}" />' in resp.text
+        assert f'<link rel="canonical" href="https://colureterminal.com{path}" />' in resp.text
+        assert f'<meta property="og:url" content="https://colureterminal.com{path}" />' in resp.text
         assert '<meta name="description" content="' in resp.text
         ld = _extract_json_ld(resp.text)
         assert ld["@type"] == ld_type
-        assert ld["url"] == f"https://colure.com{path}"
+        assert ld["url"] == f"https://colureterminal.com{path}"
 
 
 def test_legacy_query_routes_backward_compatible_with_clean_canonical_urls(
@@ -207,7 +207,7 @@ def test_legacy_query_routes_backward_compatible_with_clean_canonical_urls(
 
 
 def test_clean_routes_reject_or_neutralize_xss_payloads(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colure.com")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colureterminal.com")
     client = TestClient(app)
 
     for bad_path in (
@@ -221,13 +221,13 @@ def test_clean_routes_reject_or_neutralize_xss_payloads(monkeypatch: pytest.Monk
         lower = resp.text.lower()
         assert "onload=alert" not in lower
         assert "<script>alert" not in lower
-        assert '<link rel="canonical" href="https://colure.com/" />' in resp.text
+        assert '<link rel="canonical" href="https://colureterminal.com/" />' in resp.text
 
     # Encoded path traversal is rejected outright or neutralized
     r_trav = client.get("/earnings/..%2Fetc")
     assert r_trav.status_code in (200, 404)
     if r_trav.status_code == 200:
-        assert '<link rel="canonical" href="https://colure.com/" />' in r_trav.text
+        assert '<link rel="canonical" href="https://colureterminal.com/" />' in r_trav.text
 
 
 # ---------------------------------------------------------------------------
@@ -239,7 +239,7 @@ def test_sitemap_xml_lists_core_legal_macro_and_tracked_earnings_urls(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colure.com")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colureterminal.com")
     cache = SQLiteCache(tmp_path / "sitemap_cache.sqlite3")
     cache.set(
         "earnings:upcoming:60",
@@ -264,21 +264,21 @@ def test_sitemap_xml_lists_core_legal_macro_and_tracked_earnings_urls(
     assert len(locs) == len(set(locs)), "Sitemap URLs must be deduplicated"
 
     for required in (
-        "https://colure.com/",
-        "https://colure.com/screener",
-        "https://colure.com/calendar",
-        "https://colure.com/watchlist",
-        "https://colure.com/privacy",
-        "https://colure.com/terms",
-        "https://colure.com/cookies",
-        "https://colure.com/macro/FOMC",
-        "https://colure.com/macro/CPI",
-        "https://colure.com/macro/NFP",
-        "https://colure.com/macro/PCE",
-        "https://colure.com/earnings/NVDA",
-        "https://colure.com/earnings/AAPL",
-        "https://colure.com/earnings/ZZZEXTRA",
-        "https://colure.com/earnings/RKLB",
+        "https://colureterminal.com/",
+        "https://colureterminal.com/screener",
+        "https://colureterminal.com/calendar",
+        "https://colureterminal.com/watchlist",
+        "https://colureterminal.com/privacy",
+        "https://colureterminal.com/terms",
+        "https://colureterminal.com/cookies",
+        "https://colureterminal.com/macro/FOMC",
+        "https://colureterminal.com/macro/CPI",
+        "https://colureterminal.com/macro/NFP",
+        "https://colureterminal.com/macro/PCE",
+        "https://colureterminal.com/earnings/NVDA",
+        "https://colureterminal.com/earnings/AAPL",
+        "https://colureterminal.com/earnings/ZZZEXTRA",
+        "https://colureterminal.com/earnings/RKLB",
     ):
         assert required in locs
 
@@ -288,7 +288,7 @@ def test_sitemap_xml_enforces_max_url_cap(tmp_path: Path) -> None:
     for idx in range(600):
         cache.set(f"earnings:T{idx:04d}:q12", {"ticker": f"T{idx:04d}"}, ttl_seconds=3600)
 
-    xml_str = build_sitemap_xml("https://colure.com", cache=cache, max_urls=500, lastmod_date=date(2026, 12, 22))
+    xml_str = build_sitemap_xml("https://colureterminal.com", cache=cache, max_urls=500, lastmod_date=date(2026, 12, 22))
     root = ET.fromstring(xml_str)
     ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
     urls = root.findall("sm:url", ns)
@@ -296,13 +296,13 @@ def test_sitemap_xml_enforces_max_url_cap(tmp_path: Path) -> None:
 
 
 def test_robots_txt_includes_dynamic_sitemap_directive(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colure.com")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colureterminal.com")
     client = TestClient(app)
 
     r_env = client.get("/robots.txt")
     assert r_env.status_code == 200
     assert "Disallow: /api/" in r_env.text
-    assert "Sitemap: https://colure.com/sitemap.xml" in r_env.text
+    assert "Sitemap: https://colureterminal.com/sitemap.xml" in r_env.text
 
     monkeypatch.delenv("PUBLIC_BASE_URL", raising=False)
     r_req = client.get("/robots.txt", headers={"X-Forwarded-Proto": "https"})
@@ -323,7 +323,7 @@ def test_ics_builder_bmo_amc_tbd_escaping_and_line_folding() -> None:
         ticker="JPM",
         earnings_date=date(2027, 1, 15),
         session="BMO",
-        base_url="https://colure.com",
+        base_url="https://colureterminal.com",
         company_name="JPMorgan Chase, Inc.",
         implied_move_pct=4.25,
         valuation_vs_history="Fair",
@@ -335,12 +335,12 @@ def test_ics_builder_bmo_amc_tbd_escaping_and_line_folding() -> None:
     assert "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" in ics_bmo
     assert "DTSTART:20270115T130000Z\r\n" in ics_bmo
     assert "DTEND:20270115T133000Z\r\n" in ics_bmo
-    assert "UID:colure-earnings-JPM-20270115@colure.com\r\n" in ics_bmo
-    assert "URL:https://colure.com/earnings/JPM\r\n" in ics_bmo
+    assert "UID:colure-earnings-JPM-20270115@colureterminal.com\r\n" in ics_bmo
+    assert "URL:https://colureterminal.com/earnings/JPM\r\n" in ics_bmo
     unfolded_bmo = ics_bmo.replace("\r\n ", "")
     assert "JPMorgan Chase\\, Inc." in unfolded_bmo
     assert "Options Implied Move: ±4.25% (Fair vs ±3.90% historical avg)" in unfolded_bmo
-    assert "https://colure.com/earnings/JPM" in unfolded_bmo
+    assert "https://colureterminal.com/earnings/JPM" in unfolded_bmo
     for raw_line in ics_bmo.split("\r\n"):
         assert len(raw_line.encode("utf-8")) <= 75
 
@@ -349,7 +349,7 @@ def test_ics_builder_bmo_amc_tbd_escaping_and_line_folding() -> None:
         ticker="NVDA",
         earnings_date=date(2027, 5, 20),
         session="AMC",
-        base_url="https://colure.com",
+        base_url="https://colureterminal.com",
         dtstamp=fixed_stamp,
     )
     assert "DTSTART:20270520T200500Z\r\n" in ics_amc
@@ -360,7 +360,7 @@ def test_ics_builder_bmo_amc_tbd_escaping_and_line_folding() -> None:
         ticker="AAPL",
         earnings_date=date(2027, 4, 29),
         session="TBD",
-        base_url="https://colure.com",
+        base_url="https://colureterminal.com",
         dtstamp=fixed_stamp,
     )
     assert "DTSTART;VALUE=DATE:20270429\r\n" in ics_tbd
@@ -377,7 +377,7 @@ def test_earnings_calendar_ics_endpoint_cached_live_and_errors(
     monkeypatch: pytest.MonkeyPatch,
     tmp_path: Path,
 ) -> None:
-    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colure.com")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colureterminal.com")
     cache = SQLiteCache(tmp_path / "ics_cache.sqlite3")
     cache.set(
         "earnings:upcoming:60",
@@ -410,7 +410,7 @@ def test_earnings_calendar_ics_endpoint_cached_live_and_errors(
         assert "BEGIN:VEVENT" in unfolded
         assert "DTSTART:20270224T210500Z" in unfolded
         assert "Options Implied Move: ±6.85%" in unfolded
-        assert "https://colure.com/earnings/NVDA" in unfolded
+        assert "https://colureterminal.com/earnings/NVDA" in unfolded
         assert "END:VCALENDAR" in unfolded
 
         # Explicit session override BMO
@@ -498,13 +498,13 @@ def test_frontend_clean_urls_viral_sharing_and_ics_wiring() -> None:
 def test_home_route_uses_radar_og_image_and_health_reports_current_version(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colure.com")
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colureterminal.com")
     client = TestClient(app)
 
     r_home = client.get("/")
     assert r_home.status_code == 200
-    assert '<meta property="og:image" content="https://colure.com/api/v1/radar/card.png" />' in r_home.text
-    assert '<meta name="twitter:image" content="https://colure.com/api/v1/radar/card.png" />' in r_home.text
+    assert '<meta property="og:image" content="https://colureterminal.com/api/v1/radar/card.png" />' in r_home.text
+    assert '<meta name="twitter:image" content="https://colureterminal.com/api/v1/radar/card.png" />' in r_home.text
 
     r_health = client.get("/health")
     assert r_health.status_code == 200

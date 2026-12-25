@@ -15,7 +15,7 @@ If you discover a security vulnerability in **Colure**, please **do not** open a
 
 Instead, report it privately via one of the following channels:
 1. **GitHub Security Advisories** (preferred): Open a private draft advisory on this repository (`Security → Advisories → Report a vulnerability`).
-2. **Email**: `contact@colure.com` with the subject prefix `[SECURITY]`.
+2. **Email**: `contact@colureterminal.com` with the subject prefix `[SECURITY]`.
 
 Please include:
 - A clear description of the issue and potential impact.

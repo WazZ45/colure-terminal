@@ -40,7 +40,7 @@ from app.models.fundamentals import (
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_CONTACT_EMAIL = "contact@colure.com"
+DEFAULT_CONTACT_EMAIL = "contact@colureterminal.com"
 
 
 def get_sec_user_agent() -> str:

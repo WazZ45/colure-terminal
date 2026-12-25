@@ -155,7 +155,7 @@ export function buildEarningsIcsEvent({
   descParts.push(`Full Earnings Memory & Options Greeks: ${pageUrl}`);
 
   return {
-    uid: `colure-earnings-${sym}-${compact}@colure.com`,
+    uid: `colure-earnings-${sym}-${compact}@colureterminal.com`,
     dtstartLine,
     dtendLine,
     summary,
@@ -185,7 +185,7 @@ export function buildMacroIcsEvent({
   const timeStr = `${pad2(hour)}:${pad2(minute)} ET`;
 
   return {
-    uid: `colure-macro-${ev}-${compact}@colure.com`,
+    uid: `colure-macro-${ev}-${compact}@colureterminal.com`,
     dtstartLine: `DTSTART:${formatUtcStamp(startUtc)}`,
     dtendLine: `DTEND:${formatUtcStamp(endUtc)}`,
     summary: title,

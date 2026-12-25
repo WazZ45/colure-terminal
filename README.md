@@ -97,7 +97,7 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 - **Option A — Render Blueprint (`render.yaml`):**
   1. Push the repository to GitHub and connect it via **Render Dashboard → New + → Blueprint**.
   2. `render.yaml` defaults to `plan: free` for zero-cost staging & CI validation. For live `.com` traffic, switch the service plan to **Starter ($7/mo)** in the Render Dashboard to eliminate 15-minute idle sleeps and cold starts.
-  3. Add your secret environment variables in **Render → Environment** (see table below) and attach your custom domain (`colure.com` + `www.colure.com`).
+  3. Add your secret environment variables in **Render → Environment** (see table below) and attach your custom domain (`colureterminal.com` + `www.colureterminal.com`).
 - **Option B — Hetzner / DigitalOcean VPS (Docker + Caddy/Nginx):**
   ```bash
   docker build -t colure:prod .
@@ -117,11 +117,11 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 
 ### 4. Transactional Email — Resend (Password Reset)
 1. Add and verify your `.com` domain (SPF, DKIM, DMARC) in [Resend](https://resend.com/).
-2. Generate an API key and set `RESEND_API_KEY=re_...` and `MAIL_FROM=contact@colure.com` (or configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` if using an SMTP relay).
+2. Generate an API key and set `RESEND_API_KEY=re_...` and `MAIL_FROM=contact@colureterminal.com` (or configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` if using an SMTP relay).
 
 ### 5. Observability — Plausible / Umami, Structured Logging & Sentry (Optional)
 - **Privacy-First Analytics:** Use cookieless [Plausible](https://plausible.io/) or self-hosted [Umami](https://umami.is/) so no invasive ad-tracking cookie banner is required (update `/cookies` and CSP `script-src`/`connect-src` if you add an external script).
-- **Logging, Error Tracking & Uptime:** Production containers default to structured JSON logs (`LOG_FORMAT=json`) correlated via `X-Request-ID`. Point an uptime monitor (Better Stack / UptimeRobot) at `GET https://colure.com/health` (`status`, `version`, `rust_engine`, and cache/DB readiness), and optionally enable Sentry error tracking & tracing with `SENTRY_DSN` and `SENTRY_TRACES_SAMPLE_RATE`.
+- **Logging, Error Tracking & Uptime:** Production containers default to structured JSON logs (`LOG_FORMAT=json`) correlated via `X-Request-ID`. Point an uptime monitor (Better Stack / UptimeRobot) at `GET https://colureterminal.com/health` (`status`, `version`, `rust_engine`, and cache/DB readiness), and optionally enable Sentry error tracking & tracing with `SENTRY_DSN` and `SENTRY_TRACES_SAMPLE_RATE`.
 
 ### Production Environment Variables Reference
 
@@ -129,18 +129,18 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 |---|---|---|
 | `DATABASE_URL` | `postgresql://...@ep-....neon.tech/neondb?sslmode=require` | Persistent Neon PostgreSQL store for users, sessions & watchlists |
 | `REQUIRE_PERSISTENT_DB` | `1` | Fail fast at startup if `DATABASE_URL` is missing/non-Postgres |
-| `PUBLIC_BASE_URL` | `https://colure.com` | Canonical URL for SEO meta tags, `sitemap.xml`, and reset links |
-| `CORS_ORIGINS` | `https://colure.com,https://www.colure.com` | Strict comma-separated CORS allowlist |
+| `PUBLIC_BASE_URL` | `https://colureterminal.com` | Canonical URL for SEO meta tags, `sitemap.xml`, and reset links |
+| `CORS_ORIGINS` | `https://colureterminal.com,https://www.colureterminal.com` | Strict comma-separated CORS allowlist |
 | `DISABLE_DOCS` | `1` | Disables `/docs`, `/redoc`, and `/openapi.json` in production |
 | `TRUSTED_PROXY_HOPS` | `1` (or `2` behind CF + proxy) | Rightmost reverse-proxy hop count for spoof-resistant IP extraction |
 | `TRUST_CLOUDFLARE_HEADER` | `1` (only when behind CF proxy) | Trust `CF-Connecting-IP` header for rate limiting |
-| `CONTACT_EMAIL` | `contact@colure.com` | KVKK/GDPR Data Controller email on legal pages & modals |
-| `SEC_USER_AGENT` | `Colure/1.0 (contact@colure.com)` | Required SEC EDGAR Fair Access User-Agent header |
+| `CONTACT_EMAIL` | `contact@colureterminal.com` | KVKK/GDPR Data Controller email on legal pages & modals |
+| `SEC_USER_AGENT` | `Colure/1.0 (contact@colureterminal.com)` | Required SEC EDGAR Fair Access User-Agent header |
 | `RESEND_API_KEY` | `re_...` | Resend API key for password-reset & verification emails (preferred) |
 | `SMTP_HOST` / `SMTP_PORT` | `smtp.example.com` / `587` | Alternative SMTP relay (`SMTP_USER`, `SMTP_PASS`) |
-| `MAIL_FROM` | `contact@colure.com` | Verified sender email for password-reset & verification messages |
+| `MAIL_FROM` | `contact@colureterminal.com` | Verified sender email for password-reset & verification messages |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | `...apps.googleusercontent.com` | Optional Google OAuth 2.0 Sign-In (button auto-hides when unset) |
-| `GOOGLE_REDIRECT_URI` | `https://colure.com/api/v1/auth/google/callback` | Optional explicit OAuth callback URI (defaults to request origin) |
+| `GOOGLE_REDIRECT_URI` | `https://colureterminal.com/api/v1/auth/google/callback` | Optional explicit OAuth callback URI (defaults to request origin) |
 | `OAUTH_STATE_SECRET` | *(random 32+ byte secret)* | Secret for HMAC-SHA256 signing Google OAuth state cookies |
 | `LOG_FORMAT` | `json` (default `text` locally) | Log output format (`text` for local dev, `json` for structured production logs) |
 | `LOG_LEVEL` | `INFO` | Minimum log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |

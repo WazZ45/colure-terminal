@@ -70,7 +70,7 @@ def _parse_cors_origins() -> tuple[str, ...]:
     return tuple(defaults)
 
 
-_DEFAULT_CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "contact@colure.com").strip() or "contact@colure.com"
+_DEFAULT_CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "contact@colureterminal.com").strip() or "contact@colureterminal.com"
 
 
 @dataclass(frozen=True)
@@ -97,7 +97,7 @@ class Settings:
     trusted_proxy_hops: int = _int_env("TRUSTED_PROXY_HOPS", 1)
     trust_cloudflare_header: bool = _bool_env("TRUST_CLOUDFLARE_HEADER", False)
     public_base_url: str = (
-        os.getenv("PUBLIC_BASE_URL", "https://colure.com").strip().rstrip("/") or "https://colure.com"
+        os.getenv("PUBLIC_BASE_URL", "https://colureterminal.com").strip().rstrip("/") or "https://colureterminal.com"
     )
     contact_email: str = _DEFAULT_CONTACT_EMAIL
     sec_user_agent: str = (

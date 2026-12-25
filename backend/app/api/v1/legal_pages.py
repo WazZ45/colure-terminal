@@ -14,8 +14,8 @@ router = APIRouter(tags=["Legal"])
 PageSlug = Literal["terms", "privacy", "cookies"]
 LangCode = Literal["en", "tr"]
 
-DEFAULT_CONTACT_EMAIL = "contact@colure.com"
-DEFAULT_PUBLIC_BASE_URL = "https://colure.com"
+DEFAULT_CONTACT_EMAIL = "contact@colureterminal.com"
+DEFAULT_PUBLIC_BASE_URL = "https://colureterminal.com"
 
 _FAVICON_DATA_URI = (
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
