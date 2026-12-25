@@ -153,7 +153,7 @@ def build_seo_context(
     """Build strictly validated SEO metadata, canonical URL, OG tags, and JSON-LD."""
     clean_base = base_url.rstrip("/")
     q = parse_og_quarters(quarters)
-    default_img = f"{clean_base}/api/v1/earnings/NVDA/card.png?quarters=12"
+    default_img = f"{clean_base}/api/v1/radar/card.png"
     default_canonical = f"{clean_base}/"
 
     norm_tab = (route_tab or tab or "").strip().lower()

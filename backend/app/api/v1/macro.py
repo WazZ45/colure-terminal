@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.models.macro import MacroReportResponse, MacroUpcomingResponse
 from app.services.macro_service import (
@@ -13,6 +13,7 @@ from app.services.macro_service import (
     MacroService,
 )
 
+PUBLIC_MACRO_CACHE_CONTROL = "public, max-age=60, s-maxage=300, stale-while-revalidate=600"
 router = APIRouter(prefix="/macro", tags=["Macro Catalysts"])
 
 _default_service = MacroService()
@@ -48,12 +49,17 @@ def _parse_optional_vix(raw_value: str | None, param_name: str) -> float | None:
     summary="Upcoming US macroeconomic catalyst releases (FOMC, CPI, NFP)",
 )
 def get_upcoming_macro(
+    response: Response,
     days: int = Query(default=60, ge=1, le=365, description="Lookahead window in calendar days"),
     refresh: bool = Query(default=False, description="Bypass cache and reload calendar"),
     service: MacroService = Depends(get_macro_service),
 ) -> MacroUpcomingResponse:
     try:
-        return service.get_upcoming_macro(days=days, force_refresh=refresh)
+        result = service.get_upcoming_macro(days=days, force_refresh=refresh)
+        response.headers["Cache-Control"] = (
+            "no-store" if (refresh or not result.items) else PUBLIC_MACRO_CACHE_CONTROL
+        )
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -65,6 +71,7 @@ def get_upcoming_macro(
 )
 def get_macro_report(
     event_type: str,
+    response: Response,
     asset: str = Query(
         default="SPY",
         description="Target asset preset (SPY, QQQ, DIA, TLT, GLD, IWM, US10Y) or US equity/ETF ticker (e.g. NVDA)",
@@ -86,13 +93,17 @@ def get_macro_report(
     parsed_vix_min = _parse_optional_vix(vix_min, "vix_min")
     parsed_vix_max = _parse_optional_vix(vix_max, "vix_max")
     try:
-        return service.get_macro_report(
+        result = service.get_macro_report(
             event_type=event_type,
             asset=asset,
             vix_min=parsed_vix_min,
             vix_max=parsed_vix_max,
             force_refresh=refresh,
         )
+        response.headers["Cache-Control"] = (
+            "no-store" if refresh else PUBLIC_MACRO_CACHE_CONTROL
+        )
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except MacroAssetNotFoundError as exc:

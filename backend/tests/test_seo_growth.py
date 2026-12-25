@@ -488,3 +488,181 @@ def test_frontend_clean_urls_viral_sharing_and_ics_wiring() -> None:
     assert "exportCalendarEventIcs" in cal_js
     assert "exportWatchlistIcs" in wl_js
     assert "syncEarningsIcsButton" in earn_js
+
+
+# ---------------------------------------------------------------------------
+# 5. Audit Hardening: Home OG Image, Branded 404, Version & Cache-Control
+# ---------------------------------------------------------------------------
+
+
+def test_home_route_uses_radar_og_image_and_health_reports_current_version(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://colure.com")
+    client = TestClient(app)
+
+    r_home = client.get("/")
+    assert r_home.status_code == 200
+    assert '<meta property="og:image" content="https://colure.com/api/v1/radar/card.png" />' in r_home.text
+    assert '<meta name="twitter:image" content="https://colure.com/api/v1/radar/card.png" />' in r_home.text
+
+    r_health = client.get("/health")
+    assert r_health.status_code == 200
+    assert r_health.json()["version"] == "3.2.0"
+
+
+def test_branded_bilingual_404_html_and_json_api_404() -> None:
+    client = TestClient(app)
+
+    # Browser HTML request -> branded EN 404 page
+    r_en = client.get("/does-not-exist", headers={"Accept": "text/html,application/xhtml+xml"})
+    assert r_en.status_code == 404
+    assert "text/html" in r_en.headers.get("content-type", "")
+    assert r_en.headers.get("cache-control") == "no-store"
+    assert "Page not found" in r_en.text
+    assert 'href="/radar"' in r_en.text
+
+    # Turkish query param -> branded TR 404 page
+    r_tr = client.get("/does-not-exist?lang=tr", headers={"Accept": "text/html"})
+    assert r_tr.status_code == 404
+    assert "Sayfa bulunamadı" in r_tr.text
+    assert "Radar'a dön" in r_tr.text
+
+    # API route & non-HTML request -> JSON 404
+    r_api = client.get("/api/v1/does-not-exist", headers={"Accept": "text/html"})
+    assert r_api.status_code == 404
+    assert "application/json" in r_api.headers.get("content-type", "")
+
+    r_json = client.get("/does-not-exist", headers={"Accept": "application/json"})
+    assert r_json.status_code == 404
+    assert "application/json" in r_json.headers.get("content-type", "")
+
+
+def test_public_endpoints_emit_edge_cache_control_and_respect_refresh(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from app.api.v1.fundamentals import get_fundamentals_service
+    from app.api.v1.macro import get_macro_service
+    from app.models.fundamentals import FundamentalsResponse, FundamentalsSummary
+    from app.models.macro import (
+        MacroReportResponse,
+        MacroSummary,
+        MacroUpcomingItem,
+        MacroUpcomingResponse,
+    )
+    from app.services.warmup import reset_warmup_state
+
+    reset_warmup_state()
+    monkeypatch.setattr(
+        "app.api.v1.earnings.search_cached_tickers",
+        lambda q, _cache, limit=8: [("NVDA", "NVIDIA Corporation")] if q.strip().upper() == "NVDA" else [],
+    )
+    cache = SQLiteCache(tmp_path / "cc_cache.sqlite3")
+    stub_earn = _StubEarningsService(cache=cache)
+
+    class _StubFundamentals:
+        def get_fundamentals(self, raw_ticker: str, quarters: int = 8, force_refresh: bool = False) -> FundamentalsResponse:
+            return FundamentalsResponse(
+                ticker=raw_ticker.upper(),
+                cik="0001045810",
+                company_name="NVIDIA Corporation",
+                as_of="2026-12-07",
+                summary=FundamentalsSummary(quarters_available=0),
+                quarters=[],
+            )
+
+    class _StubMacro:
+        def get_upcoming_macro(self, days: int = 60, force_refresh: bool = False) -> MacroUpcomingResponse:
+            return MacroUpcomingResponse(
+                as_of="2026-12-07",
+                window_days=days,
+                items=[
+                    MacroUpcomingItem(
+                        event_type="FOMC",
+                        event_name="FOMC Rate Decision",
+                        event_date="2027-01-27",
+                        release_time_et="14:00",
+                        days_until=51,
+                    )
+                ],
+            )
+
+        def get_macro_report(
+            self,
+            event_type: str,
+            asset: str = "SPY",
+            vix_min: float | None = None,
+            vix_max: float | None = None,
+            force_refresh: bool = False,
+        ) -> MacroReportResponse:
+            return MacroReportResponse(
+                event_type="FOMC",
+                event_name="FOMC Rate Decision",
+                asset=asset.upper(),
+                as_of="2026-12-07",
+                summary=MacroSummary(events_analyzed=0),
+                events=[],
+            )
+
+    app.dependency_overrides[get_earnings_service] = lambda: stub_earn
+    app.dependency_overrides[get_fundamentals_service] = lambda: _StubFundamentals()
+    app.dependency_overrides[get_macro_service] = lambda: _StubMacro()
+    try:
+        client = TestClient(app)
+
+        r_search = client.get("/api/v1/earnings/search?q=NVDA")
+        assert r_search.status_code == 200
+        assert "s-maxage=300" in r_search.headers.get("cache-control", "")
+
+        r_search_empty = client.get("/api/v1/earnings/search?q=ZZZZNOPE")
+        assert r_search_empty.status_code == 200
+        assert r_search_empty.headers.get("cache-control") == "no-store"
+
+        r_earn = client.get("/api/v1/earnings/NVDA?quarters=12")
+        assert r_earn.status_code == 200
+        assert "s-maxage=300" in r_earn.headers.get("cache-control", "")
+
+        r_earn_ref = client.get("/api/v1/earnings/NVDA?quarters=12&refresh=true")
+        assert r_earn_ref.status_code == 200
+        assert r_earn_ref.headers.get("cache-control") == "no-store"
+
+        r_fund = client.get("/api/v1/fundamentals/NVDA")
+        assert r_fund.status_code == 200
+        assert "s-maxage=900" in r_fund.headers.get("cache-control", "")
+
+        r_fund_ref = client.get("/api/v1/fundamentals/NVDA?refresh=true")
+        assert r_fund_ref.status_code == 200
+        assert r_fund_ref.headers.get("cache-control") == "no-store"
+
+        r_mup = client.get("/api/v1/macro/upcoming")
+        assert r_mup.status_code == 200
+        assert "s-maxage=300" in r_mup.headers.get("cache-control", "")
+
+        r_mup_ref = client.get("/api/v1/macro/upcoming?refresh=true")
+        assert r_mup_ref.status_code == 200
+        assert r_mup_ref.headers.get("cache-control") == "no-store"
+
+        r_mrep = client.get("/api/v1/macro/FOMC?asset=SPY")
+        assert r_mrep.status_code == 200
+        assert "s-maxage=300" in r_mrep.headers.get("cache-control", "")
+
+        r_mrep_ref = client.get("/api/v1/macro/FOMC?asset=SPY&refresh=true")
+        assert r_mrep_ref.status_code == 200
+        assert r_mrep_ref.headers.get("cache-control") == "no-store"
+    finally:
+        app.dependency_overrides.pop(get_earnings_service, None)
+        app.dependency_overrides.pop(get_fundamentals_service, None)
+        app.dependency_overrides.pop(get_macro_service, None)
+
+
+def test_auth_error_responses_preserve_no_store_cache_control() -> None:
+    client = TestClient(app)
+    for method, path, body in (
+        ("PUT", "/api/v1/auth/preferences", {"theme": "dark"}),
+        ("PUT", "/api/v1/auth/watchlist", {"tickers": ["NVDA"]}),
+        ("POST", "/api/v1/auth/delete-account", {"password": "wrong"}),
+    ):
+        resp = client.request(method, path, json=body)
+        assert resp.status_code == 401
+        assert resp.headers.get("cache-control") == "no-store"

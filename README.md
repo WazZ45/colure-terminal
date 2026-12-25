@@ -64,7 +64,7 @@ cd ..
 $env:PYTHONPATH = "backend"
 uvicorn app.main:app --reload --port 8000
 
-# 5. Run automated tests (247 Python + 7 Rust = 254 tests)
+# 5. Run automated tests (251 Python + 7 Rust = 258 tests)
 $env:PYTHONPATH = "backend"
 $env:CATALYST_DISABLE_WARMUP = "1"
 pytest -q

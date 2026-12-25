@@ -181,11 +181,16 @@ def get_earnings_screener(
     summary="Instant zero-network ticker & company name autocomplete",
 )
 def search_tickers(
+    response: Response,
     q: str = Query(default="", max_length=32, description="Ticker prefix or company name fragment"),
     limit: int = Query(default=8, ge=1, le=20, description="Maximum suggestions to return"),
     service: EarningsService = Depends(get_earnings_service),
 ) -> TickerSearchResponse:
     matches = search_cached_tickers(q, service.cache, limit=limit)
+    if is_warmup_in_progress() or not matches:
+        response.headers["Cache-Control"] = "no-store"
+    else:
+        response.headers["Cache-Control"] = PUBLIC_CACHE_CONTROL
     return TickerSearchResponse(
         query=q.strip(),
         items=[TickerSearchItem(ticker=sym, company_name=name) for sym, name in matches],
@@ -199,16 +204,19 @@ def search_tickers(
 )
 def get_ticker_earnings(
     ticker: str,
+    response: Response,
     quarters: int = Query(default=12, ge=1, le=20, description="Number of historical quarters to analyze"),
     refresh: bool = Query(default=False, description="Bypass cache and fetch fresh market data"),
     service: EarningsService = Depends(get_earnings_service),
 ) -> EarningsReportResponse:
     try:
-        return service.get_earnings_report(
+        result = service.get_earnings_report(
             raw_ticker=ticker,
             quarters=quarters,
             force_refresh=refresh,
         )
+        response.headers["Cache-Control"] = "no-store" if refresh else PUBLIC_CACHE_CONTROL
+        return result
     except TickerNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ProviderError as exc:

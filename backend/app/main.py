@@ -7,14 +7,15 @@ from pathlib import Path
 from contextlib import asynccontextmanager
 import logging
 import os
-import re
 import threading
 from typing import AsyncIterator
 
 from fastapi import FastAPI, Request
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.auth import router as auth_router
 from app.api.v1.calendar_export import router as calendar_export_router
@@ -53,7 +54,6 @@ from app.services.warmup import (
 from app.services.seo import (
     build_robots_txt,
     build_seo_context,
-    build_seo_head_tags,
     build_sitemap_xml,
     render_dashboard_html,
     resolve_public_base_url,
@@ -62,12 +62,117 @@ from app.services.seo import (
 logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-_OG_TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")
-_DEFAULT_OG_TITLE = "Colure — Institutional Earnings & Macro Analytics"
-_DEFAULT_OG_DESC = (
-    "Event-driven historical earnings memory, Black-Scholes options implied move "
-    "decomposition, and macroeconomic catalyst backtests for US equities."
-)
+
+def _render_not_found_html(lang: str) -> str:
+    """Render a branded, CSP-safe bilingual 404 page matching the app aesthetic."""
+    is_tr = lang == "tr"
+    html_lang = "tr" if is_tr else "en"
+    title = "Sayfa Bulunamadı — Colure" if is_tr else "Page Not Found — Colure"
+    eyebrow = "HATA 404" if is_tr else "ERROR 404"
+    heading = "Sayfa bulunamadı" if is_tr else "Page not found"
+    body = (
+        "Aradığınız sayfa taşınmış, silinmiş veya hiç var olmamış olabilir."
+        if is_tr
+        else "The page you are looking for may have moved, been removed, or never existed."
+    )
+    radar_label = "Radar'a dön" if is_tr else "Back to Radar"
+    home_label = "Ana sayfa" if is_tr else "Home"
+    return f"""<!DOCTYPE html>
+<html lang="{html_lang}">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>{title}</title>
+  <style>
+    :root {{
+      color-scheme: light dark;
+      --bg: #F6F8FB;
+      --card: #FFFFFF;
+      --border: #E4E8F0;
+      --text: #0F172A;
+      --muted: #64748B;
+      --btn-bg: #0F172A;
+      --btn-fg: #FFFFFF;
+      --ghost-bg: #F1F4F9;
+    }}
+    @media (prefers-color-scheme: dark) {{
+      :root {{
+        --bg: #0B101B;
+        --card: #111827;
+        --border: #233046;
+        --text: #F1F5F9;
+        --muted: #94A3B8;
+        --btn-bg: #2563EB;
+        --btn-fg: #FFFFFF;
+        --ghost-bg: #1A2334;
+      }}
+    }}
+    * {{ box-sizing: border-box; }}
+    body {{
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }}
+    main {{
+      width: 100%;
+      max-width: 480px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px 32px;
+      text-align: center;
+    }}
+    .brand {{
+      font-family: Georgia, serif;
+      font-size: 26px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      margin-bottom: 20px;
+    }}
+    .dot {{ color: #2563EB; }}
+    .eyebrow {{
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 0 0 8px;
+    }}
+    h1 {{ margin: 0 0 10px; font-size: 26px; letter-spacing: -0.02em; }}
+    p {{ margin: 0 0 24px; color: var(--muted); line-height: 1.55; font-size: 15px; }}
+    .actions {{ display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }}
+    a {{
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      padding: 10px 18px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+    }}
+    .primary {{ background: var(--btn-bg); color: var(--btn-fg); border-color: var(--btn-bg); }}
+    .secondary {{ background: var(--ghost-bg); color: var(--text); }}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand">colure<span class="dot">.</span></div>
+    <p class="eyebrow">{eyebrow}</p>
+    <h1>{heading}</h1>
+    <p>{body}</p>
+    <div class="actions">
+      <a class="primary" href="/radar">{radar_label}</a>
+      <a class="secondary" href="/">{home_label}</a>
+    </div>
+  </main>
+</body>
+</html>
+"""
 
 
 def _warmup_yfinance_session() -> None:
@@ -122,31 +227,6 @@ def _startup_background_warmup() -> None:
             logger.warning("Startup remote L2 cache flush failed: %s", exc)
     finally:
         mark_warmup_finished()
-
-
-def _resolve_public_base_url(request: Request) -> str:
-    return resolve_public_base_url(request)
-
-
-def _build_og_meta_tags(
-    *,
-    base_url: str,
-    ticker: str | None = None,
-    tab: str | None = None,
-    event: str | None = None,
-    asset: str | None = None,
-    quarters: str | None = None,
-) -> str:
-    """Build strictly escaped Open Graph, canonical, Twitter Card, and JSON-LD tags."""
-    meta = build_seo_context(
-        base_url=base_url,
-        ticker=ticker,
-        tab=tab,
-        event=event,
-        asset=asset,
-        quarters=quarters,
-    )
-    return build_seo_head_tags(meta)
 
 
 _TRUTHY_ENV = frozenset({"1", "true", "yes", "on"})
@@ -409,6 +489,26 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
             cache_backend="sqlite+postgres" if cache_remote else "sqlite",
             cache_hit_rate_pct=cache_hit_rate,
         )
+
+    @instance.exception_handler(StarletteHTTPException)
+    async def custom_http_exception_handler(
+        request: Request, exc: StarletteHTTPException
+    ) -> Response:
+        path = request.url.path
+        accept = request.headers.get("accept", "").lower()
+        if (
+            exc.status_code == 404
+            and "text/html" in accept
+            and not path.startswith(("/api/", "/docs", "/redoc", "/openapi.json"))
+        ):
+            raw_lang = request.query_params.get("lang") or request.headers.get("accept-language", "")
+            lang = "tr" if raw_lang.strip().lower().startswith("tr") else "en"
+            return HTMLResponse(
+                content=_render_not_found_html(lang),
+                status_code=404,
+                headers={"Cache-Control": "no-store"},
+            )
+        return await http_exception_handler(request, exc)
 
     return instance
 

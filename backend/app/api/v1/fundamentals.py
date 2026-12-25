@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from app.models.fundamentals import FundamentalsResponse
 from app.services.sec_edgar import (
@@ -13,6 +13,7 @@ from app.services.sec_edgar import (
     SecEdgarUnavailableError,
 )
 
+PUBLIC_FUNDAMENTALS_CACHE_CONTROL = "public, max-age=300, s-maxage=900, stale-while-revalidate=1800"
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/fundamentals", tags=["SEC Fundamentals"])
 
@@ -30,6 +31,7 @@ def get_fundamentals_service() -> FundamentalsService:
 )
 def get_ticker_fundamentals(
     ticker: str,
+    response: Response,
     quarters: int = Query(
         default=8,
         ge=4,
@@ -43,11 +45,15 @@ def get_ticker_fundamentals(
     service: FundamentalsService = Depends(get_fundamentals_service),
 ) -> FundamentalsResponse:
     try:
-        return service.get_fundamentals(
+        result = service.get_fundamentals(
             raw_ticker=ticker,
             quarters=quarters,
             force_refresh=refresh,
         )
+        response.headers["Cache-Control"] = (
+            "no-store" if refresh else PUBLIC_FUNDAMENTALS_CACHE_CONTROL
+        )
+        return result
     except FundamentalsNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:

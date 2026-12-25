@@ -502,7 +502,7 @@ def update_account_preferences(
     try:
         user_id = service.require_user_id(raw_token)
     except AuthServiceError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        _raise_auth_http_error(exc)
     return service.update_preferences(user_id, payload)
 
 
@@ -519,7 +519,7 @@ def update_account_watchlist(
     try:
         user_id = service.require_user_id(raw_token)
     except AuthServiceError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        _raise_auth_http_error(exc)
     synced = service.update_watchlist(user_id, payload.tickers)
     return WatchlistSyncResponse(pinned_tickers=synced)
 
@@ -566,6 +566,6 @@ def delete_account(
             confirm_email=payload.confirm_email,
         )
     except AuthServiceError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+        _raise_auth_http_error(exc)
     _clear_session_cookie(response, request)
     return AuthSessionResponse(authenticated=False)

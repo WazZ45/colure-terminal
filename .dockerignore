@@ -28,8 +28,7 @@ cards/
 # Rust build artifacts (compiled fresh inside Docker builder stage)
 engine/target
 
-# Project summary exports & docs not needed at runtime
-PROJE_OZETI.*
+# Docs not needed at runtime
 docs/
 
 # OS & editor files

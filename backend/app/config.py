@@ -76,7 +76,7 @@ _DEFAULT_CONTACT_EMAIL = os.getenv("CONTACT_EMAIL", "contact@colure.com").strip(
 @dataclass(frozen=True)
 class Settings:
     app_name: str = "Colure — Earnings & Macro Analytics API"
-    app_version: str = "0.1.0"
+    app_version: str = "3.2.0"
     host: str = os.getenv("HOST", "0.0.0.0").strip() or "0.0.0.0"
     port: int = _int_env("PORT", 8000)
     cache_db_path: Path = Path(

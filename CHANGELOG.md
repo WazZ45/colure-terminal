@@ -14,7 +14,7 @@ All notable releases of **Colure**.
 
 ### Changed
 - **Backend Modularization**: Modularized `earnings_service` and `chromium_render` helpers for cleaner maintainability and separation of concerns.
-- **Documentation & Deployment Configs**: Rewrote `PROJE_OZETI.md` and `docs/API_CONTRACT.md` to reflect the shipped v1 platform, and updated `README.md`, `.env.example`, `render.yaml`, and `Dockerfile` with new runtime & observability variables.
+- **Documentation & Deployment Configs**: Rewrote `docs/API_CONTRACT.md` to reflect the shipped v1 platform, and updated `README.md`, `.env.example`, `render.yaml`, and `Dockerfile` with new runtime & observability variables.
 
 ---
 
