@@ -73,21 +73,40 @@ class WatchlistService:
         non-past upcoming event per ticker.
         """
         cache = self.earnings_service.cache
-        candidate_keys: list[str] = [
+        preferred_keys: list[str] = [
             f"upcoming:d60:w{len(DEFAULT_WATCHLIST)}",
             f"upcoming:d90:w{len(DEFAULT_WATCHLIST)}",
             f"upcoming:d120:w{len(DEFAULT_WATCHLIST)}",
         ]
-        try:
-            for key in cache.list_keys_by_prefix("upcoming:"):
+        batched_upcoming: dict[str, tuple[dict[str, Any], bool]] | None = None
+        get_by_prefix = getattr(cache, "get_by_prefix", None)
+        if callable(get_by_prefix):
+            try:
+                batched_upcoming = get_by_prefix("upcoming:", allow_stale=True)
+            except Exception:
+                batched_upcoming = None
+
+        if batched_upcoming is not None:
+            candidate_keys = [k for k in preferred_keys if k in batched_upcoming]
+            for key in batched_upcoming:
                 if key not in candidate_keys:
                     candidate_keys.append(key)
-        except Exception:
-            pass
+        else:
+            candidate_keys = list(preferred_keys)
+            try:
+                for key in cache.list_keys_by_prefix("upcoming:"):
+                    if key not in candidate_keys:
+                        candidate_keys.append(key)
+            except Exception:
+                pass
 
         upcoming_map: dict[str, tuple[str, str | None]] = {}
         for key in candidate_keys:
-            payload, _ = cache.get_with_meta(key)
+            if batched_upcoming is not None:
+                entry = batched_upcoming.get(key)
+                payload = entry[0] if entry is not None else None
+            else:
+                payload, _ = cache.get_with_meta(key)
             if not isinstance(payload, dict):
                 continue
             raw_items = payload.get("items")
@@ -123,17 +142,24 @@ class WatchlistService:
         quarters: int,
         today_et: date,
         upcoming_map: dict[str, tuple[str, str | None]],
+        dir_entry: dict[str, Any] | None = None,
+        report_payload: dict[str, Any] | None = None,
+        use_preloaded: bool = False,
     ) -> WatchlistSummaryItem:
         cache = self.earnings_service.cache
 
-        dir_entry: dict[str, Any] = {}
-        getter = getattr(cache, "get_json_field", None)
-        if callable(getter):
-            raw_dir = getter(MARKET_DIRECTORY_CACHE_KEY, ticker, allow_stale=True)
-            if isinstance(raw_dir, dict):
-                dir_entry = raw_dir
+        if dir_entry is None and not use_preloaded:
+            dir_entry = {}
+            getter = getattr(cache, "get_json_field", None)
+            if callable(getter):
+                raw_dir = getter(MARKET_DIRECTORY_CACHE_KEY, ticker, allow_stale=True)
+                if isinstance(raw_dir, dict):
+                    dir_entry = raw_dir
+        elif dir_entry is None:
+            dir_entry = {}
 
-        report_payload, _ = cache.get_with_meta(f"earnings:{ticker}:q{quarters}")
+        if not use_preloaded:
+            report_payload, _ = cache.get_with_meta(f"earnings:{ticker}:q{quarters}")
         has_cached_study = isinstance(report_payload, dict)
         report = report_payload if has_cached_study else {}
 
@@ -237,17 +263,57 @@ class WatchlistService:
         now_et = us_market_now()
         today_et = now_et.date()
         upcoming_map = self._load_cached_upcoming_map(now_et)
+        cache = self.earnings_service.cache
 
-        items = [
-            self._enrich_item(
-                ticker=sym,
-                position=idx,
-                quarters=quarters,
-                today_et=today_et,
-                upcoming_map=upcoming_map,
+        batched_reports: dict[str, tuple[dict[str, Any], bool]] | None = None
+        get_many = getattr(cache, "get_many", None)
+        if callable(get_many) and sanitized:
+            try:
+                report_keys = [f"earnings:{sym}:q{quarters}" for sym in sanitized]
+                batched_reports = get_many(report_keys, allow_stale=True)
+            except Exception:
+                batched_reports = None
+
+        preloaded_dir: dict[str, Any] | None = None
+        if len(sanitized) > 3:
+            raw_dir = cache.get(MARKET_DIRECTORY_CACHE_KEY, allow_stale=True)
+            preloaded_dir = raw_dir if isinstance(raw_dir, dict) else {}
+
+        items: list[WatchlistSummaryItem] = []
+        for idx, sym in enumerate(sanitized):
+            report_payload: dict[str, Any] | None = None
+            use_preloaded_report = batched_reports is not None
+            if batched_reports is not None:
+                entry = batched_reports.get(f"earnings:{sym}:q{quarters}")
+                if entry is not None:
+                    report_payload = entry[0]
+
+            dir_entry: dict[str, Any] | None = None
+            if preloaded_dir is not None:
+                raw_entry = preloaded_dir.get(sym)
+                dir_entry = raw_entry if isinstance(raw_entry, dict) else {}
+            elif not use_preloaded_report:
+                dir_entry = None
+            else:
+                getter = getattr(cache, "get_json_field", None)
+                if callable(getter):
+                    raw_entry = getter(MARKET_DIRECTORY_CACHE_KEY, sym, allow_stale=True)
+                    dir_entry = raw_entry if isinstance(raw_entry, dict) else {}
+                else:
+                    dir_entry = {}
+
+            items.append(
+                self._enrich_item(
+                    ticker=sym,
+                    position=idx,
+                    quarters=quarters,
+                    today_et=today_et,
+                    upcoming_map=upcoming_map,
+                    dir_entry=dir_entry,
+                    report_payload=report_payload,
+                    use_preloaded=use_preloaded_report,
+                )
             )
-            for idx, sym in enumerate(sanitized)
-        ]
 
         upcoming_7d = sum(
             1

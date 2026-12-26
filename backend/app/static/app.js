@@ -12,7 +12,6 @@ import { closeLegalModal, initLegalModal, isLegalModalOpen } from "./js/legal.js
 import { bindMacroTableSort, loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./js/macro.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./js/palette.js";
 import { loadRadar, setRadarScorecardFilter, setRadarWindow } from "./js/radar.js";
-import { hydrateLeaderQuotes } from "./js/ribbon.js";
 import { applyUrlState, setTab, switchLanguage, switchTheme } from "./js/router.js";
 import { SCREENER_FACET_BINDINGS, applyScreenerPreset, loadScreener, renderScreenerTable, resetScreenerFilters, syncScreenerControls } from "./js/screener.js";
 import { updateScenarioSimulator } from "./js/simulator.js";
@@ -27,7 +26,7 @@ import { initWatchlistWorkspace } from "./js/watchlist_workspace.js";
 function init() {
   initLogoFallbackHandler();
   // Initialize persisted language & Daylight/Obsidian theme before rendering UI
-  setLang(loadSavedLang(), { persist: false });
+  setLang(loadSavedLang(), { persist: false, skipInitialEnDom: true });
   applyTheme(loadSavedTheme(), { persist: false });
 
   // Daylight / Obsidian Theme Switcher
@@ -792,11 +791,9 @@ function init() {
   bindFundamentalsTableSort();
   bindMacroTableSort();
   initProMetricsToggle();
-  hydrateLeaderQuotes();
   checkHealth();
   setInterval(renderMarketStatusClock, 15000);
   setInterval(() => checkHealth(0), 60000);
-  loadUpcomingEarnings(60);
   const initialState = parseUrlState(window.location.search, window.location.pathname);
   applyUrlState(initialState, { historyMode: "replace" });
 }

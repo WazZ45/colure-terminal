@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import hashlib
 from pathlib import Path
 import re
@@ -41,6 +42,8 @@ _INDEX_CACHE: dict[str, tuple[tuple[int, int], str]] = {}
 _CSS_CACHE_LOCK = threading.Lock()
 # resolved_static_dir -> (signature_tuple, rel_paths_tuple, bundle_css, css_hash)
 _CSS_CACHE: dict[str, tuple[tuple[tuple[str, int, int], ...], tuple[str, ...], str, str]] = {}
+# (resolved_static_dir, css_hash) -> gzipped bytes
+_CSS_GZIP_CACHE: dict[tuple[str, str], bytes] = {}
 
 
 def get_index_html_template(static_dir: Path) -> str:
@@ -133,6 +136,25 @@ def get_bundled_css(static_dir: Path) -> tuple[str, str]:
     with _CSS_CACHE_LOCK:
         _CSS_CACHE[cache_key] = (sig_tuple, rel_paths, bundle_css, css_hash)
     return bundle_css, css_hash
+
+
+def get_bundled_css_gzip(static_dir: Path) -> tuple[bytes, str]:
+    """Return pre-compressed GZip bytes for the bundled CSS and its content hash."""
+    bundle_css, css_hash = get_bundled_css(static_dir)
+    cache_key = (str(static_dir.resolve()), css_hash)
+    with _CSS_CACHE_LOCK:
+        cached = _CSS_GZIP_CACHE.get(cache_key)
+        if cached is not None:
+            return cached, css_hash
+
+    compressed = gzip.compress(bundle_css.encode("utf-8"), compresslevel=6)
+    with _CSS_CACHE_LOCK:
+        # Keep only the latest compressed copy per static directory
+        stale_keys = [k for k in _CSS_GZIP_CACHE if k[0] == cache_key[0] and k != cache_key]
+        for k in stale_keys:
+            _CSS_GZIP_CACHE.pop(k, None)
+        _CSS_GZIP_CACHE[cache_key] = compressed
+    return compressed, css_hash
 
 
 def rewrite_asset_links(html_text: str, *, css_hash: str) -> str:

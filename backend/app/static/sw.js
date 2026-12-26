@@ -43,13 +43,34 @@ function isCacheFirstAsset(url) {
 }
 
 function isNetworkFirstRequest(request, url) {
-  if (request.mode === "navigate") {
-    return true;
+  return request.mode === "navigate";
+}
+
+function isSwrScriptAsset(url) {
+  return url.pathname.startsWith("/static/js/") || url.pathname === "/static/app.js";
+}
+
+async function staleWhileRevalidate(event, request) {
+  const cache = await caches.open(CACHE_VERSION);
+  const cached = await cache.match(request);
+  const networkPromise = fetch(request)
+    .then((response) => {
+      if (response && response.ok && response.type === "basic") {
+        cache.put(request, response.clone()).catch(() => {});
+      }
+      return response;
+    })
+    .catch(() => null);
+
+  if (cached) {
+    event.waitUntil(networkPromise);
+    return cached;
   }
-  if (url.pathname.startsWith("/static/js/") || url.pathname === "/static/app.js") {
-    return true;
+  const fresh = await networkPromise;
+  if (fresh) {
+    return fresh;
   }
-  return false;
+  return fetch(request);
 }
 
 async function cacheFirst(request) {
@@ -105,6 +126,11 @@ self.addEventListener("fetch", (event) => {
 
   if (isCacheFirstAsset(url)) {
     event.respondWith(cacheFirst(request));
+    return;
+  }
+
+  if (isSwrScriptAsset(url)) {
+    event.respondWith(staleWhileRevalidate(event, request));
     return;
   }
 

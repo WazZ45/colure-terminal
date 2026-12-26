@@ -36,10 +36,56 @@ _YAHOO_HOSTS: tuple[str, ...] = (
 )
 
 _SESSION_LOCK = threading.Lock()
+_THREAD_LOCAL = threading.local()
 _DIRECT_SESSION: Any = None
 _DIRECT_CRUMB: str | None = None
+_CRUMB_COOKIES: dict[str, str] = {}
+_CRUMB_GENERATION: int = 0
 _CRUMB_COOLDOWN_UNTIL: float = 0.0
 _CRUMB_429_COOLDOWN_SECONDS = 180.0
+
+
+def _snapshot_cookies(sess: Any) -> dict[str, str]:
+    cookies_obj = getattr(sess, "cookies", None)
+    if cookies_obj is None:
+        return {}
+    try:
+        return {str(k): str(v) for k, v in cookies_obj.items()}
+    except Exception:
+        pass
+    try:
+        return {str(c.name): str(c.value) for c in cookies_obj}
+    except Exception:
+        return {}
+
+
+def _get_thread_session(cookies: dict[str, str], gen: int) -> Any:
+    if cffi_requests is None or CurlOpt is None:
+        raise ProviderError("curl_cffi is not available for direct Yahoo JSON client.")
+    sess = getattr(_THREAD_LOCAL, "session", None)
+    if sess is None:
+        sess = cffi_requests.Session(
+            impersonate="chrome",
+            curl_options={CurlOpt.IPRESOLVE: 1},
+        )
+        _THREAD_LOCAL.session = sess
+        _THREAD_LOCAL.gen = -1
+    if getattr(_THREAD_LOCAL, "gen", -1) != gen:
+        try:
+            sess.cookies.clear()
+        except Exception:
+            pass
+        if cookies:
+            try:
+                sess.cookies.update(cookies)
+            except Exception:
+                for ck, cv in cookies.items():
+                    try:
+                        sess.cookies.set(ck, cv)
+                    except Exception:
+                        pass
+        _THREAD_LOCAL.gen = gen
+    return sess
 
 _CHAIN_CACHE_LOCK = threading.Lock()
 _RECENT_CHAIN_CACHE: dict[tuple[str, str], tuple[float, OptionChainData]] = {}
@@ -60,7 +106,7 @@ def _safe_float(val: Any) -> float | None:
 
 def _init_session_and_crumb_locked(timeout: float = 4.0) -> tuple[Any, str]:
     """Initialize or refresh the IPv4 `curl_cffi` session and Yahoo crumb (caller holds `_SESSION_LOCK`)."""
-    global _DIRECT_SESSION, _DIRECT_CRUMB, _CRUMB_COOLDOWN_UNTIL
+    global _DIRECT_SESSION, _DIRECT_CRUMB, _CRUMB_COOKIES, _CRUMB_GENERATION, _CRUMB_COOLDOWN_UNTIL
 
     if cffi_requests is None or CurlOpt is None:
         raise ProviderError("curl_cffi is not available for direct Yahoo JSON client.")
@@ -93,6 +139,8 @@ def _init_session_and_crumb_locked(timeout: float = 4.0) -> tuple[Any, str]:
             text = (resp.text or "").strip()
             if resp.status_code == 200 and text and not text.startswith("<") and not text.startswith("{"):
                 _DIRECT_CRUMB = text
+                _CRUMB_COOKIES = _snapshot_cookies(_DIRECT_SESSION)
+                _CRUMB_GENERATION += 1
                 _CRUMB_COOLDOWN_UNTIL = 0.0
                 return _DIRECT_SESSION, _DIRECT_CRUMB
             if resp.status_code == 429:
@@ -127,49 +175,58 @@ def _yahoo_direct_get_json(
 ) -> dict[str, Any]:
     """
     Execute a thread-safe IPv4 Keep-Alive GET against Yahoo Finance JSON APIs,
-    automatically refreshing the crumb once if HTTP 401/403 is encountered.
+    holding `_SESSION_LOCK` only during crumb initialization/refresh so concurrent
+    requests execute their network I/O in parallel on thread-local sessions.
     """
     global _DIRECT_CRUMB
 
     with _SESSION_LOCK:
         if _DIRECT_SESSION is None or not _DIRECT_CRUMB:
-            sess, crumb = _init_session_and_crumb_locked(timeout=min(timeout, 4.0))
-        else:
-            sess, crumb = _DIRECT_SESSION, _DIRECT_CRUMB
+            _init_session_and_crumb_locked(timeout=min(timeout, 4.0))
+        crumb = _DIRECT_CRUMB or ""
+        cookies = dict(_CRUMB_COOKIES)
+        gen = _CRUMB_GENERATION
 
-        last_exc: Exception | None = None
-        for attempt in range(2):
-            req_params = dict(params or {})
-            req_params["crumb"] = crumb
-            host = _YAHOO_HOSTS[attempt % len(_YAHOO_HOSTS)]
-            url = f"{host}{path}"
-            try:
-                resp = sess.get(url, params=req_params, timeout=timeout)
-            except Exception as exc:
-                last_exc = exc
-                continue
+    thread_sess = _get_thread_session(cookies, gen)
+    last_exc: Exception | None = None
+    for attempt in range(2):
+        req_params = dict(params or {})
+        req_params["crumb"] = crumb
+        host = _YAHOO_HOSTS[attempt % len(_YAHOO_HOSTS)]
+        url = f"{host}{path}"
+        try:
+            resp = thread_sess.get(url, params=req_params, timeout=timeout)
+        except Exception as exc:
+            last_exc = exc
+            continue
 
-            if resp.status_code == 404:
-                return {}
+        if resp.status_code == 404:
+            return {}
 
-            if resp.status_code in (401, 403) and attempt == 0:
-                _DIRECT_CRUMB = None
-                sess, crumb = _init_session_and_crumb_locked(timeout=min(timeout, 4.0))
-                continue
+        if resp.status_code in (401, 403) and attempt == 0:
+            with _SESSION_LOCK:
+                if _CRUMB_GENERATION == gen or not _DIRECT_CRUMB:
+                    _DIRECT_CRUMB = None
+                    _init_session_and_crumb_locked(timeout=min(timeout, 4.0))
+                crumb = _DIRECT_CRUMB or ""
+                cookies = dict(_CRUMB_COOKIES)
+                gen = _CRUMB_GENERATION
+            thread_sess = _get_thread_session(cookies, gen)
+            continue
 
-            if resp.status_code == 429 or resp.status_code >= 500:
-                last_exc = ProviderError(f"HTTP {resp.status_code} from {url}")
-                continue
+        if resp.status_code == 429 or resp.status_code >= 500:
+            last_exc = ProviderError(f"HTTP {resp.status_code} from {url}")
+            continue
 
-            try:
-                payload = resp.json()
-            except ValueError as exc:
-                last_exc = exc
-                continue
+        try:
+            payload = resp.json()
+        except ValueError as exc:
+            last_exc = exc
+            continue
 
-            return payload if isinstance(payload, dict) else {}
+        return payload if isinstance(payload, dict) else {}
 
-        raise ProviderError(f"Yahoo direct JSON GET {path} failed: {last_exc}")
+    raise ProviderError(f"Yahoo direct JSON GET {path} failed: {last_exc}")
 
 
 def fetch_yahoo_quote_summary_earnings(

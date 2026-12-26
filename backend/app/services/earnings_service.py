@@ -436,6 +436,7 @@ class EarningsService:
         self.stale_while_revalidate = stale_while_revalidate
         self._refresh_lock = threading.Lock()
         self._refreshing_keys: set[str] = set()
+        self._screener_snapshot_lock = threading.Lock()
 
     def _schedule_background_refresh(self, cache_key: str, refresh_fn: Callable[[], None]) -> None:
         with self._refresh_lock:
@@ -664,10 +665,23 @@ class EarningsService:
         stale_fallback: dict[str, list[dict[str, Any]]] = {}
         missing_dates: list[date] = []
 
+        day_keys = [f"cal_day:{d.isoformat()}" for d in weekdays]
+        batched_days: dict[str, tuple[dict[str, Any], bool]] | None = None
+        get_many = getattr(self.cache, "get_many", None)
+        if callable(get_many) and day_keys:
+            try:
+                batched_days = get_many(day_keys, allow_stale=True)
+            except Exception:
+                batched_days = None
+
         for d in weekdays:
             iso = d.isoformat()
             day_key = f"cal_day:{iso}"
-            cached_day, is_stale = self.cache.get_with_meta(day_key)
+            if batched_days is not None:
+                entry = batched_days.get(day_key)
+                cached_day, is_stale = entry if entry is not None else (None, False)
+            else:
+                cached_day, is_stale = self.cache.get_with_meta(day_key)
             if isinstance(cached_day, dict) and isinstance(cached_day.get("items"), list):
                 stale_fallback[iso] = cached_day["items"]
                 if not force_refresh and not is_stale:
@@ -1019,272 +1033,227 @@ class EarningsService:
             bulk_fund_ts,
             today_iso,
         )
-        now_mono = time.monotonic()
-        snap_attr = getattr(self, "_screener_snapshot_cache", None)
-        if (
-            isinstance(snap_attr, tuple)
-            and len(snap_attr) == 4
-            and snap_attr[0] == snap_cache_key
-            and (now_mono - snap_attr[1]) < 60.0
-        ):
-            assembled_rows: list[ScreenerRow] = snap_attr[2]
-            catalyst_count: int = snap_attr[3]
-        else:
-            market_dir_raw, _ = self.cache.get_with_meta(MARKET_DIRECTORY_CACHE_KEY)
-            market_dir: dict[str, dict[str, Any]] = market_dir_raw if isinstance(market_dir_raw, dict) else {}
+        with self._screener_snapshot_lock:
+            now_mono = time.monotonic()
+            snap_attr = getattr(self, "_screener_snapshot_cache", None)
+            if (
+                isinstance(snap_attr, tuple)
+                and len(snap_attr) == 4
+                and snap_attr[0] == snap_cache_key
+                and (now_mono - snap_attr[1]) < 60.0
+            ):
+                assembled_rows: list[ScreenerRow] = snap_attr[2]
+                catalyst_count: int = snap_attr[3]
+            else:
+                market_dir_raw, _ = self.cache.get_with_meta(MARKET_DIRECTORY_CACHE_KEY)
+                market_dir: dict[str, dict[str, Any]] = market_dir_raw if isinstance(market_dir_raw, dict) else {}
 
-            bulk_fund_raw, _ = self.cache.get_with_meta(SEC_BULK_FUNDAMENTALS_CACHE_KEY)
-            bulk_fund: dict[str, dict[str, Any]] = bulk_fund_raw if isinstance(bulk_fund_raw, dict) else {}
-            def _extract_fund_metrics(
-                sym_key: str,
-                mc_musd: float | None,
-                *,
-                allow_individual_lookup: bool = True,
-            ) -> tuple[
-                float | None,
-                float | None,
-                float | None,
-                float | None,
-                float | None,
-                float | None,
-                float | None,
-                float | None,
-                float | None,
-                str | None,
-            ]:
-                bf = bulk_fund.get(sym_key) if isinstance(bulk_fund.get(sym_key), dict) else {}
-                latest_rev: float | None = float(bf["q_rev"]) if isinstance(bf.get("q_rev"), (int, float)) else None
-                ttm_rev: float | None = float(bf["ttm_rev"]) if isinstance(bf.get("ttm_rev"), (int, float)) else None
-                ttm_ni: float | None = float(bf["ttm_ni"]) if isinstance(bf.get("ttm_ni"), (int, float)) else None
-                rev_yoy: float | None = float(bf["yoy"]) if isinstance(bf.get("yoy"), (int, float)) else None
-                net_m: float | None = float(bf["nm"]) if isinstance(bf.get("nm"), (int, float)) else None
-                gross_m: float | None = float(bf["gm"]) if isinstance(bf.get("gm"), (int, float)) else None
-                op_m: float | None = float(bf["om"]) if isinstance(bf.get("om"), (int, float)) else None
-                cash_m: float | None = float(bf["cash"]) if isinstance(bf.get("cash"), (int, float)) else None
-                rev_tr: str | None = str(bf["trend"]) if isinstance(bf.get("trend"), str) and bf["trend"] else None
+                bulk_fund_raw, _ = self.cache.get_with_meta(SEC_BULK_FUNDAMENTALS_CACHE_KEY)
+                bulk_fund: dict[str, dict[str, Any]] = bulk_fund_raw if isinstance(bulk_fund_raw, dict) else {}
 
-                if allow_individual_lookup:
-                    fund_payload, _ = self.cache.get_with_meta(f"sec:fundamentals:{sym_key}:q8")
-                    if isinstance(fund_payload, dict):
-                        fsum = fund_payload.get("summary")
-                        if isinstance(fsum, dict):
-                            if isinstance(fsum.get("latest_revenue_musd"), (int, float)):
-                                latest_rev = float(fsum["latest_revenue_musd"])
-                            if isinstance(fsum.get("latest_revenue_yoy_pct"), (int, float)):
-                                rev_yoy = float(fsum["latest_revenue_yoy_pct"])
-                            if isinstance(fsum.get("latest_net_margin_pct"), (int, float)):
-                                net_m = float(fsum["latest_net_margin_pct"])
-                            if isinstance(fsum.get("latest_gross_margin_pct"), (int, float)):
-                                gross_m = float(fsum["latest_gross_margin_pct"])
-                            if isinstance(fsum.get("revenue_trend"), str) and fsum["revenue_trend"].strip():
-                                rev_tr = fsum["revenue_trend"].strip()
-                        fquarters = fund_payload.get("quarters")
-                        if isinstance(fquarters, list) and fquarters:
-                            latest_fq = max(
-                                (q for q in fquarters if isinstance(q, dict)),
-                                key=lambda q: str(q.get("period_end") or ""),
-                                default=None,
-                            )
-                            if isinstance(latest_fq, dict):
-                                if isinstance(latest_fq.get("operating_margin_pct"), (int, float)):
-                                    op_m = float(latest_fq["operating_margin_pct"])
-                                if rev_yoy is None and isinstance(latest_fq.get("revenue_yoy_pct"), (int, float)):
-                                    rev_yoy = float(latest_fq["revenue_yoy_pct"])
-                            # Derive TTM revenue & net income from last 4 quarters if bulk missing
-                            if (ttm_rev is None or ttm_ni is None) and len(fquarters) >= 4:
-                                sorted_q = sorted(
+                # Batch-load all cached earnings reports and individual 8Q SEC fundamentals once
+                batched_earnings: dict[str, tuple[dict[str, Any], bool]] | None = None
+                get_by_prefix = getattr(self.cache, "get_by_prefix", None)
+                if callable(get_by_prefix):
+                    try:
+                        batched_earnings = get_by_prefix("earnings:", suffix, allow_stale=True)
+                    except Exception:
+                        batched_earnings = None
+
+                unique_syms = list(dict.fromkeys(s.strip().upper() for s in candidate_symbols if s.strip()))
+                batched_funds: dict[str, tuple[dict[str, Any], bool]] | None = None
+                get_many = getattr(self.cache, "get_many", None)
+                if callable(get_many) and unique_syms:
+                    try:
+                        fund_keys = [f"sec:fundamentals:{sym}:q8" for sym in unique_syms]
+                        batched_funds = get_many(fund_keys, allow_stale=True)
+                    except Exception:
+                        batched_funds = None
+
+                def _extract_fund_metrics(
+                    sym_key: str,
+                    mc_musd: float | None,
+                    *,
+                    allow_individual_lookup: bool = True,
+                ) -> tuple[
+                    float | None,
+                    float | None,
+                    float | None,
+                    float | None,
+                    float | None,
+                    float | None,
+                    float | None,
+                    float | None,
+                    float | None,
+                    str | None,
+                ]:
+                    bf = bulk_fund.get(sym_key) if isinstance(bulk_fund.get(sym_key), dict) else {}
+                    latest_rev: float | None = float(bf["q_rev"]) if isinstance(bf.get("q_rev"), (int, float)) else None
+                    ttm_rev: float | None = float(bf["ttm_rev"]) if isinstance(bf.get("ttm_rev"), (int, float)) else None
+                    ttm_ni: float | None = float(bf["ttm_ni"]) if isinstance(bf.get("ttm_ni"), (int, float)) else None
+                    rev_yoy: float | None = float(bf["yoy"]) if isinstance(bf.get("yoy"), (int, float)) else None
+                    net_m: float | None = float(bf["nm"]) if isinstance(bf.get("nm"), (int, float)) else None
+                    gross_m: float | None = float(bf["gm"]) if isinstance(bf.get("gm"), (int, float)) else None
+                    op_m: float | None = float(bf["om"]) if isinstance(bf.get("om"), (int, float)) else None
+                    cash_m: float | None = float(bf["cash"]) if isinstance(bf.get("cash"), (int, float)) else None
+                    rev_tr: str | None = str(bf["trend"]) if isinstance(bf.get("trend"), str) and bf["trend"] else None
+
+                    if allow_individual_lookup:
+                        f_key = f"sec:fundamentals:{sym_key}:q8"
+                        if batched_funds is not None:
+                            f_entry = batched_funds.get(f_key)
+                            fund_payload = f_entry[0] if f_entry is not None else None
+                        else:
+                            fund_payload, _ = self.cache.get_with_meta(f_key)
+                        if isinstance(fund_payload, dict):
+                            fsum = fund_payload.get("summary")
+                            if isinstance(fsum, dict):
+                                if isinstance(fsum.get("latest_revenue_musd"), (int, float)):
+                                    latest_rev = float(fsum["latest_revenue_musd"])
+                                if isinstance(fsum.get("latest_revenue_yoy_pct"), (int, float)):
+                                    rev_yoy = float(fsum["latest_revenue_yoy_pct"])
+                                if isinstance(fsum.get("latest_net_margin_pct"), (int, float)):
+                                    net_m = float(fsum["latest_net_margin_pct"])
+                                if isinstance(fsum.get("latest_gross_margin_pct"), (int, float)):
+                                    gross_m = float(fsum["latest_gross_margin_pct"])
+                                if isinstance(fsum.get("revenue_trend"), str) and fsum["revenue_trend"].strip():
+                                    rev_tr = fsum["revenue_trend"].strip()
+                            fquarters = fund_payload.get("quarters")
+                            if isinstance(fquarters, list) and fquarters:
+                                latest_fq = max(
                                     (q for q in fquarters if isinstance(q, dict)),
                                     key=lambda q: str(q.get("period_end") or ""),
-                                    reverse=True,
-                                )[:4]
-                                q_revs = [q.get("revenue_musd") for q in sorted_q]
-                                if ttm_rev is None and all(isinstance(x, (int, float)) for x in q_revs):
-                                    ttm_rev = sum(float(x) for x in q_revs)
-                                q_nis = [q.get("net_income_musd") for q in sorted_q]
-                                if ttm_ni is None and all(isinstance(x, (int, float)) for x in q_nis):
-                                    ttm_ni = sum(float(x) for x in q_nis)
+                                    default=None,
+                                )
+                                if isinstance(latest_fq, dict):
+                                    if isinstance(latest_fq.get("operating_margin_pct"), (int, float)):
+                                        op_m = float(latest_fq["operating_margin_pct"])
+                                    if rev_yoy is None and isinstance(latest_fq.get("revenue_yoy_pct"), (int, float)):
+                                        rev_yoy = float(latest_fq["revenue_yoy_pct"])
+                                # Derive TTM revenue & net income from last 4 quarters if bulk missing
+                                if (ttm_rev is None or ttm_ni is None) and len(fquarters) >= 4:
+                                    sorted_q = sorted(
+                                        (q for q in fquarters if isinstance(q, dict)),
+                                        key=lambda q: str(q.get("period_end") or ""),
+                                        reverse=True,
+                                    )[:4]
+                                    q_revs = [q.get("revenue_musd") for q in sorted_q]
+                                    if ttm_rev is None and all(isinstance(x, (int, float)) for x in q_revs):
+                                        ttm_rev = sum(float(x) for x in q_revs)
+                                    q_nis = [q.get("net_income_musd") for q in sorted_q]
+                                    if ttm_ni is None and all(isinstance(x, (int, float)) for x in q_nis):
+                                        ttm_ni = sum(float(x) for x in q_nis)
 
-                pe_val: float | None = None
-                if mc_musd is not None and mc_musd > 0 and ttm_ni is not None and ttm_ni > 0:
-                    raw_pe = mc_musd / ttm_ni
-                    if 0.1 <= raw_pe <= 999.0:
-                        pe_val = round(raw_pe, 2)
+                    pe_val: float | None = None
+                    if mc_musd is not None and mc_musd > 0 and ttm_ni is not None and ttm_ni > 0:
+                        raw_pe = mc_musd / ttm_ni
+                        if 0.1 <= raw_pe <= 999.0:
+                            pe_val = round(raw_pe, 2)
 
-                ps_val: float | None = None
-                if mc_musd is not None and mc_musd > 0 and ttm_rev is not None and ttm_rev > 0:
-                    raw_ps = mc_musd / ttm_rev
-                    if 0.01 <= raw_ps <= 500.0:
-                        ps_val = round(raw_ps, 2)
+                    ps_val: float | None = None
+                    if mc_musd is not None and mc_musd > 0 and ttm_rev is not None and ttm_rev > 0:
+                        raw_ps = mc_musd / ttm_rev
+                        if 0.01 <= raw_ps <= 500.0:
+                            ps_val = round(raw_ps, 2)
 
-                return latest_rev, ttm_ni, cash_m, rev_yoy, net_m, gross_m, op_m, pe_val, ps_val, rev_tr
+                    return latest_rev, ttm_ni, cash_m, rev_yoy, net_m, gross_m, op_m, pe_val, ps_val, rev_tr
 
-            catalyst_rows_by_sym: dict[str, ScreenerRow] = {}
-            seen: set[str] = set()
+                catalyst_rows_by_sym: dict[str, ScreenerRow] = {}
+                seen: set[str] = set()
 
-            for raw_sym in candidate_symbols:
-                sym = raw_sym.strip().upper()
-                if not sym or sym in seen:
-                    continue
-                seen.add(sym)
+                for raw_sym in candidate_symbols:
+                    sym = raw_sym.strip().upper()
+                    if not sym or sym in seen:
+                        continue
+                    seen.add(sym)
 
-                cache_key = f"earnings:{sym}:q{quarters}"
-                cached_payload, is_stale = self.cache.get_with_meta(cache_key)
-                if cached_payload is None:
-                    continue
-
-                try:
-                    report = _hydrate_cached_report(cached_payload, self.cache, include_context=False)
-                except Exception as exc:
-                    logger.warning("Skipping invalid cached report for %s in screener: %s", sym, exc)
-                    continue
-
-                oi = report.options_implied
-                summary = report.summary
-                events = report.events
-
-                next_earnings_date = oi.next_earnings_date if oi is not None else None
-                days_until_earnings: int | None = None
-                if next_earnings_date:
-                    try:
-                        days_until_earnings = (date.fromisoformat(next_earnings_date) - today).days
-                    except ValueError:
-                        days_until_earnings = None
-
-                implied_move_pct: float | None = None
-                is_pure_implied = False
-                if oi is not None:
-                    if oi.pure_earnings_implied_move_pct is not None:
-                        implied_move_pct = oi.pure_earnings_implied_move_pct
-                        is_pure_implied = True
-                    elif oi.total_expiry_implied_move_pct is not None:
-                        implied_move_pct = oi.total_expiry_implied_move_pct
-                        is_pure_implied = False
-
-                valuation_vs_history: Literal["Rich", "Fair", "Cheap", "N/A"] = (
-                    oi.valuation_vs_history if oi is not None else "N/A"
-                )
-
-                up_rate_pct: float | None = None
-                if events:
-                    up_days = sum(1 for e in events if e.day1_move_pct > 0)
-                    up_rate_pct = round(up_days / len(events) * 100.0, 1)
-
-                exceed_rate_pct: float | None = None
-                if implied_move_pct is not None and events:
-                    exceed_count = sum(1 for e in events if abs(e.day1_move_pct) > implied_move_pct)
-                    exceed_rate_pct = round(exceed_count / len(events) * 100.0, 1)
-
-                gap_events = [e for e in events if e.gap_behavior != "Flat Open"]
-                follow_through_pct: float | None = None
-                intraday_style: Literal["Momentum", "Mean-Rev", "Balanced", "N/A"] = "N/A"
-                if gap_events:
-                    follow_through_count = sum(1 for e in gap_events if e.gap_behavior.endswith("& Go"))
-                    follow_through_pct = round(follow_through_count / len(gap_events) * 100.0, 1)
-                    if follow_through_pct >= 55.0:
-                        intraday_style = "Momentum"
-                    elif follow_through_pct <= 45.0:
-                        intraday_style = "Mean-Rev"
+                    cache_key = f"earnings:{sym}:q{quarters}"
+                    if batched_earnings is not None:
+                        e_entry = batched_earnings.get(cache_key)
+                        cached_payload, is_stale = e_entry if e_entry is not None else (None, False)
                     else:
-                        intraday_style = "Balanced"
-
-                straddle_theta_daily: float | None = (
-                    oi.atm_greeks.straddle_theta_daily
-                    if oi is not None and oi.atm_greeks is not None
-                    else None
-                )
-                atm_iv_pct: float | None = (
-                    round(float(oi.post_earnings_atm_iv) * 100.0, 1)
-                    if oi is not None and oi.post_earnings_atm_iv is not None
-                    else None
-                )
-
-                dir_entry = market_dir.get(sym) if isinstance(market_dir.get(sym), dict) else {}
-                mc_val = dir_entry.get("mc")
-                market_cap_musd = float(mc_val) if isinstance(mc_val, (int, float)) and mc_val > 0 else None
-                vol_val = dir_entry.get("vol")
-                volume = int(vol_val) if isinstance(vol_val, (int, float)) and vol_val >= 0 else None
-                chg_val = dir_entry.get("chg")
-                change_pct = float(chg_val) if isinstance(chg_val, (int, float)) else None
-                industry = str(dir_entry.get("ind") or "").strip() or None
-                nasdaq_sec = str(dir_entry.get("sec") or "").strip() or None
-                country_str = str(dir_entry.get("ctry") or "").strip() or None
-                ipo_val = dir_entry.get("ipo")
-                ipo_year = int(ipo_val) if isinstance(ipo_val, int) else None
-
-                (
-                    latest_revenue_musd,
-                    net_income_musd,
-                    cash_musd,
-                    revenue_yoy_pct,
-                    net_margin_pct,
-                    gross_margin_pct,
-                    operating_margin_pct,
-                    pe_ratio,
-                    ps_ratio,
-                    revenue_trend,
-                ) = _extract_fund_metrics(sym, market_cap_musd, allow_individual_lookup=True)
-
-                catalyst_rows_by_sym[sym] = ScreenerRow(
-                    ticker=report.ticker,
-                    company_name=report.company_name or dir_entry.get("name"),
-                    sector=get_ticker_sector(sym, fallback_nasdaq_sector=nasdaq_sec),
-                    industry=industry,
-                    country=country_str,
-                    ipo_year=ipo_year,
-                    as_of=report.as_of,
-                    spot_price=report.spot_price,
-                    change_pct=change_pct,
-                    market_cap_musd=market_cap_musd,
-                    volume=volume,
-                    pe_ratio=pe_ratio,
-                    ps_ratio=ps_ratio,
-                    quarters_analyzed=report.quarters_analyzed,
-                    has_catalyst_study=True,
-                    next_earnings_date=next_earnings_date,
-                    days_until_earnings=days_until_earnings,
-                    implied_move_pct=implied_move_pct,
-                    is_pure_implied=is_pure_implied,
-                    atm_iv_pct=atm_iv_pct,
-                    avg_realized_move_pct=summary.avg_realized_move_pct,
-                    median_realized_move_pct=summary.median_realized_move_pct,
-                    valuation_vs_history=valuation_vs_history,
-                    eps_beat_rate_pct=summary.eps_beat_rate_pct,
-                    up_rate_pct=up_rate_pct,
-                    exceed_rate_pct=exceed_rate_pct,
-                    follow_through_pct=follow_through_pct,
-                    intraday_style=intraday_style,
-                    gap_up_fade_rate_pct=summary.gap_up_fade_rate_pct,
-                    avg_drift_5d_pct=summary.avg_drift_5d_pct,
-                    avg_drift_20d_pct=summary.avg_drift_20d_pct,
-                    straddle_theta_daily=straddle_theta_daily,
-                    latest_revenue_musd=latest_revenue_musd,
-                    net_income_musd=net_income_musd,
-                    cash_musd=cash_musd,
-                    revenue_yoy_pct=revenue_yoy_pct,
-                    net_margin_pct=net_margin_pct,
-                    gross_margin_pct=gross_margin_pct,
-                    operating_margin_pct=operating_margin_pct,
-                    revenue_trend=revenue_trend,
-                    stale=is_stale,
-                )
-
-            catalyst_count = len(catalyst_rows_by_sym)
-
-            if universe == "all" and market_dir:
-                assembled_rows = list(catalyst_rows_by_sym.values())
-                for sym, dir_entry in market_dir.items():
-                    if sym in catalyst_rows_by_sym or not isinstance(dir_entry, dict):
+                        cached_payload, is_stale = self.cache.get_with_meta(cache_key)
+                    if cached_payload is None:
                         continue
+
+                    try:
+                        report = _hydrate_cached_report(cached_payload, self.cache, include_context=False)
+                    except Exception as exc:
+                        logger.warning("Skipping invalid cached report for %s in screener: %s", sym, exc)
+                        continue
+
+                    oi = report.options_implied
+                    summary = report.summary
+                    events = report.events
+
+                    next_earnings_date = oi.next_earnings_date if oi is not None else None
+                    days_until_earnings: int | None = None
+                    if next_earnings_date:
+                        try:
+                            days_until_earnings = (date.fromisoformat(next_earnings_date) - today).days
+                        except ValueError:
+                            days_until_earnings = None
+
+                    implied_move_pct: float | None = None
+                    is_pure_implied = False
+                    if oi is not None:
+                        if oi.pure_earnings_implied_move_pct is not None:
+                            implied_move_pct = oi.pure_earnings_implied_move_pct
+                            is_pure_implied = True
+                        elif oi.total_expiry_implied_move_pct is not None:
+                            implied_move_pct = oi.total_expiry_implied_move_pct
+                            is_pure_implied = False
+
+                    valuation_vs_history: Literal["Rich", "Fair", "Cheap", "N/A"] = (
+                        oi.valuation_vs_history if oi is not None else "N/A"
+                    )
+
+                    up_rate_pct: float | None = None
+                    if events:
+                        up_days = sum(1 for e in events if e.day1_move_pct > 0)
+                        up_rate_pct = round(up_days / len(events) * 100.0, 1)
+
+                    exceed_rate_pct: float | None = None
+                    if implied_move_pct is not None and events:
+                        exceed_count = sum(1 for e in events if abs(e.day1_move_pct) > implied_move_pct)
+                        exceed_rate_pct = round(exceed_count / len(events) * 100.0, 1)
+
+                    gap_events = [e for e in events if e.gap_behavior != "Flat Open"]
+                    follow_through_pct: float | None = None
+                    intraday_style: Literal["Momentum", "Mean-Rev", "Balanced", "N/A"] = "N/A"
+                    if gap_events:
+                        follow_through_count = sum(1 for e in gap_events if e.gap_behavior.endswith("& Go"))
+                        follow_through_pct = round(follow_through_count / len(gap_events) * 100.0, 1)
+                        if follow_through_pct >= 55.0:
+                            intraday_style = "Momentum"
+                        elif follow_through_pct <= 45.0:
+                            intraday_style = "Mean-Rev"
+                        else:
+                            intraday_style = "Balanced"
+
+                    straddle_theta_daily: float | None = (
+                        oi.atm_greeks.straddle_theta_daily
+                        if oi is not None and oi.atm_greeks is not None
+                        else None
+                    )
+                    atm_iv_pct: float | None = (
+                        round(float(oi.post_earnings_atm_iv) * 100.0, 1)
+                        if oi is not None and oi.post_earnings_atm_iv is not None
+                        else None
+                    )
+
+                    dir_entry = market_dir.get(sym) if isinstance(market_dir.get(sym), dict) else {}
                     mc_val = dir_entry.get("mc")
-                    px_val = dir_entry.get("px")
-                    if not isinstance(mc_val, (int, float)) or mc_val <= 0:
-                        continue
-                    if not isinstance(px_val, (int, float)) or px_val <= 0:
-                        continue
-                    mc_musd = float(mc_val)
+                    market_cap_musd = float(mc_val) if isinstance(mc_val, (int, float)) and mc_val > 0 else None
                     vol_val = dir_entry.get("vol")
+                    volume = int(vol_val) if isinstance(vol_val, (int, float)) and vol_val >= 0 else None
                     chg_val = dir_entry.get("chg")
+                    change_pct = float(chg_val) if isinstance(chg_val, (int, float)) else None
+                    industry = str(dir_entry.get("ind") or "").strip() or None
+                    nasdaq_sec = str(dir_entry.get("sec") or "").strip() or None
+                    country_str = str(dir_entry.get("ctry") or "").strip() or None
                     ipo_val = dir_entry.get("ipo")
+                    ipo_year = int(ipo_val) if isinstance(ipo_val, int) else None
 
                     (
                         latest_revenue_musd,
@@ -1297,59 +1266,134 @@ class EarningsService:
                         pe_ratio,
                         ps_ratio,
                         revenue_trend,
-                    ) = _extract_fund_metrics(sym, mc_musd, allow_individual_lookup=False)
+                    ) = _extract_fund_metrics(sym, market_cap_musd, allow_individual_lookup=True)
 
-                    assembled_rows.append(
-                        ScreenerRow(
-                            ticker=sym,
-                            company_name=str(dir_entry.get("name") or "").strip() or None,
-                            sector=get_ticker_sector(sym, fallback_nasdaq_sector=dir_entry.get("sec")),
-                            industry=str(dir_entry.get("ind") or "").strip() or None,
-                            country=str(dir_entry.get("ctry") or "").strip() or None,
-                            ipo_year=int(ipo_val) if isinstance(ipo_val, int) else None,
-                            as_of=today_iso,
-                            spot_price=float(px_val),
-                            change_pct=float(chg_val) if isinstance(chg_val, (int, float)) else None,
-                            market_cap_musd=mc_musd,
-                            volume=int(vol_val) if isinstance(vol_val, (int, float)) and vol_val >= 0 else None,
-                            pe_ratio=pe_ratio,
-                            ps_ratio=ps_ratio,
-                            quarters_analyzed=0,
-                            has_catalyst_study=False,
-                            latest_revenue_musd=latest_revenue_musd,
-                            net_income_musd=net_income_musd,
-                            cash_musd=cash_musd,
-                            revenue_yoy_pct=revenue_yoy_pct,
-                            net_margin_pct=net_margin_pct,
-                            gross_margin_pct=gross_margin_pct,
-                            operating_margin_pct=operating_margin_pct,
-                            revenue_trend=revenue_trend,
-                            stale=False,
+                    catalyst_rows_by_sym[sym] = ScreenerRow(
+                        ticker=report.ticker,
+                        company_name=report.company_name or dir_entry.get("name"),
+                        sector=get_ticker_sector(sym, fallback_nasdaq_sector=nasdaq_sec),
+                        industry=industry,
+                        country=country_str,
+                        ipo_year=ipo_year,
+                        as_of=report.as_of,
+                        spot_price=report.spot_price,
+                        change_pct=change_pct,
+                        market_cap_musd=market_cap_musd,
+                        volume=volume,
+                        pe_ratio=pe_ratio,
+                        ps_ratio=ps_ratio,
+                        quarters_analyzed=report.quarters_analyzed,
+                        has_catalyst_study=True,
+                        next_earnings_date=next_earnings_date,
+                        days_until_earnings=days_until_earnings,
+                        implied_move_pct=implied_move_pct,
+                        is_pure_implied=is_pure_implied,
+                        atm_iv_pct=atm_iv_pct,
+                        avg_realized_move_pct=summary.avg_realized_move_pct,
+                        median_realized_move_pct=summary.median_realized_move_pct,
+                        valuation_vs_history=valuation_vs_history,
+                        eps_beat_rate_pct=summary.eps_beat_rate_pct,
+                        up_rate_pct=up_rate_pct,
+                        exceed_rate_pct=exceed_rate_pct,
+                        follow_through_pct=follow_through_pct,
+                        intraday_style=intraday_style,
+                        gap_up_fade_rate_pct=summary.gap_up_fade_rate_pct,
+                        avg_drift_5d_pct=summary.avg_drift_5d_pct,
+                        avg_drift_20d_pct=summary.avg_drift_20d_pct,
+                        straddle_theta_daily=straddle_theta_daily,
+                        latest_revenue_musd=latest_revenue_musd,
+                        net_income_musd=net_income_musd,
+                        cash_musd=cash_musd,
+                        revenue_yoy_pct=revenue_yoy_pct,
+                        net_margin_pct=net_margin_pct,
+                        gross_margin_pct=gross_margin_pct,
+                        operating_margin_pct=operating_margin_pct,
+                        revenue_trend=revenue_trend,
+                        stale=is_stale,
+                    )
+
+                catalyst_count = len(catalyst_rows_by_sym)
+
+                if universe == "all" and market_dir:
+                    assembled_rows = list(catalyst_rows_by_sym.values())
+                    for sym, dir_entry in market_dir.items():
+                        if sym in catalyst_rows_by_sym or not isinstance(dir_entry, dict):
+                            continue
+                        mc_val = dir_entry.get("mc")
+                        px_val = dir_entry.get("px")
+                        if not isinstance(mc_val, (int, float)) or mc_val <= 0:
+                            continue
+                        if not isinstance(px_val, (int, float)) or px_val <= 0:
+                            continue
+                        mc_musd = float(mc_val)
+                        vol_val = dir_entry.get("vol")
+                        chg_val = dir_entry.get("chg")
+                        ipo_val = dir_entry.get("ipo")
+
+                        (
+                            latest_revenue_musd,
+                            net_income_musd,
+                            cash_musd,
+                            revenue_yoy_pct,
+                            net_margin_pct,
+                            gross_margin_pct,
+                            operating_margin_pct,
+                            pe_ratio,
+                            ps_ratio,
+                            revenue_trend,
+                        ) = _extract_fund_metrics(sym, mc_musd, allow_individual_lookup=False)
+
+                        assembled_rows.append(
+                            ScreenerRow(
+                                ticker=sym,
+                                company_name=str(dir_entry.get("name") or "").strip() or None,
+                                sector=get_ticker_sector(sym, fallback_nasdaq_sector=dir_entry.get("sec")),
+                                industry=str(dir_entry.get("ind") or "").strip() or None,
+                                country=str(dir_entry.get("ctry") or "").strip() or None,
+                                ipo_year=int(ipo_val) if isinstance(ipo_val, int) else None,
+                                as_of=today_iso,
+                                spot_price=float(px_val),
+                                change_pct=float(chg_val) if isinstance(chg_val, (int, float)) else None,
+                                market_cap_musd=mc_musd,
+                                volume=int(vol_val) if isinstance(vol_val, (int, float)) and vol_val >= 0 else None,
+                                pe_ratio=pe_ratio,
+                                ps_ratio=ps_ratio,
+                                quarters_analyzed=0,
+                                has_catalyst_study=False,
+                                latest_revenue_musd=latest_revenue_musd,
+                                net_income_musd=net_income_musd,
+                                cash_musd=cash_musd,
+                                revenue_yoy_pct=revenue_yoy_pct,
+                                net_margin_pct=net_margin_pct,
+                                gross_margin_pct=gross_margin_pct,
+                                operating_margin_pct=operating_margin_pct,
+                                revenue_trend=revenue_trend,
+                                stale=False,
+                            )
+                        )
+                    # Default sort for full US market: Market Cap descending (AAPL, MSFT, NVDA...)
+                    assembled_rows.sort(
+                        key=lambda r: (
+                            0 if r.market_cap_musd is not None else 1,
+                            -(r.market_cap_musd or 0.0),
+                            r.ticker,
                         )
                     )
-                # Default sort for full US market: Market Cap descending (AAPL, MSFT, NVDA...)
-                assembled_rows.sort(
-                    key=lambda r: (
-                        0 if r.market_cap_musd is not None else 1,
-                        -(r.market_cap_musd or 0.0),
-                        r.ticker,
+                else:
+                    assembled_rows = list(catalyst_rows_by_sym.values())
+                    assembled_rows.sort(
+                        key=lambda row: (
+                            0 if (row.days_until_earnings is not None and row.days_until_earnings >= 0) else 1,
+                            row.days_until_earnings
+                            if (row.days_until_earnings is not None and row.days_until_earnings >= 0)
+                            else 0,
+                            row.ticker,
+                        )
                     )
-                )
-            else:
-                assembled_rows = list(catalyst_rows_by_sym.values())
-                assembled_rows.sort(
-                    key=lambda row: (
-                        0 if (row.days_until_earnings is not None and row.days_until_earnings >= 0) else 1,
-                        row.days_until_earnings
-                        if (row.days_until_earnings is not None and row.days_until_earnings >= 0)
-                        else 0,
-                        row.ticker,
-                    )
-                )
 
-            self._screener_snapshot_cache = (snap_cache_key, now_mono, assembled_rows, catalyst_count)
-            del market_dir, market_dir_raw, bulk_fund, bulk_fund_raw, catalyst_rows_by_sym
-            trim_process_memory()
+                self._screener_snapshot_cache = (snap_cache_key, time.monotonic(), assembled_rows, catalyst_count)
+                del market_dir, market_dir_raw, bulk_fund, bulk_fund_raw, catalyst_rows_by_sym, batched_earnings, batched_funds
+                trim_process_memory()
 
         # Apply server-side filtering, sorting, and pagination
         eff_page = page

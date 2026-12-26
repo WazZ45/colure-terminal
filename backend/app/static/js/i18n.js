@@ -1928,6 +1928,7 @@ export function tOptionsNote(rawNote) {
 }
 
 export function loadSavedLang() {
+  // 1. Explicit URL query param (?lang=en|tr) always wins for shared links.
   try {
     const params = new URLSearchParams(window.location.search || "");
     const urlLang = (params.get("lang") || "").trim().toLowerCase();
@@ -1935,11 +1936,32 @@ export function loadSavedLang() {
   } catch {
     // ignore URL parse issues
   }
+  // 2. Explicit user preference persisted in localStorage always wins.
   try {
     const saved = (window.localStorage.getItem(LANG_STORAGE_KEY) || "").trim().toLowerCase();
     if (VALID_LANGS.has(saved)) return saved;
   } catch {
     // ignore storage errors
+  }
+  // 3. Server-injected Cloudflare CF-IPCountry default (<html data-geo-lang="tr|en">).
+  try {
+    const geoLang = (document.documentElement?.dataset?.geoLang || "").trim().toLowerCase();
+    if (VALID_LANGS.has(geoLang)) return geoLang;
+  } catch {
+    // ignore DOM access errors
+  }
+  // 4. Local / non-Cloudflare fallback via browser locale (only when data-geo-lang is absent).
+  try {
+    const navLang = (
+      (Array.isArray(navigator.languages) && navigator.languages[0]) ||
+      navigator.language ||
+      ""
+    )
+      .trim()
+      .toLowerCase();
+    if (navLang === "tr" || navLang.startsWith("tr-")) return "tr";
+  } catch {
+    // ignore navigator errors
   }
   return "en";
 }
@@ -2014,12 +2036,21 @@ export function applyStaticTranslations() {
   });
 }
 
-export function setLang(nextLang, { persist = true } = {}) {
+export function setLang(nextLang, { persist = true, skipInitialEnDom = false } = {}) {
   const normalized = VALID_LANGS.has(String(nextLang || "").toLowerCase())
     ? String(nextLang).toLowerCase()
     : "en";
   state.lang = normalized;
   if (persist) saveLang(normalized);
+  if (skipInitialEnDom && normalized === "en") {
+    document.documentElement.lang = "en";
+    document.querySelectorAll("#lang-toggle .lang-btn").forEach((btn) => {
+      const active = btn.dataset.lang === "en";
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+    return normalized;
+  }
   applyStaticTranslations();
   return normalized;
 }

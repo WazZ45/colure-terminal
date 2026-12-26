@@ -11,6 +11,7 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
 - [x] **Kalan public GET uçlarına Cloudflare `Cache-Control`:** `/api/v1/fundamentals/{ticker}`, `/api/v1/macro/{event_type}`, `/api/v1/macro/upcoming`, `/api/v1/earnings/{ticker}` ve `/api/v1/earnings/search` uçlarına edge-cache uyumlu `Cache-Control` başlığı eklendi (`?refresh=true` ise `no-store`).
 - [x] **Markalı 404 sayfası:** `/api/*` dışındaki geçersiz URL'ler için HTML isteklerinde temiz EN/TR "Sayfa bulunamadı · Radar'a dön" sayfası döndürülüyor (`backend/app/main.py`).
 - [ ] **PNG kart cilaları:** Macro PNG kartındaki `-0.0%` yuvarlama görünümü `0.0%` olarak düzeltildi; isteğe bağlı `?lang=tr|en` desteğini değerlendir.
+- [ ] **Frontend JS ilk açılış waterfall optimizasyonu (soğuk/mobil ziyaret):** 26 ayrı ES modülünün kademeli indirilmesini kırmak için `<link rel="modulepreload">` ekle veya sekme bazlı dinamik `import()` lazy-loading uygula (lazy-loading yapılırsa isteğe bağlı olarak `i18n.js` EN/TR dosyalarını ayır).
 
 ---
 

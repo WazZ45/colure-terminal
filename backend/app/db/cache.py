@@ -15,6 +15,7 @@ import os
 import sqlite3
 import threading
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -81,6 +82,7 @@ class _PostgresCacheSyncer:
         self._pending: dict[str, tuple[Any, ...]] = {}
         self._flush_requested = False
         self._flushing = False
+        self._schema_ensured = False
         self._worker: threading.Thread | None = None
 
     @property
@@ -101,10 +103,13 @@ class _PostgresCacheSyncer:
             return psycopg.connect(self.database_url, connect_timeout=8)
 
     def _ensure_schema(self, conn: Any) -> None:
+        if self._schema_ensured:
+            return
         with conn.cursor() as cur:
             for stmt in _PG_INIT_STATEMENTS:
                 cur.execute(stmt)
         conn.commit()
+        self._schema_ensured = True
 
     def _ensure_worker_locked(self) -> None:
         if self._worker is None or not self._worker.is_alive():
@@ -173,32 +178,46 @@ class _PostgresCacheSyncer:
     def _flush_batch(self, batch: dict[str, tuple[Any, ...]]) -> None:
         if not batch:
             return
+        set_rows: list[tuple[str, str, float, float]] = []
+        delete_keys: list[str] = []
+        for key, op in batch.items():
+            if op[0] == "set":
+                _, payload_str, expires_at, updated_at = op
+                set_rows.append((key, payload_str, expires_at, updated_at))
+            elif op[0] == "delete":
+                delete_keys.append(key)
+
+        upsert_sql = """
+            INSERT INTO api_cache (cache_key, payload, expires_at, updated_at)
+            VALUES (%s, %s, %s, %s)
+            ON CONFLICT(cache_key) DO UPDATE SET
+                payload = EXCLUDED.payload,
+                expires_at = EXCLUDED.expires_at,
+                updated_at = EXCLUDED.updated_at
+            WHERE EXCLUDED.updated_at >= api_cache.updated_at
+        """
+        delete_sql = "DELETE FROM api_cache WHERE cache_key = %s"
+
         conn = self._connect()
         try:
             self._ensure_schema(conn)
             with conn.cursor() as cur:
-                for key, op in batch.items():
-                    if op[0] == "set":
-                        _, payload_str, expires_at, updated_at = op
-                        cur.execute(
-                            """
-                            INSERT INTO api_cache (cache_key, payload, expires_at, updated_at)
-                            VALUES (%s, %s, %s, %s)
-                            ON CONFLICT(cache_key) DO UPDATE SET
-                                payload = EXCLUDED.payload,
-                                expires_at = EXCLUDED.expires_at,
-                                updated_at = EXCLUDED.updated_at
-                            WHERE EXCLUDED.updated_at >= api_cache.updated_at
-                            """,
-                            (key, payload_str, expires_at, updated_at),
-                        )
-                    elif op[0] == "delete":
-                        cur.execute(
-                            "DELETE FROM api_cache WHERE cache_key = %s",
-                            (key,),
-                        )
+                has_executemany = callable(getattr(cur, "executemany", None))
+                if set_rows:
+                    if has_executemany:
+                        cur.executemany(upsert_sql, set_rows)
+                    else:
+                        for row in set_rows:
+                            cur.execute(upsert_sql, row)
+                if delete_keys:
+                    if has_executemany:
+                        cur.executemany(delete_sql, [(k,) for k in delete_keys])
+                    else:
+                        for key in delete_keys:
+                            cur.execute(delete_sql, (key,))
             conn.commit()
         except Exception:
+            self._schema_ensured = False
             try:
                 conn.rollback()
             except Exception:
@@ -311,6 +330,11 @@ class SQLiteCache:
         self._stale_hits = 0
         self._misses = 0
         self._writes = 0
+        self._mutation_version = 0
+        self._local = threading.local()
+        self._conns_lock = threading.Lock()
+        self._open_conns: list[sqlite3.Connection] = []
+        self._dir_ensured = False
         self._init_db()
 
         if database_url is None:
@@ -333,6 +357,12 @@ class SQLiteCache:
     def remote_enabled(self) -> bool:
         """Return True when L2 PostgreSQL sync/hydration is active."""
         return self._remote_syncer is not None
+
+    @property
+    def mutation_version(self) -> int:
+        """Monotonic counter incremented whenever local cache contents are mutated."""
+        with self._stats_lock:
+            return self._mutation_version
 
     def get_stats(self) -> dict[str, Any]:
         """Return thread-safe cache operation counters and remote sync queue depth."""
@@ -358,7 +388,11 @@ class SQLiteCache:
         """Pull recent cache rows from PostgreSQL L2 into local SQLite L1 cache."""
         if self._remote_syncer is None:
             return 0
-        return self._remote_syncer.hydrate_into_sqlite(self._connect, max_age_days=max_age_days)
+        loaded = self._remote_syncer.hydrate_into_sqlite(self._connect, max_age_days=max_age_days)
+        if loaded > 0:
+            with self._stats_lock:
+                self._mutation_version += 1
+        return loaded
 
     def flush_remote(self, timeout: float = 15.0) -> bool:
         """Flush any queued background writes to PostgreSQL L2 cache."""
@@ -367,11 +401,40 @@ class SQLiteCache:
         return self._remote_syncer.flush(timeout=timeout)
 
     def _connect(self) -> sqlite3.Connection:
-        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        conn: sqlite3.Connection | None = getattr(self._local, "conn", None)
+        if conn is not None:
+            try:
+                _ = conn.in_transaction
+                return conn
+            except sqlite3.ProgrammingError:
+                self._local.conn = None
+
+        if not self._dir_ensured:
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+            self._dir_ensured = True
+
         conn = sqlite3.connect(str(self.db_path), timeout=10.0)
         conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA synchronous=NORMAL;")
         conn.execute("PRAGMA busy_timeout = 5000;")
+        conn.execute("PRAGMA temp_store=MEMORY;")
+        conn.execute("PRAGMA cache_size=-8000;")
+        self._local.conn = conn
+        with self._conns_lock:
+            self._open_conns.append(conn)
         return conn
+
+    def close(self) -> None:
+        """Close all tracked thread-local SQLite connections."""
+        with self._conns_lock:
+            conns = self._open_conns
+            self._open_conns = []
+        for conn in conns:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        self._local.conn = None
 
     def _init_db(self) -> None:
         with self._connect() as conn:
@@ -484,10 +547,115 @@ class SQLiteCache:
             return None
         return parsed if isinstance(parsed, dict) else None
 
+    def get_many(
+        self,
+        keys: Sequence[str],
+        *,
+        allow_stale: bool = False,
+    ) -> dict[str, tuple[dict[str, Any], bool]]:
+        """Batch-fetch multiple cache entries in chunked SQL queries."""
+        unique_keys: list[str] = []
+        seen: set[str] = set()
+        for raw_key in keys:
+            k = str(raw_key or "")
+            if k and k not in seen:
+                seen.add(k)
+                unique_keys.append(k)
+        if not unique_keys:
+            return {}
+
+        now = time.time()
+        found_keys: set[str] = set()
+        result: dict[str, tuple[dict[str, Any], bool]] = {}
+        hits = 0
+        stale_hits = 0
+        misses = 0
+
+        with self._connect() as conn:
+            chunk_size = 500
+            for idx in range(0, len(unique_keys), chunk_size):
+                chunk = unique_keys[idx : idx + chunk_size]
+                placeholders = ",".join("?" for _ in chunk)
+                rows = conn.execute(
+                    f"SELECT cache_key, payload, expires_at FROM api_cache WHERE cache_key IN ({placeholders})",
+                    chunk,
+                ).fetchall()
+                for cache_key, payload_str, expires_at in rows:
+                    key_str = str(cache_key)
+                    found_keys.add(key_str)
+                    try:
+                        payload = json.loads(payload_str)
+                    except json.JSONDecodeError:
+                        logger.warning("Corrupt JSON payload in cache for key '%s'; ignoring", key_str)
+                        misses += 1
+                        continue
+                    is_stale = float(expires_at) < now
+                    if is_stale:
+                        stale_hits += 1
+                        if not allow_stale:
+                            continue
+                    else:
+                        hits += 1
+                    result[key_str] = (payload, is_stale)
+
+        misses += len(unique_keys) - len(found_keys)
+        with self._stats_lock:
+            self._hits += hits
+            self._stale_hits += stale_hits
+            self._misses += misses
+        return result
+
+    def get_by_prefix(
+        self,
+        prefix: str,
+        suffix: str = "",
+        *,
+        allow_stale: bool = True,
+    ) -> dict[str, tuple[dict[str, Any], bool]]:
+        """Batch-fetch all cache entries matching ``prefix%suffix`` in a single SQL query."""
+        pattern = f"{prefix}%{suffix}"
+        now = time.time()
+        result: dict[str, tuple[dict[str, Any], bool]] = {}
+        hits = 0
+        stale_hits = 0
+        misses = 0
+
+        with self._connect() as conn:
+            rows = conn.execute(
+                "SELECT cache_key, payload, expires_at FROM api_cache WHERE cache_key LIKE ?",
+                (pattern,),
+            ).fetchall()
+
+        for cache_key, payload_str, expires_at in rows:
+            key_str = str(cache_key)
+            try:
+                payload = json.loads(payload_str)
+            except json.JSONDecodeError:
+                logger.warning("Corrupt JSON payload in cache for key '%s'; ignoring", key_str)
+                misses += 1
+                continue
+            if not isinstance(payload, dict):
+                continue
+            is_stale = float(expires_at) < now
+            if is_stale:
+                stale_hits += 1
+                if not allow_stale:
+                    continue
+            else:
+                hits += 1
+            result[key_str] = (payload, is_stale)
+
+        if hits or stale_hits or misses:
+            with self._stats_lock:
+                self._hits += hits
+                self._stale_hits += stale_hits
+                self._misses += misses
+        return result
+
     def set(self, key: str, value: dict[str, Any], ttl_seconds: int) -> None:
         now = time.time()
         expires_at = now + max(1, ttl_seconds)
-        payload_str = json.dumps(value)
+        payload_str = json.dumps(value, separators=(",", ":"))
         with self._connect() as conn:
             conn.execute(
                 """
@@ -503,6 +671,7 @@ class SQLiteCache:
             conn.commit()
         with self._stats_lock:
             self._writes += 1
+            self._mutation_version += 1
         if self._remote_syncer is not None:
             self._remote_syncer.enqueue_set(key, payload_str, expires_at, now)
 
@@ -510,6 +679,8 @@ class SQLiteCache:
         with self._connect() as conn:
             conn.execute("DELETE FROM api_cache WHERE cache_key = ?", (key,))
             conn.commit()
+        with self._stats_lock:
+            self._mutation_version += 1
         if self._remote_syncer is not None:
             self._remote_syncer.enqueue_delete(key)
 
@@ -532,4 +703,8 @@ class SQLiteCache:
                 (cutoff,),
             )
             conn.commit()
-            return cursor.rowcount
+            removed = cursor.rowcount
+        if removed > 0:
+            with self._stats_lock:
+                self._mutation_version += 1
+        return removed

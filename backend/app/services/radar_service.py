@@ -7,8 +7,11 @@ HTTP requests are ever made while serving ``GET /api/v1/radar``.
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from datetime import date
 import logging
+import threading
+import time
 from typing import Any, Literal
 
 from app.models.earnings import EarningsEvent, EarningsReportResponse
@@ -40,6 +43,11 @@ _MACRO_RELEASE_TIMES_ET: dict[str, str] = {
     "NFP": "08:30 ET",
     "PCE": "08:30 ET",
 }
+
+_RADAR_SNAPSHOT_MAX = 16
+_RADAR_SNAPSHOT_TTL_SECONDS = 60.0
+_RADAR_SNAPSHOT_LOCK = threading.Lock()
+_RADAR_SNAPSHOT_CACHE: OrderedDict[tuple[Any, ...], tuple[float, RadarResponse]] = OrderedDict()
 
 
 def _classify_vix_regime(vix: float | None) -> tuple[Literal["low", "normal", "elevated", "high", "unknown"], str | None]:
@@ -250,13 +258,27 @@ class RadarService:
                 seen.add(clean)
                 candidate_symbols.append(clean)
 
-        try:
-            for key in cache.list_keys_by_prefix("earnings:", suffix=suffix):
-                parts = key.split(":")
-                if len(parts) == 3 and parts[0] == "earnings" and parts[2] == f"q{quarters}":
-                    _add_sym(parts[1])
-        except Exception as exc:
-            logger.debug("Radar cache key scan failed: %s", exc)
+        batched_entries: dict[str, tuple[dict[str, Any], bool]] | None = None
+        get_by_prefix = getattr(cache, "get_by_prefix", None)
+        if callable(get_by_prefix):
+            try:
+                batched_entries = get_by_prefix("earnings:", suffix=suffix, allow_stale=True)
+                for key in batched_entries:
+                    parts = key.split(":")
+                    if len(parts) == 3 and parts[0] == "earnings" and parts[2] == f"q{quarters}":
+                        _add_sym(parts[1])
+            except Exception as exc:
+                logger.debug("Radar batch cache scan failed: %s", exc)
+                batched_entries = None
+
+        if batched_entries is None:
+            try:
+                for key in cache.list_keys_by_prefix("earnings:", suffix=suffix):
+                    parts = key.split(":")
+                    if len(parts) == 3 and parts[0] == "earnings" and parts[2] == f"q{quarters}":
+                        _add_sym(parts[1])
+            except Exception as exc:
+                logger.debug("Radar cache key scan failed: %s", exc)
 
         for sym in DEFAULT_WATCHLIST:
             _add_sym(sym)
@@ -264,7 +286,11 @@ class RadarService:
         reports: list[EarningsReportResponse] = []
         for sym in candidate_symbols:
             cache_key = f"earnings:{sym}:q{quarters}"
-            payload, _ = cache.get_with_meta(cache_key)
+            if batched_entries is not None:
+                entry = batched_entries.get(cache_key)
+                payload = entry[0] if entry is not None else None
+            else:
+                payload, _ = cache.get_with_meta(cache_key)
             if not isinstance(payload, dict):
                 continue
             try:
@@ -313,9 +339,25 @@ class RadarService:
         latest_vix_date = ""
         current_vix: float | None = None
 
+        macro_keys = [
+            f"macro:report:{ev_type}:SPY:vmin=none:vmax=none"
+            for ev_type in SUPPORTED_EVENT_TYPES
+        ]
+        batched_macro: dict[str, tuple[dict[str, Any], bool]] | None = None
+        get_many = getattr(macro_cache, "get_many", None)
+        if callable(get_many):
+            try:
+                batched_macro = get_many(macro_keys, allow_stale=True)
+            except Exception:
+                batched_macro = None
+
         for ev_type in SUPPORTED_EVENT_TYPES:
             key = f"macro:report:{ev_type}:SPY:vmin=none:vmax=none"
-            payload = macro_cache.get(key, allow_stale=True)
+            if batched_macro is not None:
+                entry = batched_macro.get(key)
+                payload = entry[0] if entry is not None else None
+            else:
+                payload = macro_cache.get(key, allow_stale=True)
             if not isinstance(payload, dict):
                 continue
             try:
@@ -374,12 +416,38 @@ class RadarService:
         today = us_market_today()
         today_iso = today.isoformat()
         cache = self.earnings_service.cache
+        macro_cache = self.macro_service.cache
+
+        snap_key_tuple: tuple[Any, ...] = (
+            id(cache),
+            id(macro_cache),
+            getattr(cache, "mutation_version", -1),
+            getattr(macro_cache, "mutation_version", -1),
+            today_iso,
+            window_days,
+            quarters,
+            scorecard_days,
+        )
+        now_mono = time.monotonic()
+        with _RADAR_SNAPSHOT_LOCK:
+            cached_snap = _RADAR_SNAPSHOT_CACHE.get(snap_key_tuple)
+            if cached_snap is not None and (now_mono - cached_snap[0]) < _RADAR_SNAPSHOT_TTL_SECONDS:
+                _RADAR_SNAPSHOT_CACHE.move_to_end(snap_key_tuple)
+                return cached_snap[1].model_copy(deep=True)
 
         market_dir_raw = cache.get(MARKET_DIRECTORY_CACHE_KEY, allow_stale=True)
         market_dir: dict[str, Any] = market_dir_raw if isinstance(market_dir_raw, dict) else {}
 
         reports = self._collect_cached_reports(quarters=quarters)
         upcoming_in_window = 0
+
+        implied_snaps_map: dict[str, tuple[dict[str, Any], bool]] | None = None
+        get_by_prefix = getattr(cache, "get_by_prefix", None)
+        if callable(get_by_prefix):
+            try:
+                implied_snaps_map = get_by_prefix("implied_snap:", allow_stale=True)
+            except Exception:
+                implied_snaps_map = None
 
         edge_candidates: list[RadarOptionEdgeItem] = []
         streak_candidates: list[tuple[int, float, int, RadarStreakItem]] = []
@@ -485,7 +553,11 @@ class RadarService:
 
                 if days_ago >= 0:
                     snap_key = f"implied_snap:{sym}:{latest.earnings_date}"
-                    snap = cache.get(snap_key, allow_stale=True)
+                    if implied_snaps_map is not None:
+                        snap_entry = implied_snaps_map.get(snap_key)
+                        snap = snap_entry[0] if snap_entry is not None else None
+                    else:
+                        snap = cache.get(snap_key, allow_stale=True)
                     expected_move: float | None = None
                     expected_source: Literal["pre_earnings_options", "historical_avg"] = "historical_avg"
 
@@ -602,7 +674,7 @@ class RadarService:
 
         macro_pulse, upcoming_macro = self._build_macro_section(today=today)
 
-        return RadarResponse(
+        response = RadarResponse(
             as_of=today_iso,
             quarters=quarters,
             window_days=window_days,
@@ -626,3 +698,19 @@ class RadarService:
             streaks=streaks,
             recent_scorecard=recent_scorecard,
         )
+        store_key_tuple: tuple[Any, ...] = (
+            id(cache),
+            id(macro_cache),
+            getattr(cache, "mutation_version", -1),
+            getattr(macro_cache, "mutation_version", -1),
+            today_iso,
+            window_days,
+            quarters,
+            scorecard_days,
+        )
+        with _RADAR_SNAPSHOT_LOCK:
+            _RADAR_SNAPSHOT_CACHE[store_key_tuple] = (time.monotonic(), response)
+            _RADAR_SNAPSHOT_CACHE.move_to_end(store_key_tuple)
+            while len(_RADAR_SNAPSHOT_CACHE) > _RADAR_SNAPSHOT_MAX:
+                _RADAR_SNAPSHOT_CACHE.popitem(last=False)
+        return response.model_copy(deep=True)

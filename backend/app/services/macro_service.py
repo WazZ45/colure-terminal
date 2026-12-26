@@ -178,6 +178,8 @@ class MacroService:
         self.calendar_path = calendar_path
         self.start_date = start_date
         self._calendar_cache: dict[str, Any] | None = None
+        self._bars_cache_lock = threading.Lock()
+        self._bars_cache: dict[tuple[str, str], tuple[float, list[DailyBar]]] = {}
 
     def _get_calendar(self, force_reload: bool = False) -> dict[str, Any]:
         if self._calendar_cache is None or force_reload:
@@ -294,6 +296,31 @@ class MacroService:
 
         return summary
 
+    _BARS_CACHE_TTL_SECONDS = 300.0
+    _BARS_CACHE_MAX_ENTRIES = 16
+
+    def _get_daily_bars_cached(
+        self,
+        symbol: str,
+        start_date: str,
+        *,
+        force_refresh: bool = False,
+    ) -> list[DailyBar]:
+        key = (symbol, start_date)
+        now = time.monotonic()
+        if not force_refresh:
+            with self._bars_cache_lock:
+                cached = self._bars_cache.get(key)
+                if cached is not None and (now - cached[0]) < self._BARS_CACHE_TTL_SECONDS:
+                    return cached[1]
+        bars = self._fetch_daily_bars(symbol, start_date=start_date)
+        with self._bars_cache_lock:
+            self._bars_cache[key] = (time.monotonic(), bars)
+            if len(self._bars_cache) > self._BARS_CACHE_MAX_ENTRIES:
+                oldest_key = min(self._bars_cache.items(), key=lambda item: item[1][0])[0]
+                self._bars_cache.pop(oldest_key, None)
+        return bars
+
     def _fetch_daily_bars(self, symbol: str, start_date: str) -> list[DailyBar]:
         """Fetch daily OHLC bars via crumb-free Yahoo v8 chart with yfinance fallback."""
         try:
@@ -384,25 +411,38 @@ class MacroService:
 
         market_symbol = ASSET_MARKET_SYMBOLS.get(asset, asset)
         unit: Literal["pct", "bps"] = "bps" if asset in YIELD_ASSETS else "pct"
-        asset_bars = self._fetch_daily_bars(market_symbol, start_date=self.start_date)
-
-        vix_bars: list[DailyBar] = []
-        try:
-            vix_bars = self._fetch_daily_bars(VIX_SYMBOL, start_date=self.start_date)
-        except (MacroDataUnavailableError, MacroAssetNotFoundError):
-            if vix_min is not None or vix_max is not None:
-                raise
-            logger.warning("Optional ^VIX bars unavailable; proceeding without VIX context.")
-
         paired_series = EVENT_TO_FRED_SERIES[event_type]
         fred_series_map: dict[str, dict[date, float]] = {}
         latest_fred_values: dict[str, float | None] = {}
-        with ThreadPoolExecutor(max_workers=len(FRED_SERIES_IDS)) as pool:
-            futs = {
+        vix_bars: list[DailyBar] = []
+
+        with ThreadPoolExecutor(max_workers=len(FRED_SERIES_IDS) + 2) as pool:
+            asset_fut = pool.submit(
+                self._get_daily_bars_cached,
+                market_symbol,
+                self.start_date,
+                force_refresh=force_refresh,
+            )
+            vix_fut = pool.submit(
+                self._get_daily_bars_cached,
+                VIX_SYMBOL,
+                self.start_date,
+                force_refresh=force_refresh,
+            )
+            fred_futs = {
                 sid: pool.submit(self._fetch_fred_series, sid, force_refresh=force_refresh)
                 for sid in FRED_SERIES_IDS
             }
-            for series_id, fut in futs.items():
+
+            asset_bars = asset_fut.result()
+            try:
+                vix_bars = vix_fut.result()
+            except (MacroDataUnavailableError, MacroAssetNotFoundError):
+                if vix_min is not None or vix_max is not None:
+                    raise
+                logger.warning("Optional ^VIX bars unavailable; proceeding without VIX context.")
+
+            for series_id, fut in fred_futs.items():
                 observations = fut.result()
                 fred_series_map[series_id] = observations
                 if observations:

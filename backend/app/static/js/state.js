@@ -16,6 +16,7 @@ export const state = {
   currentReport: null,
   earningsLoading: false,
   earningsLoadedOnce: false,
+  earningsRailLoaded: false,
   earningsLoadedQuarters: null,
   currentFundamentals: null,
   upcomingItems: [],

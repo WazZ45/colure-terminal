@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from contextlib import asynccontextmanager
+import hashlib
 import html
 import logging
 import os
@@ -34,6 +35,7 @@ from app.models.earnings import HealthResponse
 from app.services.assets import (
     SelectiveGZipMiddleware,
     get_bundled_css,
+    get_bundled_css_gzip,
     get_index_html_template,
     rewrite_asset_links,
 )
@@ -286,6 +288,16 @@ class RevalidatingStaticFiles(StaticFiles):
         return response
 
 
+def _resolve_geo_lang(request: Request) -> str:
+    """Resolve default UI language from Cloudflare's CF-IPCountry header."""
+    cf_country = (request.headers.get("cf-ipcountry") or "").strip().upper()
+    if cf_country == "TR":
+        return "tr"
+    if len(cf_country) == 2 and cf_country.isalpha() and cf_country != "XX":
+        return "en"
+    return ""
+
+
 def _serve_spa_page(
     request: Request,
     *,
@@ -327,7 +339,36 @@ def _serve_spa_page(
         f'href="{esc_source}" id="footer-source-link"',
         1,
     )
-    return HTMLResponse(content=rendered, headers={"Cache-Control": "no-cache"})
+    geo_lang = _resolve_geo_lang(request)
+    if geo_lang == "tr":
+        rendered = rendered.replace(
+            '<html lang="en" data-theme="light">',
+            '<html lang="tr" data-theme="light" data-geo-lang="tr">',
+            1,
+        )
+    elif geo_lang == "en":
+        rendered = rendered.replace(
+            '<html lang="en" data-theme="light">',
+            '<html lang="en" data-theme="light" data-geo-lang="en">',
+            1,
+        )
+    etag = f'W/"{hashlib.sha256(rendered.encode("utf-8")).hexdigest()[:16]}"'
+    inm = request.headers.get("if-none-match", "")
+    strong_target = etag.removeprefix("W/")
+    candidates = {
+        tag.strip().removeprefix("W/").strip()
+        for tag in inm.split(",")
+        if tag.strip()
+    }
+    if strong_target in candidates:
+        return Response(
+            status_code=304,
+            headers={"ETag": etag, "Cache-Control": "no-cache", "Vary": "CF-IPCountry"},
+        )
+    return HTMLResponse(
+        content=rendered,
+        headers={"Cache-Control": "no-cache", "ETag": etag, "Vary": "CF-IPCountry"},
+    )
 
 
 def create_app(*, disable_docs: bool | None = None) -> FastAPI:
@@ -387,12 +428,25 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
         if etag in candidates:
             return Response(
                 status_code=304,
-                headers={"ETag": etag, "Cache-Control": cache_ctrl},
+                headers={"ETag": etag, "Cache-Control": cache_ctrl, "Vary": "Accept-Encoding"},
+            )
+        accept_encoding = request.headers.get("accept-encoding", "").lower()
+        if "gzip" in accept_encoding:
+            gzipped_css, _ = get_bundled_css_gzip(STATIC_DIR)
+            return Response(
+                content=gzipped_css,
+                media_type="text/css; charset=utf-8",
+                headers={
+                    "ETag": etag,
+                    "Cache-Control": cache_ctrl,
+                    "Content-Encoding": "gzip",
+                    "Vary": "Accept-Encoding",
+                },
             )
         return Response(
             content=bundle_css,
             media_type="text/css; charset=utf-8",
-            headers={"ETag": etag, "Cache-Control": cache_ctrl},
+            headers={"ETag": etag, "Cache-Control": cache_ctrl, "Vary": "Accept-Encoding"},
         )
 
     @instance.get("/manifest.webmanifest", include_in_schema=False)
@@ -526,12 +580,20 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
             and "text/html" in accept
             and not path.startswith(("/api/", "/docs", "/redoc", "/openapi.json"))
         ):
-            raw_lang = request.query_params.get("lang") or request.headers.get("accept-language", "")
-            lang = "tr" if raw_lang.strip().lower().startswith("tr") else "en"
+            q_lang = (request.query_params.get("lang") or "").strip().lower()
+            if q_lang in ("tr", "en"):
+                lang = q_lang
+            else:
+                geo_lang = _resolve_geo_lang(request)
+                if geo_lang:
+                    lang = geo_lang
+                else:
+                    accept_lang = request.headers.get("accept-language", "").strip().lower()
+                    lang = "tr" if accept_lang.startswith("tr") else "en"
             return HTMLResponse(
                 content=_render_not_found_html(lang),
                 status_code=404,
-                headers={"Cache-Control": "no-store"},
+                headers={"Cache-Control": "no-store", "Vary": "CF-IPCountry"},
             )
         return await http_exception_handler(request, exc)
 

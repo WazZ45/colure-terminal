@@ -3,7 +3,7 @@
 import { loadCalendar, renderCalendar } from "./calendar.js";
 import { syncTopbarCardActions } from "./cards.js";
 import { VALID_TABS } from "./constants.js";
-import { loadEarningsReport, renderEarningsReport, renderUpcomingList, setProMetricsExpanded } from "./earnings.js";
+import { loadEarningsReport, loadUpcomingEarnings, renderEarningsReport, renderUpcomingList, setProMetricsExpanded } from "./earnings.js";
 import { renderFundamentals } from "./fundamentals.js";
 import { renderMarketStatusClock } from "./health.js";
 import { setLang, t } from "./i18n.js";
@@ -11,12 +11,20 @@ import { syncLegalModalContent } from "./legal.js";
 import { loadMacroReport, loadMacroUpcoming, renderMacroReport, renderMacroUpcomingFromCache, syncMacroControls } from "./macro.js";
 import { registerNavHandlers } from "./nav.js";
 import { loadRadar, renderRadar, syncRadarControls } from "./radar.js";
+import { hydrateLeaderQuotes } from "./ribbon.js";
 import { applyScreenerPreset, loadScreener, renderScreenerTable, syncScreenerControls, updateScreenerUniverseCounts } from "./screener.js";
 import { $, state } from "./state.js";
 import { applyTheme, syncThemeToggleButton } from "./theme.js";
 import { setQuartersControl, syncUrlState } from "./url.js";
 import { renderQuickWatch, syncActiveWatch, syncWatchlistFromUrl } from "./watchlist.js";
 import { loadWatchlistWorkspace, renderWatchlistWorkspace } from "./watchlist_workspace.js";
+
+function ensureEarningsRailLoaded() {
+  if (state.earningsRailLoaded) return;
+  state.earningsRailLoaded = true;
+  hydrateLeaderQuotes();
+  loadUpcomingEarnings(state.upcomingWindowDays || 60);
+}
 
 export function syncDocumentTitle() {
   if (state.activeTab === "radar") {
@@ -168,6 +176,7 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
   if (parsed.tab === "radar") {
     loadRadar(false);
   } else if (parsed.tab === "earnings") {
+    ensureEarningsRailLoaded();
     const needsLoad =
       !state.earningsLoadedOnce ||
       !state.currentReport ||
@@ -249,6 +258,10 @@ export function setTab(tab, options = {}) {
     const active = nextTab === "watchlist";
     watchlistWs.classList.toggle("active", active);
     watchlistWs.hidden = !active;
+  }
+
+  if (nextTab === "earnings") {
+    ensureEarningsRailLoaded();
   }
 
   if (autoLoad) {

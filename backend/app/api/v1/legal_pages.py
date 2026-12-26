@@ -6,7 +6,7 @@ import html
 import os
 from typing import Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse
 
 router = APIRouter(tags=["Legal"])
@@ -60,6 +60,15 @@ def _get_source_repo_url() -> str:
 
 def _normalize_lang(lang: str | None) -> LangCode:
     return "tr" if (lang or "").strip().lower() == "tr" else "en"
+
+
+def _resolve_legal_lang(request: Request, lang: str | None) -> LangCode:
+    raw = (lang or "").strip().lower()
+    if raw in ("en", "tr"):
+        return _normalize_lang(raw)
+    if (request.headers.get("cf-ipcountry") or "").strip().upper() == "TR":
+        return "tr"
+    return "en"
 
 
 def _build_page_content(
@@ -852,24 +861,24 @@ def _render_legal_page(slug: PageSlug, lang: LangCode) -> str:
 
 
 @router.get("/terms", include_in_schema=False)
-def terms_page(lang: str | None = None) -> HTMLResponse:
+def terms_page(request: Request, lang: str | None = None) -> HTMLResponse:
     return HTMLResponse(
-        content=_render_legal_page("terms", _normalize_lang(lang)),
-        headers={"Cache-Control": "no-cache"},
+        content=_render_legal_page("terms", _resolve_legal_lang(request, lang)),
+        headers={"Cache-Control": "no-cache", "Vary": "CF-IPCountry"},
     )
 
 
 @router.get("/privacy", include_in_schema=False)
-def privacy_page(lang: str | None = None) -> HTMLResponse:
+def privacy_page(request: Request, lang: str | None = None) -> HTMLResponse:
     return HTMLResponse(
-        content=_render_legal_page("privacy", _normalize_lang(lang)),
-        headers={"Cache-Control": "no-cache"},
+        content=_render_legal_page("privacy", _resolve_legal_lang(request, lang)),
+        headers={"Cache-Control": "no-cache", "Vary": "CF-IPCountry"},
     )
 
 
 @router.get("/cookies", include_in_schema=False)
-def cookies_page(lang: str | None = None) -> HTMLResponse:
+def cookies_page(request: Request, lang: str | None = None) -> HTMLResponse:
     return HTMLResponse(
-        content=_render_legal_page("cookies", _normalize_lang(lang)),
-        headers={"Cache-Control": "no-cache"},
+        content=_render_legal_page("cookies", _resolve_legal_lang(request, lang)),
+        headers={"Cache-Control": "no-cache", "Vary": "CF-IPCountry"},
     )

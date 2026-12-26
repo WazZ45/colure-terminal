@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import date
 import html
 import json
 import os
 import re
+import threading
 from typing import Any
 from urllib.parse import quote
 from xml.sax.saxutils import escape as xml_escape
@@ -26,6 +28,9 @@ DEFAULT_DESCRIPTION = (
 
 _TITLE_TAG_RE = re.compile(r"<title>.*?</title>", re.IGNORECASE | re.DOTALL)
 _SITEMAP_MAX_URLS = 500
+_SITEMAP_CACHE_MAX = 8
+_SITEMAP_CACHE_LOCK = threading.Lock()
+_SITEMAP_CACHE: OrderedDict[tuple[Any, ...], str] = OrderedDict()
 _MACRO_EVENT_NAMES: dict[str, str] = {
     "FOMC": "Federal Reserve FOMC Rate Decision",
     "CPI": "US Consumer Price Index (CPI)",
@@ -403,15 +408,16 @@ def collect_sitemap_tickers(cache: SQLiteCache | None, *, max_tickers: int = 480
 
     extras: set[str] = set()
     try:
-        # 1. Tickers from cached upcoming earnings payloads
-        for key in cache.list_keys_by_prefix("earnings:upcoming:"):
-            payload = cache.get(key, allow_stale=True)
-            if isinstance(payload, dict) and isinstance(payload.get("items"), list):
-                for item in payload["items"]:
-                    if isinstance(item, dict):
-                        sym = _normalize_valid_ticker(item.get("ticker"))
-                        if sym and sym not in seen:
-                            extras.add(sym)
+        # 1. Tickers from cached upcoming earnings payloads (live + legacy prefixes)
+        for prefix in ("upcoming:", "earnings:upcoming:"):
+            for key in cache.list_keys_by_prefix(prefix):
+                payload = cache.get(key, allow_stale=True)
+                if isinstance(payload, dict) and isinstance(payload.get("items"), list):
+                    for item in payload["items"]:
+                        if isinstance(item, dict):
+                            sym = _normalize_valid_ticker(item.get("ticker"))
+                            if sym and sym not in seen:
+                                extras.add(sym)
 
         # 2. Tickers from cached per-ticker earnings reports (key format: earnings:{TICKER}:q{N})
         for key in cache.list_keys_by_prefix("earnings:"):
@@ -421,16 +427,17 @@ def collect_sitemap_tickers(cache: SQLiteCache | None, *, max_tickers: int = 480
                 if sym and sym not in seen:
                     extras.add(sym)
 
-        # 3. Tickers from cached Nasdaq daily calendar days (bounded scan)
-        for key in cache.list_keys_by_prefix("calendar:nasdaq:")[:30]:
-            payload = cache.get(key, allow_stale=True)
-            items = payload.get("items") if isinstance(payload, dict) else None
-            if isinstance(items, list):
-                for item in items:
-                    if isinstance(item, dict):
-                        sym = _normalize_valid_ticker(item.get("ticker"))
-                        if sym and sym not in seen:
-                            extras.add(sym)
+        # 3. Tickers from cached Nasdaq daily calendar days (bounded scan, live + legacy prefixes)
+        for prefix in ("cal_day:", "calendar:nasdaq:"):
+            for key in cache.list_keys_by_prefix(prefix)[:30]:
+                payload = cache.get(key, allow_stale=True)
+                items = payload.get("items") if isinstance(payload, dict) else None
+                if isinstance(items, list):
+                    for item in items:
+                        if isinstance(item, dict):
+                            sym = _normalize_valid_ticker(item.get("ticker"))
+                            if sym and sym not in seen:
+                                extras.add(sym)
     except Exception:
         # Never break sitemap generation on cache read hiccups
         pass
@@ -453,6 +460,18 @@ def build_sitemap_xml(
     """Generate a standards-compliant XML sitemap capped cleanly at `max_urls`."""
     clean_base = base_url.rstrip("/")
     lastmod = (lastmod_date or us_market_today()).isoformat()
+    cache_key: tuple[Any, ...] = (
+        clean_base,
+        max_urls,
+        lastmod,
+        id(cache) if cache is not None else 0,
+        getattr(cache, "mutation_version", -1) if cache is not None else -1,
+    )
+    with _SITEMAP_CACHE_LOCK:
+        cached_xml = _SITEMAP_CACHE.get(cache_key)
+        if cached_xml is not None:
+            _SITEMAP_CACHE.move_to_end(cache_key)
+            return cached_xml
 
     entries: list[tuple[str, str, str]] = [
         (f"{clean_base}/", "daily", "1.0"),
@@ -484,7 +503,13 @@ def build_sitemap_xml(
         lines.append(f"    <priority>{priority}</priority>")
         lines.append("  </url>")
     lines.append("</urlset>")
-    return "\n".join(lines) + "\n"
+    xml_out = "\n".join(lines) + "\n"
+    with _SITEMAP_CACHE_LOCK:
+        _SITEMAP_CACHE[cache_key] = xml_out
+        _SITEMAP_CACHE.move_to_end(cache_key)
+        while len(_SITEMAP_CACHE) > _SITEMAP_CACHE_MAX:
+            _SITEMAP_CACHE.popitem(last=False)
+    return xml_out
 
 
 def build_robots_txt(base_url: str) -> str:

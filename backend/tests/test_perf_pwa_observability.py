@@ -554,3 +554,241 @@ def test_integration_health_extended_fields() -> None:
         "cache_hit_rate_pct",
     ):
         assert field in body
+
+
+# ---------------------------------------------------------------------------
+# 6. Speed optimizations: SQLite pooling/batching, Radar snapshot cache,
+#    pre-gzipped bundle.css, HTML ETag/304, and sitemap live prefixes
+# ---------------------------------------------------------------------------
+
+
+def test_sqlite_cache_pooling_batch_reads_and_mutation_version(tmp_path: Path) -> None:
+    cache = SQLiteCache(tmp_path / "opt.sqlite3", database_url="")
+    try:
+        conn1 = cache._connect()
+        conn2 = cache._connect()
+        assert conn1 is conn2
+
+        v0 = cache.mutation_version
+        cache.set("alpha:1", {"v": 1}, ttl_seconds=60)
+        cache.set("alpha:2", {"v": 2}, ttl_seconds=60)
+        cache.set("beta:1", {"v": 3}, ttl_seconds=60)
+        assert cache.mutation_version > v0
+
+        # Mark alpha:2 stale
+        with cache._connect() as conn:
+            conn.execute("UPDATE api_cache SET expires_at = 1.0 WHERE cache_key = 'alpha:2'")
+            conn.commit()
+
+        many_fresh = cache.get_many(["alpha:1", "alpha:2", "missing"], allow_stale=False)
+        assert list(many_fresh.keys()) == ["alpha:1"]
+        assert many_fresh["alpha:1"] == ({"v": 1}, False)
+
+        many_stale = cache.get_many(["alpha:1", "alpha:2"], allow_stale=True)
+        assert set(many_stale.keys()) == {"alpha:1", "alpha:2"}
+        assert many_stale["alpha:2"] == ({"v": 2}, True)
+
+        by_pref = cache.get_by_prefix("alpha:", allow_stale=True)
+        assert set(by_pref.keys()) == {"alpha:1", "alpha:2"}
+
+        v1 = cache.mutation_version
+        cache.delete("beta:1")
+        assert cache.mutation_version > v1
+    finally:
+        cache.close()
+
+
+def test_radar_snapshot_cache_hit_and_mutation_invalidation(tmp_path: Path) -> None:
+    from app.services.earnings_service import EarningsService
+    from app.services.macro_service import MacroService
+    from app.services.radar_service import RadarService
+
+    e_cache = SQLiteCache(tmp_path / "e.sqlite3", database_url="")
+    m_cache = SQLiteCache(tmp_path / "m.sqlite3", database_url="")
+    try:
+        e_svc = EarningsService(cache=e_cache)
+        m_svc = MacroService(cache=m_cache)
+        radar_svc = RadarService(earnings_service=e_svc, macro_service=m_svc)
+
+        call_count = 0
+        orig_collect = radar_svc._collect_cached_reports
+
+        def _counting_collect(quarters: int):
+            nonlocal call_count
+            call_count += 1
+            return orig_collect(quarters)
+
+        radar_svc._collect_cached_reports = _counting_collect  # type: ignore[method-assign]
+
+        r1 = radar_svc.get_radar(window_days=14, quarters=12, scorecard_days=45)
+        r1.warming_up = True  # Mutating returned copy must not pollute cache
+        r2 = radar_svc.get_radar(window_days=14, quarters=12, scorecard_days=45)
+        assert call_count == 1
+        assert r2.warming_up is False
+
+        # Mutating underlying cache invalidates snapshot automatically
+        e_cache.set("dummy:inv", {"ok": True}, ttl_seconds=60)
+        radar_svc.get_radar(window_days=14, quarters=12, scorecard_days=45)
+        assert call_count == 2
+    finally:
+        e_cache.close()
+        m_cache.close()
+
+
+def test_bundle_css_pre_gzip_and_html_etag_304() -> None:
+    import gzip
+    from app.main import app
+
+    client = TestClient(app)
+
+    css_resp = client.get("/static/bundle.css", headers={"Accept-Encoding": "gzip"})
+    assert css_resp.status_code == 200
+    assert css_resp.headers.get("content-encoding") == "gzip"
+    assert "accept-encoding" in css_resp.headers.get("vary", "").lower()
+    raw_css, css_hash = assets.get_bundled_css(STATIC_DIR)
+    assert css_resp.text == raw_css
+    assert css_resp.headers.get("etag") == f'"{css_hash}"'
+    # Verify pre-gzipped cache returns valid single-layer gzip bytes
+    gz_bytes, gz_hash = assets.get_bundled_css_gzip(STATIC_DIR)
+    assert gz_hash == css_hash
+    assert gzip.decompress(gz_bytes).decode("utf-8") == raw_css
+
+    html_resp = client.get("/")
+    assert html_resp.status_code == 200
+    etag = html_resp.headers.get("etag")
+    assert etag and etag.startswith('W/"')
+
+    not_mod = client.get("/", headers={"If-None-Match": etag})
+    assert not_mod.status_code == 304
+    assert not_mod.headers.get("etag") == etag
+
+
+def test_sitemap_collects_live_and_legacy_cache_prefixes(tmp_path: Path) -> None:
+    from app.services.seo import collect_sitemap_tickers
+
+    cache = SQLiteCache(tmp_path / "seo.sqlite3", database_url="")
+    try:
+        cache.set("upcoming:d60:w100", {"items": [{"ticker": "UPNEW"}]}, ttl_seconds=60)
+        cache.set("earnings:upcoming:60", {"items": [{"ticker": "UPOLD"}]}, ttl_seconds=60)
+        cache.set("cal_day:2026-12-28", {"items": [{"ticker": "CALNEW"}]}, ttl_seconds=60)
+        cache.set("calendar:nasdaq:2026-12-28", {"items": [{"ticker": "CALOLD"}]}, ttl_seconds=60)
+
+        tickers = set(collect_sitemap_tickers(cache, max_tickers=480))
+        assert {"UPNEW", "UPOLD", "CALNEW", "CALOLD"}.issubset(tickers)
+    finally:
+        cache.close()
+
+
+# ---------------------------------------------------------------------------
+# 7. Geo-language defaulting via Cloudflare CF-IPCountry + locale fallback
+# ---------------------------------------------------------------------------
+
+
+def test_spa_geo_lang_cf_ipcountry_and_etag_isolation() -> None:
+    from app.main import app
+
+    client = TestClient(app)
+
+    r_tr = client.get("/", headers={"CF-IPCountry": "TR"})
+    assert r_tr.status_code == 200
+    assert '<html lang="tr" data-theme="light" data-geo-lang="tr">' in r_tr.text
+    assert "cf-ipcountry" in r_tr.headers.get("vary", "").lower()
+    etag_tr = r_tr.headers.get("etag")
+    assert etag_tr
+
+    r_us = client.get("/", headers={"CF-IPCountry": "US"})
+    assert r_us.status_code == 200
+    assert '<html lang="en" data-theme="light" data-geo-lang="en">' in r_us.text
+    assert "cf-ipcountry" in r_us.headers.get("vary", "").lower()
+    etag_us = r_us.headers.get("etag")
+    assert etag_us and etag_us != etag_tr
+
+    # Conditional 304 respects per-geo ETag and preserves Vary
+    nm_tr = client.get("/", headers={"CF-IPCountry": "TR", "If-None-Match": etag_tr})
+    assert nm_tr.status_code == 304
+    assert "cf-ipcountry" in nm_tr.headers.get("vary", "").lower()
+
+    nm_us = client.get("/", headers={"CF-IPCountry": "US", "If-None-Match": etag_us})
+    assert nm_us.status_code == 304
+    assert "cf-ipcountry" in nm_us.headers.get("vary", "").lower()
+
+    # Cross-geo ETag must NOT return 304
+    mismatch = client.get("/", headers={"CF-IPCountry": "TR", "If-None-Match": etag_us})
+    assert mismatch.status_code == 200
+    assert 'data-geo-lang="tr"' in mismatch.text
+
+    # No CF-IPCountry header -> omit data-geo-lang so client navigator.language fallback can run
+    r_none = client.get("/")
+    assert r_none.status_code == 200
+    assert '<html lang="en" data-theme="light">' in r_none.text
+    assert "data-geo-lang=" not in r_none.text
+
+    # Cloudflare unknown country "XX" also leaves data-geo-lang unset
+    r_xx = client.get("/", headers={"CF-IPCountry": "XX"})
+    assert r_xx.status_code == 200
+    assert '<html lang="en" data-theme="light">' in r_xx.text
+    assert "data-geo-lang=" not in r_xx.text
+
+
+def test_not_found_and_legal_pages_respect_geo_lang() -> None:
+    from app.main import app
+
+    client = TestClient(app)
+
+    # 404 priority: ?lang= > CF-IPCountry > Accept-Language
+    nf_tr_geo = client.get("/nonexistent-page", headers={"Accept": "text/html", "CF-IPCountry": "TR"})
+    assert nf_tr_geo.status_code == 404
+    assert '<html lang="tr">' in nf_tr_geo.text
+    assert "Sayfa bulunamadı" in nf_tr_geo.text
+    assert "cf-ipcountry" in nf_tr_geo.headers.get("vary", "").lower()
+
+    nf_us_geo = client.get(
+        "/nonexistent-page",
+        headers={"Accept": "text/html", "CF-IPCountry": "US", "Accept-Language": "tr-TR,tr;q=0.9"},
+    )
+    assert nf_us_geo.status_code == 404
+    assert '<html lang="en">' in nf_us_geo.text
+    assert "Page not found" in nf_us_geo.text
+
+    nf_query_override = client.get(
+        "/nonexistent-page?lang=en",
+        headers={"Accept": "text/html", "CF-IPCountry": "TR"},
+    )
+    assert nf_query_override.status_code == 404
+    assert '<html lang="en">' in nf_query_override.text
+
+    nf_accept_fallback = client.get(
+        "/nonexistent-page",
+        headers={"Accept": "text/html", "Accept-Language": "tr-TR,tr;q=0.9"},
+    )
+    assert nf_accept_fallback.status_code == 404
+    assert '<html lang="tr">' in nf_accept_fallback.text
+
+    # Standalone legal pages: ?lang= > CF-IPCountry: TR > English default
+    for slug in ("/terms", "/privacy", "/cookies"):
+        l_tr = client.get(slug, headers={"CF-IPCountry": "TR"})
+        assert l_tr.status_code == 200
+        assert 'lang="tr"' in l_tr.text
+        assert "cf-ipcountry" in l_tr.headers.get("vary", "").lower()
+
+        l_override = client.get(f"{slug}?lang=en", headers={"CF-IPCountry": "TR"})
+        assert l_override.status_code == 200
+        assert 'lang="en"' in l_override.text
+
+        l_default = client.get(slug, headers={"CF-IPCountry": "DE"})
+        assert l_default.status_code == 200
+        assert 'lang="en"' in l_default.text
+
+
+def test_i18n_js_geo_lang_and_navigator_fallback_present() -> None:
+    i18n_src = (STATIC_DIR / "js" / "i18n.js").read_text(encoding="utf-8")
+    assert "document.documentElement?.dataset?.geoLang" in i18n_src
+    assert "navigator.languages" in i18n_src
+    assert "navigator.language" in i18n_src
+    assert 'navLang.startsWith("tr-")' in i18n_src
+    # Check loadSavedLang order: url param -> localStorage -> geoLang -> navigator
+    idx_url = i18n_src.index('params.get("lang")')
+    idx_ls = i18n_src.index("localStorage.getItem(LANG_STORAGE_KEY)")
+    idx_geo = i18n_src.index("dataset?.geoLang")
+    idx_nav = i18n_src.index("navigator.language")
+    assert idx_url < idx_ls < idx_geo < idx_nav
