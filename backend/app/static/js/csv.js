@@ -239,7 +239,6 @@ export function exportWatchlistCsv() {
     "Implied/Realized Ratio",
     "Beat Rate %",
     "5D Drift %",
-    "Thesis Note",
   ];
   const rows = items.map((item) => [
     item.ticker ?? "",
@@ -257,15 +256,8 @@ export function exportWatchlistCsv() {
     isFiniteNum(item.implied_vs_realized_ratio) ? Number(item.implied_vs_realized_ratio) : "",
     isFiniteNum(item.beat_rate_pct) ? Number(item.beat_rate_pct) : "",
     isFiniteNum(item.avg_drift_5d_pct) ? Number(item.avg_drift_5d_pct) : "",
-    item.note ?? "",
   ]);
-  const rawName = (summary.watchlist && summary.watchlist.name) || "quick_watch";
-  const slug = String(rawName)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .slice(0, 40) || "watchlist";
-  downloadCsv(`catalyst_watchlist_${slug}.csv`, headers, rows);
+  downloadCsv("catalyst_watchlist_quick_watch.csv", headers, rows);
   showToast(
     rows.length === 1 ? t("toast.csv_watchlist_ok_one") : t("toast.csv_watchlist_ok", { count: rows.length }),
     "success"

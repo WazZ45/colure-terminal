@@ -23,16 +23,16 @@ Generated in-process in ~80 ms with pure-Python Pillow (`<12 MB` RAM, zero headl
 3. **Macro Catalysts** (`/macro/{event_type}`) — Historical **FOMC, CPI, NFP, and PCE** event studies across major ETFs/indices (`SPY`, `QQQ`, `TLT`, `GLD`, `IWM`, etc.) with look-ahead-free `T-1` VIX regime filters, Day-1 / 5D / 20D drift, and macro data cards.
 4. **Screener** (`/screener`) — Cross-sectional 5,700+ US equity & earnings catalyst screener with sector/valuation/margin/implied-move filters and instant ticker drill-down.
 5. **Calendar** (`/calendar`) — Unified upcoming earnings & macro release calendar with day inspector and `.ics` calendar export.
-6. **Watchlist** (`/watchlist`) — Persistent cloud-synced watchlists (via Neon PostgreSQL accounts, email/password or Google OAuth) or local browser Quick Watch with upcoming 30D/90D earnings tracking and bulk `.ics` export.
+6. **Watchlist** (`/watchlist`) — Local browser Quick Watch (`localStorage`) enriched with upcoming 30D/90D earnings tracking, implied vs. realized volatility ratios, CSV, and bulk `.ics` export (zero accounts or cookies).
 
 ## Architecture Overview
 - `engine/` — **Rust (`cdylib` + `rlib`, zero external crates)** Black-Scholes pricer, Greeks, safeguarded Newton-Raphson + Bisection IV solver, term-structure variance decomposition, and event-study summaries exposed via C-ABI (`ffi.rs`).
 - `backend/app/services/rust_bridge.py` — Zero-dependency Python `ctypes` bridge loading `catalyst_engine.{dll,so,dylib}` automatically with transparent pure-Python fallback.
 - `backend/app/services/analytics.py` & `macro_analytics.py` — Pure I/O-free earnings & macro event-study engines.
 - `backend/app/services/sec_edgar.py` & `backend/app/api/v1/fundamentals.py` — Keyless official **SEC EDGAR US-GAAP XBRL** quarterly fundamentals (`10-Q` + derived `10-K` Q4, YoY growth, Gross/Net/Operating margins) with 24h SQLite SWR caching and configurable `SEC_USER_AGENT`.
-- `backend/app/db/cache.py` & `backend/app/db/user_store.py` — Hybrid **L1 local SQLite WAL + L2 Neon PostgreSQL** cache (boot hydration + coalescing async write-through for zero-latency `<5ms` reads and cold-start resilience) + dual-backend user/session/watchlist store (**Neon PostgreSQL** in production, SQLite WAL locally).
-- `backend/app/services/google_oauth.py` & `backend/app/services/warmup.py` — Optional zero-dependency Google OAuth 2.0 Sign-In with PKCE & HMAC-SHA256 signed state (auto-enabled when `GOOGLE_CLIENT_ID` & `GOOGLE_CLIENT_SECRET` are set), passwordless OAuth account management, non-blocking email verification, and Radar-first startup warmup tracking powering Cloudflare-safe `Cache-Control` headers.
-- `backend/app/middleware/security.py` & `backend/app/services/auth_service.py` — Reverse-proxy-aware client IP extraction (`TRUSTED_PROXY_HOPS`, `TRUST_CLOUDFLARE_HEADER`), endpoint rate limiting, Selective GZip compression, `X-Request-ID` correlation, structured JSON logging (`LOG_FORMAT=json`), scrypt password hashing, account lockout, password reset & email verification tokens (`Resend` / `SMTP`), and strict security headers.
+- `backend/app/db/cache.py` — Hybrid **L1 local SQLite WAL + optional L2 Neon PostgreSQL** market data cache (boot hydration + coalescing async write-through for zero-latency `<5ms` reads and cold-start resilience).
+- `backend/app/services/warmup.py` — Radar-first startup warmup tracking powering Cloudflare-safe `Cache-Control` headers.
+- `backend/app/middleware/security.py` — Reverse-proxy-aware client IP extraction (`TRUSTED_PROXY_HOPS`, `TRUST_CLOUDFLARE_HEADER`), endpoint rate limiting, Selective GZip compression, `X-Request-ID` correlation, structured JSON logging (`LOG_FORMAT=json`), and strict security headers.
 - `backend/app/static/`, `card_renderer.py` & `macro_card_renderer.py` — Bilingual EN/TR zero-build editorial light & Obsidian dark terminal UI with bundled immutable CSS (`/static/bundle.css?v=...`), PWA support (`manifest.webmanifest`, `/sw.js`, icons), 2400×1350 Pillow retina PNG cards, crawlable `/privacy`, `/terms`, `/cookies`, `/sitemap.xml`, and clean SPA routes.
 - `scripts/batch_etl.py` & `.github/workflows/` — Polite rate-limited daily cache pre-warmer plus CI checks (`cargo test`, `cargo clippy`, `ruff`, `pytest`, `node --check`, and config/secret hygiene).
 
@@ -80,7 +80,7 @@ pytest -q
 - `GET /api/v1/earnings/{ticker}/card.png` & `/calendar.ics` — 2400×1350 retina PNG card & RFC 5545 calendar export
 - `GET /api/v1/fundamentals/{ticker}?quarters=8` — Keyless SEC EDGAR XBRL quarterly fundamentals
 - `GET /api/v1/macro/{event_type}?asset=SPY&vix_max=20` — Macro catalyst event study & `/card.png`
-- `POST /api/v1/auth/{register,login,logout,logout-all,change-password,forgot-password,reset-password,verify-email,resend-verification,delete-account}` & `GET /api/v1/auth/google/{start,callback}` — Account lifecycle, email verification, Google OAuth 2.0 (PKCE + signed state) & session management
+- `GET /api/v1/watchlists/guest/summary?tickers=NVDA,AAPL&quarters=12` — Zero-account cache-only enriched Quick Watch summary
 
 ---
 
@@ -88,10 +88,10 @@ pytest -q
 
 All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persistent `.com` production launch, pair the multi-stage Docker container with the following stack:
 
-### 1. Database — Neon PostgreSQL (Required for Persistent Accounts)
+### 1. Database — Optional Neon PostgreSQL (L2 Market Cache Hydration)
 1. Create a free/launch project in [Neon](https://neon.tech/) (pick the region closest to your app host, e.g., US-East or EU-Central).
 2. Copy the pooled connection URI (`postgresql://USER:PASSWORD@ep-....neon.tech/neondb?sslmode=require`).
-3. Set `DATABASE_URL` and `REQUIRE_PERSISTENT_DB=1` in your host's environment so Colure refuses to start if Postgres is misconfigured instead of silently falling back to ephemeral container SQLite.
+3. Set `DATABASE_URL` (and optionally `REQUIRE_PERSISTENT_DB=1`) in your host's environment so Colure hydrates its market data cache across restarts. If unset, Colure runs cleanly on local SQLite WAL.
 
 ### 2. Application Host — Render Starter (Fastest) or Hetzner / DigitalOcean VPS
 - **Option A — Render Blueprint (`render.yaml`):**
@@ -115,11 +115,7 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 3. Under **Security → WAF**, add a basic rate-limiting rule for `/api/v1/auth/*` and `/api/v1/*` as defense-in-depth alongside FastAPI's built-in sliding-window rate limiter.
 4. Set `TRUST_CLOUDFLARE_HEADER=1` in Colure **only** after restricting origin access to Cloudflare (or set `TRUSTED_PROXY_HOPS=2` for `Cloudflare → Render/Nginx`).
 
-### 4. Transactional Email — Resend (Password Reset)
-1. Add and verify your `.com` domain (SPF, DKIM, DMARC) in [Resend](https://resend.com/).
-2. Generate an API key and set `RESEND_API_KEY=re_...` and `MAIL_FROM=contact@colureterminal.com` (or configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` if using an SMTP relay).
-
-### 5. Observability — Plausible / Umami, Structured Logging & Sentry (Optional)
+### 4. Observability — Plausible / Umami, Structured Logging & Sentry (Optional)
 - **Privacy-First Analytics:** Use cookieless [Plausible](https://plausible.io/) or self-hosted [Umami](https://umami.is/) so no invasive ad-tracking cookie banner is required (update `/cookies` and CSP `script-src`/`connect-src` if you add an external script).
 - **Logging, Error Tracking & Uptime:** Production containers default to structured JSON logs (`LOG_FORMAT=json`) correlated via `X-Request-ID`. Point an uptime monitor (Better Stack / UptimeRobot) at `GET https://colureterminal.com/health` (`status`, `version`, `rust_engine`, and cache/DB readiness), and optionally enable Sentry error tracking & tracing with `SENTRY_DSN` and `SENTRY_TRACES_SAMPLE_RATE`.
 
@@ -127,24 +123,17 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 
 | Variable | Production Example | Purpose |
 |---|---|---|
-| `DATABASE_URL` | `postgresql://...@ep-....neon.tech/neondb?sslmode=require` | Persistent Neon PostgreSQL store for users, sessions & watchlists |
+| `DATABASE_URL` | `postgresql://...@ep-....neon.tech/neondb?sslmode=require` | Optional L2 Neon PostgreSQL store for market cache hydration |
 | `REQUIRE_PERSISTENT_DB` | `1` | Fail fast at startup if `DATABASE_URL` is missing/non-Postgres |
-| `PUBLIC_BASE_URL` | `https://colureterminal.com` | Canonical URL for SEO meta tags, `sitemap.xml`, and reset links |
+| `PUBLIC_BASE_URL` | `https://colureterminal.com` | Canonical URL for SEO meta tags, `sitemap.xml`, and `robots.txt` |
 | `CORS_ORIGINS` | `https://colureterminal.com,https://www.colureterminal.com` | Strict comma-separated CORS allowlist |
 | `DISABLE_DOCS` | `1` | Disables `/docs`, `/redoc`, and `/openapi.json` in production |
-| `ENABLE_ACCOUNTS` | `0` (public demo) / `1` | Enables/disables accounts, auth cookies & user DB access (`0` = zero-personal-data guest mode) |
 | `TRUSTED_PROXY_HOPS` | `1` (or `2` behind CF + proxy) | Rightmost reverse-proxy hop count for spoof-resistant IP extraction |
 | `TRUST_CLOUDFLARE_HEADER` | `1` (only when behind CF proxy) | Trust `CF-Connecting-IP` header for rate limiting |
 | `CONTACT_EMAIL` | `contact@colureterminal.com` | KVKK/GDPR Data Controller email on legal pages & modals |
 | `DATA_CONTROLLER_NAME` | *(optional override)* | Overrides the KVKK/GDPR Data Controller name shown on `/privacy` |
 | `SOURCE_REPO_URL` | `https://github.com/WazZ45/colure-terminal` | Optional override for AGPL-3.0 source link on legal pages |
 | `SEC_USER_AGENT` | `Colure/1.0 (contact@colureterminal.com)` | Required SEC EDGAR Fair Access User-Agent header |
-| `RESEND_API_KEY` | `re_...` | Resend API key for password-reset & verification emails (preferred) |
-| `SMTP_HOST` / `SMTP_PORT` | `smtp.example.com` / `587` | Alternative SMTP relay (`SMTP_USER`, `SMTP_PASS`) |
-| `MAIL_FROM` | `contact@colureterminal.com` | Verified sender email for password-reset & verification messages |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | `...apps.googleusercontent.com` | Optional Google OAuth 2.0 Sign-In (button auto-hides when unset) |
-| `GOOGLE_REDIRECT_URI` | `https://colureterminal.com/api/v1/auth/google/callback` | Optional explicit OAuth callback URI (defaults to request origin) |
-| `OAUTH_STATE_SECRET` | *(random 32+ byte secret)* | Secret for HMAC-SHA256 signing Google OAuth state cookies |
 | `LOG_FORMAT` | `json` (default `text` locally) | Log output format (`text` for local dev, `json` for structured production logs) |
 | `LOG_LEVEL` | `INFO` | Minimum log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 | `SENTRY_DSN` | `https://...@sentry.io/...` | Optional Sentry DSN for error tracking & tracing (disabled when unset) |

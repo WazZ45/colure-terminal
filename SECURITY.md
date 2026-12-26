@@ -27,8 +27,8 @@ You can expect an acknowledgment within 72 hours and a status update as soon as 
 ## Built-In Security Architecture
 
 - **No LLM / AI Execution Surface**: Pure deterministic Python + Rust calculations (`eval`, `exec`, and `shell=True` are not used).
-- **Database Safety**: Parameterized SQL queries across both PostgreSQL (Neon) and SQLite WAL stores.
-- **Authentication & Sessions**: `scrypt` password hashing, `HttpOnly` + `SameSite=Lax` + HTTPS `Secure` cookies, per-email failed-login lockout, same-origin CSRF checks on mutating routes, and verified-email-only Google OAuth 2.0.
+- **Database Safety**: Parameterized SQL queries for the hybrid SQLite WAL / optional Neon PostgreSQL market data cache.
+- **Zero-Account Architecture**: No user accounts, passwords, session cookies, OAuth tokens, or personal profile databases.
 - **HTTP Hardening**: Strict CSP (`script-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`), HSTS on HTTPS, spoof-resistant reverse-proxy IP extraction, and sliding-window per-IP rate limiting.
 - **Runtime Isolation**: Multi-stage Docker runtime executing as a non-root user (`appuser`) with in-process Pillow PNG rendering (no headless browser subprocess in production).
 

@@ -1,4 +1,4 @@
-"""Verify database connectivity (Neon PostgreSQL or local SQLite fallback) and schema tables."""
+"""Verify Neon PostgreSQL L2 market cache connectivity and the `api_cache` table."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.config import settings  # noqa: E402
-from app.db.user_store import UserStore  # noqa: E402
+from app.db.cache import _normalize_postgres_url  # noqa: E402
 
 
 def _mask_database_url(url: str) -> str:
@@ -26,7 +26,7 @@ def _mask_database_url(url: str) -> str:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Verify Catalyst Terminal user database connectivity.")
+    parser = argparse.ArgumentParser(description="Verify Colure L2 market cache database connectivity.")
     parser.add_argument(
         "--require-postgres",
         action="store_true",
@@ -41,20 +41,36 @@ def main() -> int:
         print("ERROR: DATABASE_URL is not set to a PostgreSQL (Neon) connection string.", file=sys.stderr)
         return 1
 
-    if is_pg:
-        print(f"Target: {_mask_database_url(db_url)}")
-    else:
-        print(f"Target: local SQLite fallback ({settings.user_db_path})")
+    if not is_pg:
+        print(f"OK: local SQLite cache mode ({settings.cache_db_path})")
+        return 0
+
+    normalized = _normalize_postgres_url(db_url)
+    print(f"Target: {_mask_database_url(normalized)}")
 
     try:
-        store = UserStore(database_url=db_url, sqlite_path=settings.user_db_path)
-        result = store.ping()
+        import psycopg
+
+        with psycopg.connect(normalized, connect_timeout=15) as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT 1")
+                cur.execute(
+                    """
+                    SELECT COUNT(*)
+                    FROM information_schema.tables
+                    WHERE table_schema = 'public' AND table_name = 'api_cache'
+                    """
+                )
+                has_table = bool(cur.fetchone()[0])
+                row_count = 0
+                if has_table:
+                    cur.execute("SELECT COUNT(*) FROM api_cache")
+                    row_count = int(cur.fetchone()[0])
     except Exception as exc:
         print(f"FAILED: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 
-    tables = ", ".join(result["tables"])
-    print(f"OK: backend={result['backend']} tables=[{tables}]")
+    print(f"OK: backend=postgres api_cache_table={has_table} cached_rows={row_count}")
     return 0
 
 

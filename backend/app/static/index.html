@@ -81,104 +81,6 @@
             </div>
           </div>
 
-          <div id="auth-slot" class="auth-slot hidden">
-            <button
-              type="button"
-              id="auth-trigger-btn"
-              class="btn btn-ghost btn-xs auth-trigger-btn"
-              data-i18n="auth.sign_in"
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              id="auth-signup-btn"
-              class="btn btn-primary btn-xs auth-signup-btn"
-              data-i18n="auth.create_account"
-            >
-              Create Account
-            </button>
-            <div id="auth-user-wrap" class="auth-user-wrap hidden">
-              <button
-                type="button"
-                id="auth-user-btn"
-                class="auth-user-btn"
-                aria-haspopup="menu"
-                aria-expanded="false"
-                aria-controls="auth-user-menu"
-              >
-                <span id="auth-user-avatar" class="auth-avatar mono" aria-hidden="true"></span>
-                <span id="auth-user-name" class="auth-user-name"></span>
-              </button>
-              <div id="auth-user-menu" class="auth-user-menu hidden" role="menu">
-                <div class="auth-menu-head">
-                  <div id="auth-menu-name" class="auth-menu-name"></div>
-                  <div id="auth-menu-email" class="auth-menu-email"></div>
-                  <div class="auth-menu-badges">
-                    <span class="auth-sync-badge mono" data-i18n="auth.synced_badge">Synced</span>
-                    <span id="auth-verify-badge" class="auth-verify-badge mono hidden"></span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  id="auth-resend-verify-btn"
-                  class="auth-menu-item hidden"
-                  role="menuitem"
-                  data-i18n="auth.resend_verify"
-                >
-                  Verify Email
-                </button>
-                <!-- Auth Security Controls: Change Password & Sign Out All Devices -->
-                <button
-                  type="button"
-                  id="auth-change-pwd-open-btn"
-                  class="auth-menu-item"
-                  role="menuitem"
-                  data-i18n="auth.change_password"
-                >
-                  Change Password
-                </button>
-                <button
-                  type="button"
-                  id="auth-logout-all-btn"
-                  class="auth-menu-item"
-                  role="menuitem"
-                  data-i18n="auth.sign_out_all"
-                >
-                  Sign Out All Devices
-                </button>
-                <!-- /Auth Security Controls -->
-                <button
-                  type="button"
-                  id="auth-export-btn"
-                  class="auth-menu-item"
-                  role="menuitem"
-                  data-i18n="auth.export_data"
-                >
-                  Download My Data
-                </button>
-                <button
-                  type="button"
-                  id="auth-delete-open-btn"
-                  class="auth-menu-item auth-danger-item"
-                  role="menuitem"
-                  data-i18n="auth.delete_account"
-                >
-                  Delete Account
-                </button>
-                <button
-                  type="button"
-                  id="auth-logout-btn"
-                  class="auth-menu-item auth-logout-btn"
-                  role="menuitem"
-                  data-i18n="auth.sign_out"
-                >
-                  Sign Out
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
 
       <div class="topbar-subnav">
@@ -1946,17 +1848,6 @@
           <div class="wl-header-row">
             <div class="wl-header-left">
               <div id="wl-list-tabs" class="wl-list-tabs" role="tablist" aria-label="Watchlist" data-i18n-aria="tab.watchlist"></div>
-              <div id="wl-list-manage" class="wl-list-manage">
-                <button type="button" id="wl-new-list-btn" class="btn btn-ghost btn-xs hidden" data-i18n="wl.new_list">
-                  + New List
-                </button>
-                <button type="button" id="wl-rename-list-btn" class="btn btn-ghost btn-xs hidden" data-i18n="wl.rename" data-i18n-title="wl.rename_title" title="Rename active watchlist">
-                  Rename
-                </button>
-                <button type="button" id="wl-delete-list-btn" class="btn btn-ghost btn-xs wl-danger-btn hidden" data-i18n="wl.delete" data-i18n-title="wl.delete_title" title="Delete active watchlist">
-                  Delete
-                </button>
-              </div>
             </div>
             <div class="wl-header-right">
               <div id="wl-upcoming-cluster" class="wl-upcoming-cluster">
@@ -1975,66 +1866,6 @@
               </button>
             </div>
           </div>
-
-          <!-- Inline Create Watchlist Form -->
-          <div id="wl-create-bar" class="wl-inline-bar hidden">
-            <form id="wl-create-form" class="wl-inline-form" autocomplete="off">
-              <input
-                id="wl-create-name-input"
-                type="text"
-                class="wl-inline-input"
-                maxlength="48"
-                placeholder="List name (e.g. Semis, Q3 Ideas)..."
-                data-i18n-placeholder="wl.new_list_placeholder"
-              />
-              <div class="wl-inline-actions">
-                <button type="submit" id="wl-create-submit-btn" class="btn btn-primary btn-xs" data-i18n="wl.create">Create</button>
-                <button type="button" id="wl-create-cancel-btn" class="btn btn-ghost btn-xs" data-i18n="wl.cancel">Cancel</button>
-              </div>
-            </form>
-          </div>
-
-          <!-- Inline Rename Watchlist Form -->
-          <div id="wl-rename-bar" class="wl-inline-bar hidden">
-            <form id="wl-rename-form" class="wl-inline-form" autocomplete="off">
-              <input
-                id="wl-rename-name-input"
-                type="text"
-                class="wl-inline-input"
-                maxlength="48"
-                placeholder="New list name..."
-                data-i18n-placeholder="wl.rename_placeholder"
-              />
-              <div class="wl-inline-actions">
-                <button type="submit" id="wl-rename-submit-btn" class="btn btn-primary btn-xs" data-i18n="wl.save">Save</button>
-                <button type="button" id="wl-rename-cancel-btn" class="btn btn-ghost btn-xs" data-i18n="wl.cancel">Cancel</button>
-              </div>
-            </form>
-          </div>
-
-          <!-- Inline Delete Watchlist Confirmation -->
-          <div id="wl-delete-bar" class="wl-inline-bar is-danger hidden" role="alert">
-            <span id="wl-delete-confirm-msg" class="wl-inline-msg"></span>
-            <div class="wl-inline-actions">
-              <button type="button" id="wl-delete-confirm-btn" class="btn btn-danger btn-xs" data-i18n="wl.delete_confirm_btn">Delete List</button>
-              <button type="button" id="wl-delete-cancel-btn" class="btn btn-ghost btn-xs" data-i18n="wl.cancel">Cancel</button>
-            </div>
-          </div>
-        </div>
-
-        <!-- Subtle Guest Sign-In Banner -->
-        <div id="wl-guest-banner" class="wl-guest-banner hidden">
-          <div class="wl-guest-copy">
-            <span class="wl-guest-badge mono" data-i18n="wl.guest_banner_title">Local Quick Watch</span>
-            <span class="wl-guest-text" data-i18n="wl.guest_banner_desc">
-              Sign in to create multiple custom watchlists, save thesis notes, and sync across devices.
-            </span>
-          </div>
-          <div class="wl-guest-actions">
-            <button type="button" id="wl-guest-login-btn" class="btn btn-ghost btn-xs" data-i18n="wl.guest_cta_login">Sign In</button>
-            <button type="button" id="wl-guest-signin-btn" class="btn btn-primary btn-xs" data-i18n="wl.guest_cta_register">Create Free Account</button>
-          </div>
-        </div>
 
         <!-- Quick Add Ticker + Filter Controls -->
         <div class="wl-action-bar">
@@ -2073,7 +1904,7 @@
                 type="text"
                 maxlength="48"
                 spellcheck="false"
-                placeholder="Filter ticker, company, or note..."
+                placeholder="Filter ticker or company..."
                 aria-label="Filter watchlist rows"
                 data-i18n-placeholder="wl.filter_placeholder"
                 data-i18n-aria="wl.filter_aria"
@@ -2124,7 +1955,7 @@
         <div id="wl-empty" class="empty-state-panel wl-empty-panel hidden">
           <h3 data-i18n="wl.empty_title">This Watchlist Is Empty</h3>
           <p data-i18n="wl.empty_desc">
-            Add stocks above to monitor upcoming earnings dates, options-implied vs realized moves, beat rates, and thesis notes.
+            Add stocks above to monitor upcoming earnings dates, options-implied vs realized moves, and EPS beat rates.
           </p>
           <div class="wl-quick-add-row">
             <span class="wl-quick-add-lbl" data-i18n="wl.empty_quick_add">Quick add:</span>
@@ -2155,7 +1986,6 @@
                   <th class="sortable num" data-sort="implied_move_pct" data-i18n-lead="wl.th.implied_realized" tabindex="0" aria-sort="none">IMPLIED / REALIZED<span class="sort-ind mono" aria-hidden="true"></span></th>
                   <th class="sortable num" data-sort="beat_rate_pct" data-i18n-lead="wl.th.beat" tabindex="0" aria-sort="none">BEAT %<span class="sort-ind mono" aria-hidden="true"></span></th>
                   <th class="sortable num" data-sort="avg_drift_5d_pct" data-i18n-lead="wl.th.drift5" tabindex="0" aria-sort="none">5D DRIFT<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable" data-sort="note" data-i18n-lead="wl.th.note" tabindex="0" aria-sort="none">THESIS NOTE<span class="sort-ind mono" aria-hidden="true"></span></th>
                   <th class="num" data-i18n="wl.th.actions">ACTIONS</th>
                 </tr>
               </thead>
@@ -2228,358 +2058,6 @@
     </div>
   </div>
 
-  <!-- Account Sign In / Create Account Modal -->
-  <div id="auth-modal" class="modal auth-modal hidden" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
-    <div class="modal-backdrop" id="auth-modal-backdrop"></div>
-    <div class="modal-dialog auth-modal-dialog">
-      <div class="modal-header">
-        <h3 id="auth-modal-title" class="panel-title" data-i18n="auth.modal_title_login">Sign In to Colure</h3>
-        <button
-          type="button"
-          id="auth-modal-close-btn"
-          class="btn btn-ghost btn-xs"
-          aria-label="Close"
-          data-i18n-aria="common.close"
-          data-i18n="common.close"
-        >
-          Close
-        </button>
-      </div>
-      <div class="auth-modal-body">
-        <div class="seg-group auth-mode-tabs" role="group">
-          <button type="button" id="auth-tab-login" class="seg-btn active" data-auth-mode="login" aria-pressed="true" data-i18n="auth.sign_in">Sign In</button>
-          <button type="button" id="auth-tab-register" class="seg-btn" data-auth-mode="register" aria-pressed="false" data-i18n="auth.create_account">Create Account</button>
-        </div>
-
-        <div id="auth-google-section" class="auth-oauth-section hidden">
-          <button type="button" id="auth-google-btn" class="btn auth-google-btn">
-            <svg class="auth-google-icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
-              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
-              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
-            </svg>
-            <span data-i18n="auth.continue_google">Continue with Google</span>
-          </button>
-          <div class="auth-divider"><span data-i18n="auth.or_divider">or</span></div>
-        </div>
-
-        <form id="auth-form" class="auth-form" novalidate>
-          <div id="auth-name-group" class="auth-field hidden">
-            <label for="auth-name-input" class="auth-label" data-i18n="auth.name_label">Display Name</label>
-            <input
-              id="auth-name-input"
-              type="text"
-              class="auth-input"
-              maxlength="48"
-              autocomplete="name"
-              placeholder="Optional"
-              data-i18n-placeholder="auth.name_placeholder"
-            />
-          </div>
-
-          <div class="auth-field">
-            <label for="auth-email-input" class="auth-label" data-i18n="auth.email_label">Email</label>
-            <input
-              id="auth-email-input"
-              type="email"
-              class="auth-input"
-              maxlength="254"
-              autocomplete="email"
-              required
-              placeholder="you@example.com"
-              data-i18n-placeholder="auth.email_placeholder"
-            />
-          </div>
-
-          <div class="auth-field">
-            <label for="auth-password-input" class="auth-label" data-i18n="auth.password_label">Password</label>
-            <div class="auth-pwd-wrap">
-              <input
-                id="auth-password-input"
-                type="password"
-                class="auth-input auth-pwd-input"
-                minlength="8"
-                maxlength="128"
-                autocomplete="current-password"
-                required
-                placeholder="Enter password"
-                data-i18n-placeholder="auth.password_placeholder"
-              />
-              <button
-                type="button"
-                id="auth-pwd-toggle"
-                class="auth-pwd-toggle"
-                aria-pressed="false"
-                aria-label="Show or hide password"
-                data-i18n-aria="auth.show_pwd_aria"
-                data-i18n="auth.show_pwd"
-              >
-                Show
-              </button>
-            </div>
-            <span id="auth-password-hint" class="auth-field-hint hidden" data-i18n="auth.password_hint">Use at least 8 characters.</span>
-            <!-- Auth Security: Forgot Password Trigger -->
-            <div id="auth-forgot-row" class="auth-forgot-row">
-              <button
-                type="button"
-                id="auth-forgot-open-btn"
-                class="auth-inline-link"
-                data-i18n="auth.forgot_password"
-              >
-                Forgot password?
-              </button>
-            </div>
-            <!-- /Auth Security: Forgot Password Trigger -->
-          </div>
-
-          <div id="auth-form-error" class="auth-form-error hidden" role="alert"></div>
-
-          <div id="auth-legal-notice" class="auth-legal-notice hidden">
-            <label class="auth-consent-label" for="auth-legal-consent">
-              <input type="checkbox" id="auth-legal-consent" class="auth-consent-checkbox" required />
-              <span class="auth-consent-text">
-                <span data-i18n="auth.legal_prefix">I confirm I am 18+, agree to the</span>
-                <button type="button" id="auth-open-terms-btn" class="auth-inline-link" data-i18n="footer.terms">Terms &amp; Disclaimer</button>
-                <span data-i18n="auth.legal_and">and acknowledge that I have read the</span>
-                <button type="button" id="auth-open-privacy-btn" class="auth-inline-link" data-i18n="footer.privacy">Privacy &amp; KVKK</button><span data-i18n="auth.legal_suffix">.</span>
-              </span>
-            </label>
-          </div>
-
-          <button type="submit" id="auth-submit-btn" class="btn btn-primary auth-submit-btn" data-i18n="auth.sign_in">
-            Sign In
-          </button>
-        </form>
-
-        <p class="auth-sync-note" data-i18n="auth.sync_note">
-          Your Quick Watch pins, theme, and language automatically sync across devices.
-        </p>
-      </div>
-    </div>
-  </div>
-
-  <!-- Delete Account Confirmation Modal -->
-  <div id="delete-account-modal" class="modal auth-modal hidden" role="dialog" aria-modal="true" aria-labelledby="delete-account-title">
-    <div class="modal-backdrop" id="delete-account-backdrop"></div>
-    <div class="modal-dialog auth-modal-dialog">
-      <div class="modal-header">
-        <h3 id="delete-account-title" class="panel-title" data-i18n="auth.delete_title">Delete Account Permanently</h3>
-        <button
-          type="button"
-          id="delete-account-close-btn"
-          class="btn btn-ghost btn-xs"
-          aria-label="Close"
-          data-i18n-aria="common.close"
-          data-i18n="common.close"
-        >
-          Close
-        </button>
-      </div>
-      <div class="auth-modal-body">
-        <p class="auth-delete-warn" data-i18n="auth.delete_warn">
-          This permanently deletes your profile, saved preferences, watchlists, and notes. This action cannot be undone.
-        </p>
-        <form id="delete-account-form" class="auth-form" novalidate>
-          <div id="delete-account-password-group" class="auth-field">
-            <label for="delete-account-password" class="auth-label" data-i18n="auth.delete_pwd_label">Confirm your password</label>
-            <input
-              id="delete-account-password"
-              type="password"
-              class="auth-input"
-              maxlength="128"
-              autocomplete="current-password"
-              required
-              placeholder="Enter password"
-              data-i18n-placeholder="auth.password_placeholder"
-            />
-          </div>
-          <div id="delete-account-email-group" class="auth-field hidden">
-            <label for="delete-account-email" class="auth-label" data-i18n="auth.delete_email_label">Confirm your account email</label>
-            <input
-              id="delete-account-email"
-              type="email"
-              class="auth-input"
-              maxlength="254"
-              autocomplete="email"
-              placeholder="you@example.com"
-              data-i18n-placeholder="auth.email_placeholder"
-            />
-          </div>
-          <div id="delete-account-error" class="auth-form-error hidden" role="alert"></div>
-          <div class="auth-delete-actions">
-            <button type="button" id="delete-account-cancel-btn" class="btn btn-ghost btn-xs" data-i18n="common.cancel">Cancel</button>
-            <button type="submit" id="delete-account-confirm-btn" class="btn btn-danger btn-xs" data-i18n="auth.delete_confirm_btn">Delete Permanently</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <!-- Auth Security Modals: Password Reset & Change Password -->
-  <div id="password-reset-modal" class="modal auth-modal hidden" role="dialog" aria-modal="true" aria-labelledby="password-reset-title">
-    <div class="modal-backdrop" id="password-reset-backdrop"></div>
-    <div class="modal-dialog auth-modal-dialog">
-      <div class="modal-header">
-        <h3 id="password-reset-title" class="panel-title" data-i18n="auth.forgot_title">Reset Your Password</h3>
-        <button
-          type="button"
-          id="password-reset-close-btn"
-          class="btn btn-ghost btn-xs"
-          aria-label="Close"
-          data-i18n-aria="common.close"
-          data-i18n="common.close"
-        >
-          Close
-        </button>
-      </div>
-      <div class="auth-modal-body">
-        <form id="forgot-password-form" class="auth-form" novalidate>
-          <p class="auth-modal-hint" data-i18n="auth.forgot_desc">
-            Enter your account email and we will send you a one-time link to set a new password.
-          </p>
-          <div class="auth-field">
-            <label for="forgot-email-input" class="auth-label" data-i18n="auth.email_label">Email</label>
-            <input
-              id="forgot-email-input"
-              type="email"
-              class="auth-input"
-              maxlength="254"
-              autocomplete="email"
-              required
-              placeholder="you@example.com"
-              data-i18n-placeholder="auth.email_placeholder"
-            />
-          </div>
-          <div id="forgot-password-error" class="auth-form-error hidden" role="alert"></div>
-          <div id="forgot-password-success" class="auth-form-success hidden" role="status"></div>
-          <button type="submit" id="forgot-password-submit-btn" class="btn btn-primary auth-submit-btn" data-i18n="auth.forgot_submit">
-            Send Reset Link
-          </button>
-          <div class="auth-secondary-row">
-            <button type="button" id="forgot-back-login-btn" class="auth-inline-link" data-i18n="auth.forgot_back_login">
-              Back to Sign In
-            </button>
-          </div>
-        </form>
-
-        <form id="reset-password-form" class="auth-form hidden" novalidate>
-          <p class="auth-modal-hint" data-i18n="auth.reset_desc">
-            Choose a new password for your account. All existing sessions will be signed out.
-          </p>
-          <input id="reset-token-input" type="hidden" value="" />
-          <div class="auth-field">
-            <label for="reset-new-password-input" class="auth-label" data-i18n="auth.reset_new_pwd_label">New Password</label>
-            <input
-              id="reset-new-password-input"
-              type="password"
-              class="auth-input"
-              minlength="8"
-              maxlength="128"
-              autocomplete="new-password"
-              required
-              placeholder="Enter new password"
-              data-i18n-placeholder="auth.reset_new_pwd_placeholder"
-            />
-            <span class="auth-field-hint" data-i18n="auth.password_hint">Use at least 8 characters.</span>
-          </div>
-          <div class="auth-field">
-            <label for="reset-confirm-password-input" class="auth-label" data-i18n="auth.reset_confirm_pwd_label">Confirm New Password</label>
-            <input
-              id="reset-confirm-password-input"
-              type="password"
-              class="auth-input"
-              minlength="8"
-              maxlength="128"
-              autocomplete="new-password"
-              required
-              placeholder="Re-enter new password"
-              data-i18n-placeholder="auth.reset_confirm_pwd_placeholder"
-            />
-          </div>
-          <div id="reset-password-error" class="auth-form-error hidden" role="alert"></div>
-          <button type="submit" id="reset-password-submit-btn" class="btn btn-primary auth-submit-btn" data-i18n="auth.reset_submit">
-            Update Password
-          </button>
-        </form>
-      </div>
-    </div>
-  </div>
-
-  <div id="change-password-modal" class="modal auth-modal hidden" role="dialog" aria-modal="true" aria-labelledby="change-password-title">
-    <div class="modal-backdrop" id="change-password-backdrop"></div>
-    <div class="modal-dialog auth-modal-dialog">
-      <div class="modal-header">
-        <h3 id="change-password-title" class="panel-title" data-i18n="auth.change_pwd_title">Change Password</h3>
-        <button
-          type="button"
-          id="change-password-close-btn"
-          class="btn btn-ghost btn-xs"
-          aria-label="Close"
-          data-i18n-aria="common.close"
-          data-i18n="common.close"
-        >
-          Close
-        </button>
-      </div>
-      <div class="auth-modal-body">
-        <p id="change-password-desc" class="auth-modal-hint" data-i18n="auth.change_pwd_desc">
-          Updating your password signs out all other active devices while keeping this session active.
-        </p>
-        <form id="change-password-form" class="auth-form" novalidate>
-          <div id="change-current-password-group" class="auth-field">
-            <label for="change-current-password" class="auth-label" data-i18n="auth.change_current_pwd_label">Current Password</label>
-            <input
-              id="change-current-password"
-              type="password"
-              class="auth-input"
-              maxlength="128"
-              autocomplete="current-password"
-              required
-              placeholder="Enter current password"
-              data-i18n-placeholder="auth.change_current_pwd_placeholder"
-            />
-          </div>
-          <div class="auth-field">
-            <label for="change-new-password" class="auth-label" data-i18n="auth.change_new_pwd_label">New Password</label>
-            <input
-              id="change-new-password"
-              type="password"
-              class="auth-input"
-              minlength="8"
-              maxlength="128"
-              autocomplete="new-password"
-              required
-              placeholder="Enter new password"
-              data-i18n-placeholder="auth.reset_new_pwd_placeholder"
-            />
-            <span class="auth-field-hint" data-i18n="auth.password_hint">Use at least 8 characters.</span>
-          </div>
-          <div class="auth-field">
-            <label for="change-confirm-password" class="auth-label" data-i18n="auth.change_confirm_pwd_label">Confirm New Password</label>
-            <input
-              id="change-confirm-password"
-              type="password"
-              class="auth-input"
-              minlength="8"
-              maxlength="128"
-              autocomplete="new-password"
-              required
-              placeholder="Re-enter new password"
-              data-i18n-placeholder="auth.reset_confirm_pwd_placeholder"
-            />
-          </div>
-          <div id="change-password-error" class="auth-form-error hidden" role="alert"></div>
-          <div class="auth-delete-actions">
-            <button type="button" id="change-password-cancel-btn" class="btn btn-ghost btn-xs" data-i18n="common.cancel">Cancel</button>
-            <button type="submit" id="change-password-submit-btn" class="btn btn-primary btn-xs" data-i18n="auth.change_pwd_submit">Update Password</button>
-          </div>
-        </form>
-      </div>
-    </div>
-  </div>
-  <!-- /Auth Security Modals -->
-
   <!-- Legal, Privacy (KVKK/GDPR) & Cookies Modal -->
   <div id="legal-modal" class="modal legal-modal hidden" role="dialog" aria-modal="true" aria-labelledby="legal-modal-title">
     <div class="modal-backdrop" id="legal-modal-backdrop"></div>
@@ -2629,31 +2107,27 @@
             <p id="legal-privacy-p0" data-i18n="legal.privacy_p0">Data Controller: Colure Platform Operator. For any privacy inquiries or data subject requests under Law No. 6698 (KVKK Article 10 &amp; Article 11) and GDPR, contact contact@colureterminal.com. Requests are answered within 30 days.</p>
           </div>
           <div class="legal-section">
-            <h4 id="legal-privacy-h1" data-i18n="legal.privacy_h1">Data Categories &amp; Collection Method</h4>
-            <p id="legal-privacy-p1" data-i18n="legal.privacy_p1">You can browse Colure as a guest without creating an account. When you register, we collect electronically via your input or Google OAuth (if chosen): email, optional display name, scrypt-hashed password, legal consent timestamp and version, preferences (theme/language), watchlists, thesis notes, session user agent, and transient in-memory IP addresses for rate limiting. Passwords are never stored in plain text.</p>
+            <h4 id="legal-privacy-h1" data-i18n="legal.privacy_h1">No User Accounts — Local Browser Storage Only</h4>
+            <p id="legal-privacy-p1" data-i18n="legal.privacy_p1">Colure does not offer registration, sign-in, or server-side user storage. No email addresses, names, passwords, session cookies, or user profiles are collected or stored in any database. Theme, language, pro-metrics panel, and Quick Watch selections remain inside your browser storage.</p>
           </div>
           <div class="legal-section">
-            <h4 id="legal-privacy-h2" data-i18n="legal.privacy_h2">Purpose, Legal Basis &amp; Retention Periods</h4>
-            <p id="legal-privacy-p2" data-i18n="legal.privacy_p2">Data is processed solely for authentication, security, rate limiting, and syncing preferences/watchlists (KVKK Art. 5/2-c, 5/2-f; GDPR Art. 6(1)(b), 6(1)(f)). We do not sell data, run ad trackers, send marketing emails, or enable web analytics. Retention: account data until deletion; sessions up to 30 days; password reset tokens 30 minutes; email verification tokens 24 hours; rate-limit IPs in memory only for up to 60 seconds.</p>
-          </div>
-          <div id="legal-privacy-sec-transfer" class="legal-section">
-            <h4 id="legal-privacy-h4" data-i18n="legal.privacy_h4">Cross-Border Data Transfer (KVKK Article 9 / GDPR)</h4>
-            <p id="legal-privacy-p4" data-i18n="legal.privacy_p4">Data and traffic may be processed on international providers: Cloudflare (DNS, HTTPS/TLS, WAF/DDoS protection, Email Routing), Render (hosting), Neon PostgreSQL / AWS (US West 2 — Oregon, USA), Google LLC (Google OAuth 2.0, only if you choose it), an optional transactional mail provider (Resend or SMTP, only for reset/verification emails), and optional Sentry error diagnostics (disabled unless configured; send_default_pii=False). Before public account registration is enabled, such transfers require applicable KVKK Art. 9 safeguards (e.g. executed SCCs notified within 5 business days or an adequacy decision) and GDPR Ch. V safeguards, protected by TLS, encrypted storage, scrypt hashing, and HttpOnly cookies.</p>
+            <h4 id="legal-privacy-h2" data-i18n="legal.privacy_h2">Transient Network Delivery, Rate Limiting &amp; Optional Diagnostics</h4>
+            <p id="legal-privacy-p2" data-i18n="legal.privacy_p2">Standard HTTPS/TLS delivery and abuse protection are handled by Cloudflare (TLS/WAF/DDoS) and Render (HTTP hosting), which process transient connection metadata (including IP address). Application-level rate-limit counters stay strictly in memory for up to 60 seconds and are never written to disk or database. Optional Sentry error diagnostics are disabled unless SENTRY_DSN is configured (send_default_pii=False). Zero advertising trackers or web analytics are used.</p>
           </div>
           <div class="legal-section">
-            <h4 id="legal-privacy-h3" data-i18n="legal.privacy_h3">Your Rights (KVKK &amp; GDPR)</h4>
-            <p id="legal-privacy-p3" data-i18n="legal.privacy_p3">Under Law No. 6698 (KVKK Article 11) and GDPR, you may access, export, correct, object to processing, or permanently erase your data at any time. Use the top-right account menu to download a JSON copy or permanently delete your account, or contact contact@colureterminal.com. You may also lodge a complaint with the Turkish KVKK Authority or your local EU supervisory authority.</p>
+            <h4 id="legal-privacy-h3" data-i18n="legal.privacy_h3">Your Rights (KVKK Article 11 &amp; GDPR)</h4>
+            <p id="legal-privacy-p3" data-i18n="legal.privacy_p3">You retain your statutory rights under KVKK Article 11 and GDPR. Contact contact@colureterminal.com with any privacy inquiry, or lodge a complaint with the Turkish Personal Data Protection Authority (KVKK Kurumu) or your relevant EU supervisory authority.</p>
           </div>
         </div>
 
         <div id="legal-panel-cookies" class="legal-panel hidden" role="tabpanel">
           <div class="legal-section">
-            <h4 id="legal-cookies-h1" data-i18n="legal.cookies_h1">Strictly Necessary Cookies</h4>
-            <p id="legal-cookies-p1" data-i18n="legal.cookies_p1">Colure sets at most two first-party, HttpOnly, SameSite=Lax cookies: catalyst_session (up to 30 days, Secure over HTTPS, set only when signed in) and colure_oauth_state (10-minute TTL, set only during Google OAuth sign-in). Cloudflare edge security/WAF may also set strictly necessary technical security cookies (e.g. __cf_bm or cf_clearance) when required. We do not use advertising cookies, web analytics, or tracking scripts.</p>
+            <h4 id="legal-cookies-h1" data-i18n="legal.cookies_h1">Zero Application HTTP Cookies Set</h4>
+            <p id="legal-cookies-p1" data-i18n="legal.cookies_p1">Colure has no user accounts or session system; the Colure application sets zero session or tracking cookies. Cloudflare edge security/WAF/bot protection may set strictly necessary technical security cookies (e.g. __cf_bm or cf_clearance) when required to protect the service. We do not use advertising cookies, analytics beacons, or tracking scripts.</p>
           </div>
           <div class="legal-section">
             <h4 id="legal-cookies-h2" data-i18n="legal.cookies_h2">Browser Storage for Preferences</h4>
-            <p id="legal-cookies-p2" data-i18n="legal.cookies_p2">Your theme, language, pro-metrics panel preference, and guest Quick Watch pins are stored directly in your browser storage so your workspace stays responsive even without an account. The optional PWA Service Worker (/sw.js) caches only static UI assets and bypasses all /api/v1/* and auth endpoints.</p>
+            <p id="legal-cookies-p2" data-i18n="legal.cookies_p2">Your theme, language, pro-metrics panel preference, and Quick Watch pins are stored directly in your browser storage. The optional PWA Service Worker (/sw.js) caches only static UI assets and bypasses all /api/v1/* and /health endpoints.</p>
           </div>
           <div class="legal-section">
             <h4 id="legal-cookies-h3" data-i18n="legal.cookies_h3">Self-Hosted Fonts &amp; Public Data Attribution</h4>

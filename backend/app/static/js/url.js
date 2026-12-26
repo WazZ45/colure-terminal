@@ -179,8 +179,6 @@ export function parseUrlState(search = window.location.search, pathname = window
   const calCap = Number.isFinite(parsedCap) && parsedCap >= 0 ? parsedCap : 2000;
   const rawCalDate = (params.get("cal_date") || "").trim();
   const calDate = /^\d{4}-\d{2}-\d{2}$/.test(rawCalDate) ? rawCalDate : "";
-  const rawWl = (params.get("wl") || "").trim();
-  const wlId = /^[A-Za-z0-9_-]{1,64}$/.test(rawWl) ? rawWl : null;
   const rawRadarWin = (params.get("window") || "").trim();
   const radarWindow =
     tab === "radar" && ["0", "7", "14", "30", "60"].includes(rawRadarWin) ? Number(rawRadarWin) : 14;
@@ -224,7 +222,6 @@ export function parseUrlState(search = window.location.search, pathname = window
     calFilter,
     calCap,
     calDate,
-    wlId,
     radarWindow,
   };
 }
@@ -310,9 +307,6 @@ export function buildUrlForState() {
     }
   } else if (state.activeTab === "watchlist") {
     path = "/watchlist";
-    if (state.authUser && state.activeWatchlistId) {
-      params.set("wl", String(state.activeWatchlistId));
-    }
     if (state.quarters !== 12) {
       params.set("quarters", String(state.quarters));
     }

@@ -1,6 +1,5 @@
-/* Catalyst Terminal — Full Earnings-Focused Multi-Watchlist Workspace (5th Tab) */
+/* Colure — Earnings-Focused Local Quick Watch Workspace */
 
-import { openAuthModal } from "./auth.js";
 import { DEFAULT_WATCH_TICKERS, isValidStrictTicker } from "./constants.js";
 import { exportWatchlistCsv } from "./csv.js";
 import { markApiOnline } from "./health.js";
@@ -25,7 +24,7 @@ import {
 } from "./utils.js";
 import { renderQuickWatch, savePinnedTickers } from "./watchlist.js";
 
-const WL_DEFAULT_ASC_KEYS = new Set(["position", "ticker", "days_until_earnings", "note"]);
+const WL_DEFAULT_ASC_KEYS = new Set(["position", "ticker", "days_until_earnings"]);
 
 let wlAbortController = null;
 let wlRequestSeq = 0;
@@ -36,17 +35,6 @@ let wlSuggestActiveIdx = -1;
 let wlSuggestLastQuery = "";
 let guestExplicitEmpty = false;
 
-function getActiveWatchlistObj() {
-  if (!state.authUser || !Array.isArray(state.watchlistLists)) return null;
-  const activeId = state.activeWatchlistId ? String(state.activeWatchlistId) : "";
-  return (
-    (activeId ? state.watchlistLists.find((w) => String(w.id) === activeId) : null) ||
-    state.watchlistLists.find((w) => w.is_default) ||
-    state.watchlistLists[0] ||
-    null
-  );
-}
-
 function getGuestTickers() {
   if (state.pinnedTickers.length > 0) {
     return state.pinnedTickers.slice(0, 50);
@@ -55,23 +43,6 @@ function getGuestTickers() {
     return [];
   }
   return DEFAULT_WATCH_TICKERS.slice();
-}
-
-function syncDefaultListToQuickWatch(tickers) {
-  if (!Array.isArray(tickers)) return;
-  const cleaned = [];
-  const seen = new Set();
-  for (const raw of tickers) {
-    const sym = String(raw || "").trim().toUpperCase();
-    if (sym && isValidStrictTicker(sym) && !seen.has(sym)) {
-      seen.add(sym);
-      cleaned.push(sym);
-      if (cleaned.length >= 50) break;
-    }
-  }
-  state.pinnedTickers = cleaned;
-  savePinnedTickers();
-  renderQuickWatch();
 }
 
 function derivePricingLabel(impliedMove, avgRealized, ratioVal) {
@@ -85,12 +56,6 @@ function derivePricingLabel(impliedMove, avgRealized, ratioVal) {
   if (ratio >= 1.15) return { label: "Rich", cls: "val-rich", ratio };
   if (ratio <= 0.85) return { label: "Cheap", cls: "val-cheap", ratio };
   return { label: "Fair", cls: "val-fair", ratio };
-}
-
-function closeInlineBars() {
-  $("wl-create-bar")?.classList.add("hidden");
-  $("wl-rename-bar")?.classList.add("hidden");
-  $("wl-delete-bar")?.classList.add("hidden");
 }
 
 function closeWlSuggestMenu() {
@@ -197,90 +162,34 @@ export async function loadWatchlistWorkspace(forceRefresh = false, { silent = fa
 
   setLoadingState(true);
   renderHeaderBar();
-  renderGuestBanner();
   renderUpcomingBadge();
 
   const quarters = Number(state.quarters) || 12;
 
   try {
     let summaryData = null;
-
-    if (state.authUser) {
-      const listResp = await apiJson("/api/v1/watchlists", { signal });
-      if (reqSeq !== wlRequestSeq) return;
-      const lists = Array.isArray(listResp.watchlists) ? listResp.watchlists : [];
-      state.watchlistLists = lists;
-
-      // Pick active list (requested URL id -> existing active id -> default -> first)
-      let active = null;
-      if (state.requestedWatchlistId) {
-        const reqId = String(state.requestedWatchlistId);
-        active = lists.find((w) => String(w.id) === reqId) || null;
-        state.requestedWatchlistId = null;
-      }
-      if (!active && state.activeWatchlistId) {
-        const curId = String(state.activeWatchlistId);
-        active = lists.find((w) => String(w.id) === curId) || null;
-      }
-      if (!active) {
-        active = lists.find((w) => w.is_default) || lists[0] || null;
-      }
-      state.activeWatchlistId = active ? String(active.id) : null;
-
-      // Keep left-rail Quick Watch synced with default list
-      const defaultList = lists.find((w) => w.is_default);
-      if (defaultList && Array.isArray(defaultList.tickers)) {
-        syncDefaultListToQuickWatch(defaultList.tickers);
-      }
-
-      if (active) {
-        summaryData = await apiJson(
-          `/api/v1/watchlists/${encodeURIComponent(active.id)}/summary?quarters=${encodeURIComponent(quarters)}`,
-          { signal }
-        );
-        if (reqSeq !== wlRequestSeq) return;
-      } else {
-        summaryData = {
-          as_of: null,
-          quarters,
-          watchlist: null,
-          stats: {
-            total_tickers: 0,
-            upcoming_7d: 0,
-            upcoming_30d: 0,
-            avg_implied_move_pct: null,
-            avg_realized_move_pct: null,
-            avg_beat_rate_pct: null,
-          },
-          items: [],
-        };
-      }
+    const guestTickers = getGuestTickers();
+    if (!guestTickers.length) {
+      summaryData = {
+        as_of: null,
+        quarters,
+        watchlist: null,
+        stats: {
+          total_tickers: 0,
+          upcoming_7d: 0,
+          upcoming_30d: 0,
+          avg_implied_move_pct: null,
+          avg_realized_move_pct: null,
+          avg_beat_rate_pct: null,
+        },
+        items: [],
+      };
     } else {
-      state.watchlistLists = [];
-      state.activeWatchlistId = null;
-      const guestTickers = getGuestTickers();
-      if (!guestTickers.length) {
-        summaryData = {
-          as_of: null,
-          quarters,
-          watchlist: null,
-          stats: {
-            total_tickers: 0,
-            upcoming_7d: 0,
-            upcoming_30d: 0,
-            avg_implied_move_pct: null,
-            avg_realized_move_pct: null,
-            avg_beat_rate_pct: null,
-          },
-          items: [],
-        };
-      } else {
-        summaryData = await apiJson(
-          `/api/v1/watchlists/guest/summary?tickers=${encodeURIComponent(guestTickers.join(","))}&quarters=${encodeURIComponent(quarters)}`,
-          { signal }
-        );
-        if (reqSeq !== wlRequestSeq) return;
-      }
+      summaryData = await apiJson(
+        `/api/v1/watchlists/guest/summary?tickers=${encodeURIComponent(guestTickers.join(","))}&quarters=${encodeURIComponent(quarters)}`,
+        { signal }
+      );
+      if (reqSeq !== wlRequestSeq) return;
     }
 
     state.watchlistSummary = summaryData;
@@ -289,7 +198,7 @@ export async function loadWatchlistWorkspace(forceRefresh = false, { silent = fa
     hydrateQuotesFromSummary(summaryData);
     renderWatchlistWorkspace();
 
-    if (state.activeTab === "watchlist" && state.authLoaded) {
+    if (state.activeTab === "watchlist") {
       syncUrlState("replace");
     }
     if (forceRefresh && !silent) {
@@ -303,131 +212,25 @@ export async function loadWatchlistWorkspace(forceRefresh = false, { silent = fa
   }
 }
 
-async function fetchActiveSummaryOnly() {
-  const active = getActiveWatchlistObj();
-  if (!state.authUser || !active) {
-    return loadWatchlistWorkspace(false, { silent: true });
-  }
-  if (wlAbortController) {
-    wlAbortController.abort();
-  }
-  wlAbortController = new AbortController();
-  const signal = wlAbortController.signal;
-  const reqSeq = ++wlRequestSeq;
-  const quarters = Number(state.quarters) || 12;
-
-  setLoadingState(true);
-  try {
-    const summaryData = await apiJson(
-      `/api/v1/watchlists/${encodeURIComponent(active.id)}/summary?quarters=${encodeURIComponent(quarters)}`,
-      { signal }
-    );
-    if (reqSeq !== wlRequestSeq) return;
-    state.watchlistSummary = summaryData;
-    state.watchlistLoadedOnce = true;
-    setLoadingState(false);
-    hydrateQuotesFromSummary(summaryData);
-    renderWatchlistWorkspace();
-  } catch (err) {
-    if (err && err.name === "AbortError") return;
-    if (reqSeq !== wlRequestSeq) return;
-    setLoadingState(false);
-    showErrorState(err && err.message ? err.message : t("wl.err_desc"));
-  }
-}
-
-function renderGuestBanner() {
-  const banner = $("wl-guest-banner");
-  if (!banner) return;
-  banner.classList.toggle("hidden", !state.accountsEnabled || Boolean(state.authUser));
-}
-
 function renderHeaderBar() {
   const tabsEl = $("wl-list-tabs");
-  const newBtn = $("wl-new-list-btn");
-  const renameBtn = $("wl-rename-list-btn");
-  const deleteBtn = $("wl-delete-list-btn");
   const metaBadge = $("wl-meta-badge");
-
-  const signedIn = Boolean(state.authUser);
-  const active = getActiveWatchlistObj();
-  const isCustom = Boolean(signedIn && active && !active.is_default);
-
-  if (newBtn) newBtn.classList.toggle("hidden", !signedIn);
-  if (renameBtn) renameBtn.classList.toggle("hidden", !isCustom);
-  if (deleteBtn) deleteBtn.classList.toggle("hidden", !isCustom);
 
   if (metaBadge && !state.watchlistLoading) {
     const q = (state.watchlistSummary && state.watchlistSummary.quarters) || state.quarters || 12;
-    metaBadge.textContent = signedIn ? t("wl.meta_synced", { q }) : t("wl.meta_guest", { q });
+    metaBadge.textContent = t("wl.meta_guest", { q });
   }
 
   if (!tabsEl) return;
 
-  if (!signedIn) {
-    const count = getGuestTickers().length;
-    tabsEl.innerHTML = `
-      <button type="button" class="wl-list-pill active" role="tab" aria-selected="true" data-wl-id="guest">
-        <span class="wl-list-star" aria-hidden="true">&#x2605;</span>
-        <span>${escapeHtml(t("wl.guest_list_name"))}</span>
-        <span class="wl-list-count mono">${count}</span>
-      </button>
-    `;
-    return;
-  }
-
-  const lists = Array.isArray(state.watchlistLists) ? state.watchlistLists : [];
-  if (!lists.length) {
-    tabsEl.innerHTML = `
-      <button type="button" class="wl-list-pill active" role="tab" aria-selected="true">
-        <span>${escapeHtml(t("tab.watchlist"))}</span>
-        <span class="wl-list-count mono">0</span>
-      </button>
-    `;
-    return;
-  }
-
-  tabsEl.innerHTML = lists
-    .map((wl) => {
-      const isActive = active && String(wl.id) === String(active.id);
-      const count = isFiniteNum(wl.item_count)
-        ? Number(wl.item_count)
-        : Array.isArray(wl.tickers)
-        ? wl.tickers.length
-        : 0;
-      const starHtml = wl.is_default ? '<span class="wl-list-star" aria-hidden="true">&#x2605;</span>' : "";
-      return `
-        <button
-          type="button"
-          class="wl-list-pill${isActive ? " active" : ""}"
-          role="tab"
-          aria-selected="${isActive ? "true" : "false"}"
-          data-wl-id="${escapeHtml(wl.id)}"
-        >
-          ${starHtml}
-          <span>${escapeHtml(wl.name)}</span>
-          <span class="wl-list-count mono">${count}</span>
-        </button>
-      `;
-    })
-    .join("");
-
-  tabsEl.querySelectorAll(".wl-list-pill[data-wl-id]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const nextId = String(btn.dataset.wlId || "").trim();
-      if (!nextId || nextId === String(state.activeWatchlistId || "")) return;
-      closeInlineBars();
-      state.activeWatchlistId = nextId;
-      state.watchlistFilterQuery = "";
-      if ($("wl-filter-input")) $("wl-filter-input").value = "";
-      $("wl-filter-clear-btn")?.classList.add("hidden");
-      state.watchlistSortKey = "position";
-      state.watchlistSortDir = "asc";
-      renderHeaderBar();
-      syncUrlState("replace");
-      fetchActiveSummaryOnly();
-    });
-  });
+  const count = getGuestTickers().length;
+  tabsEl.innerHTML = `
+    <button type="button" class="wl-list-pill active" role="tab" aria-selected="true" data-wl-id="guest">
+      <span class="wl-list-star" aria-hidden="true">&#x2605;</span>
+      <span>${escapeHtml(t("wl.guest_list_name"))}</span>
+      <span class="wl-list-count mono">${count}</span>
+    </button>
+  `;
 }
 
 function renderUpcomingBadge() {
@@ -484,7 +287,7 @@ function getFilteredSortedItems() {
   const q = String(state.watchlistFilterQuery || "").trim().toLowerCase();
   const filtered = q
     ? items.filter((it) => {
-        const hay = `${it.ticker || ""} ${it.company_name || ""} ${it.sector || ""} ${it.note || ""}`.toLowerCase();
+        const hay = `${it.ticker || ""} ${it.company_name || ""} ${it.sector || ""}`.toLowerCase();
         return hay.includes(q);
       })
     : items;
@@ -493,7 +296,7 @@ function getFilteredSortedItems() {
   const dir = state.watchlistSortDir === "desc" ? -1 : 1;
 
   filtered.sort((a, b) => {
-    if (key === "ticker" || key === "note") {
+    if (key === "ticker") {
       const av = String(a[key] || "").toLowerCase();
       const bv = String(b[key] || "").toLowerCase();
       if (!av && !bv) return (Number(a.position) || 0) - (Number(b.position) || 0);
@@ -545,13 +348,7 @@ function renderWatchlistTable() {
   if (!tbody) return;
 
   if (errorEl) errorEl.classList.add("hidden");
-
-  const active = getActiveWatchlistObj();
-  const listTitle = state.authUser
-    ? (active && active.name) || (state.watchlistSummary?.watchlist?.name) || t("tab.watchlist")
-    : t("wl.guest_list_name");
-
-  if (titleEl) titleEl.textContent = listTitle;
+  if (titleEl) titleEl.textContent = t("wl.guest_list_name");
 
   const { total, rows } = getFilteredSortedItems();
   syncTableSortHeaders();
@@ -573,19 +370,12 @@ function renderWatchlistTable() {
   }
 
   if (rows.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="9" class="table-empty-cell">${escapeHtml(t("wl.table_empty_filter"))}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="8" class="table-empty-cell">${escapeHtml(t("wl.table_empty_filter"))}</td></tr>`;
     return;
   }
 
-  const canReorder =
-    Boolean(state.authUser) &&
-    state.watchlistSortKey === "position" &&
-    state.watchlistSortDir === "asc" &&
-    !String(state.watchlistFilterQuery || "").trim() &&
-    rows.length > 1;
-
   tbody.innerHTML = rows
-    .map((item, idx) => {
+    .map((item) => {
       const sym = String(item.ticker || "").toUpperCase();
       const company = item.company_name ? fmtCompanyName(item.company_name) : "";
       const sector = item.sector ? tSector(item.sector) : "";
@@ -633,54 +423,6 @@ function renderWatchlistTable() {
       const driftCls = hasDrift ? signClass(item.avg_drift_5d_pct) : "text-muted";
       const driftStr = hasDrift ? fmtSigned(item.avg_drift_5d_pct, 1) : "—";
 
-      const noteVal = String(item.note || "");
-      const noteCellHtml = state.authUser
-        ? `
-          <div class="wl-note-wrap">
-            <input
-              type="text"
-              class="wl-note-input"
-              maxlength="240"
-              value="${escapeHtml(noteVal)}"
-              data-orig-value="${escapeHtml(noteVal)}"
-              data-note-ticker="${escapeHtml(sym)}"
-              placeholder="${escapeHtml(t("wl.note_placeholder"))}"
-              aria-label="${escapeHtml(t("wl.note_aria", { sym }))}"
-            />
-            <span class="wl-note-status mono" data-note-status="${escapeHtml(sym)}"></span>
-          </div>
-        `
-        : state.accountsEnabled
-        ? `
-          <button type="button" class="wl-note-guest-btn" data-guest-note="true">
-            ${escapeHtml(t("wl.note_guest_hint"))}
-          </button>
-        `
-        : `<span class="text-muted mono">—</span>`;
-
-      const reorderBtnsHtml = canReorder
-        ? `
-          <button
-            type="button"
-            class="wl-icon-btn wl-move-btn"
-            data-move-dir="-1"
-            data-move-ticker="${escapeHtml(sym)}"
-            title="${escapeHtml(t("wl.move_up_title", { sym }))}"
-            aria-label="${escapeHtml(t("wl.move_up_title", { sym }))}"
-            ${idx === 0 ? "disabled" : ""}
-          >&#x2191;</button>
-          <button
-            type="button"
-            class="wl-icon-btn wl-move-btn"
-            data-move-dir="1"
-            data-move-ticker="${escapeHtml(sym)}"
-            title="${escapeHtml(t("wl.move_down_title", { sym }))}"
-            aria-label="${escapeHtml(t("wl.move_down_title", { sym }))}"
-            ${idx === rows.length - 1 ? "disabled" : ""}
-          >&#x2193;</button>
-        `
-        : "";
-
       return `
         <tr class="wl-row" data-ticker="${escapeHtml(sym)}" title="${escapeHtml(t("wl.open_earnings_title", { sym }))}">
           <td>
@@ -720,10 +462,8 @@ function renderWatchlistTable() {
           </td>
           <td class="num mono cell-strong ${beatCls}">${escapeHtml(beatStr)}</td>
           <td class="num mono cell-strong ${driftCls}">${escapeHtml(driftStr)}</td>
-          <td class="wl-note-td">${noteCellHtml}</td>
           <td class="num wl-actions-td">
             <div class="wl-row-actions">
-              ${reorderBtnsHtml}
               <button
                 type="button"
                 class="wl-icon-btn wl-open-btn"
@@ -782,102 +522,12 @@ function bindTableRowEvents(tbody) {
       if (sym) handleRemoveTicker(sym);
     });
   });
-
-  tbody.querySelectorAll(".wl-move-btn").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const sym = btn.dataset.moveTicker;
-      const dir = Number(btn.dataset.moveDir);
-      if (sym && (dir === -1 || dir === 1)) {
-        handleReorderTicker(sym, dir);
-      }
-    });
-  });
-
-  tbody.querySelectorAll(".wl-note-guest-btn").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      openAuthModal("register");
-    });
-  });
-
-  tbody.querySelectorAll(".wl-note-input").forEach((inp) => {
-    inp.addEventListener("click", (e) => e.stopPropagation());
-    inp.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        inp.blur();
-      } else if (e.key === "Escape") {
-        e.preventDefault();
-        e.stopPropagation();
-        inp.value = inp.dataset.origValue || "";
-        inp.blur();
-      }
-    });
-    inp.addEventListener("blur", () => {
-      const sym = inp.dataset.noteTicker;
-      const nextVal = inp.value.trim();
-      const origVal = (inp.dataset.origValue || "").trim();
-      if (!sym || nextVal === origVal) return;
-      handleSaveNote(sym, nextVal, inp);
-    });
-  });
 }
 
 export function renderWatchlistWorkspace() {
-  renderGuestBanner();
   renderHeaderBar();
   renderUpcomingBadge();
   renderWatchlistTable();
-}
-
-async function handleSaveNote(sym, noteText, inputEl) {
-  const active = getActiveWatchlistObj();
-  if (!state.authUser || !active) return;
-
-  const statusEl = inputEl && inputEl.parentElement ? inputEl.parentElement.querySelector(".wl-note-status") : null;
-  if (statusEl) {
-    statusEl.textContent = t("wl.note_saving");
-    statusEl.classList.add("is-saving");
-  }
-
-  try {
-    const resp = await apiJson(
-      `/api/v1/watchlists/${encodeURIComponent(active.id)}/items/${encodeURIComponent(sym)}`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({ note: noteText }),
-      }
-    );
-    const savedNote = resp && resp.item && typeof resp.item.note === "string" ? resp.item.note : noteText;
-    if (String(state.activeWatchlistId) !== String(active.id)) return;
-    if (inputEl) {
-      inputEl.value = savedNote;
-      inputEl.dataset.origValue = savedNote;
-    }
-    if (state.watchlistSummary && Array.isArray(state.watchlistSummary.items)) {
-      const target = state.watchlistSummary.items.find((it) => it.ticker === sym);
-      if (target) target.note = savedNote;
-    }
-    if (statusEl) {
-      statusEl.classList.remove("is-saving");
-      statusEl.textContent = `✓ ${t("wl.note_saved")}`;
-      setTimeout(() => {
-        if (statusEl.textContent.includes(t("wl.note_saved"))) {
-          statusEl.textContent = "";
-        }
-      }, 1800);
-    }
-  } catch (err) {
-    if (inputEl) {
-      inputEl.value = inputEl.dataset.origValue || "";
-    }
-    if (statusEl) {
-      statusEl.classList.remove("is-saving");
-      statusEl.textContent = "";
-    }
-    showToast((err && err.message) || t("wl.toast_action_err"), "error");
-  }
 }
 
 async function handleAddTicker(rawSym) {
@@ -890,224 +540,34 @@ async function handleAddTicker(rawSym) {
   const input = $("wl-add-ticker-input");
   closeWlSuggestMenu();
 
-  if (!state.authUser) {
-    const current = getGuestTickers();
-    const listName = t("wl.guest_list_name");
-    if (current.includes(sym)) {
-      showToast(t("wl.toast_ticker_exists", { sym, list: listName }), "info");
-      if (input) input.value = "";
-      return;
-    }
-    guestExplicitEmpty = false;
-    state.pinnedTickers = [...current, sym].slice(0, 50);
-    savePinnedTickers();
-    renderQuickWatch();
-    if (input) input.value = "";
-    showToast(t("wl.toast_ticker_added", { sym, list: listName }), "success");
-    await loadWatchlistWorkspace(false, { silent: true });
-    return;
-  }
-
-  const active = getActiveWatchlistObj();
-  if (!active) return;
-
-  const existingTickers = Array.isArray(active.tickers) ? active.tickers : [];
-  if (existingTickers.includes(sym)) {
-    showToast(t("wl.toast_ticker_exists", { sym, list: active.name }), "info");
+  const current = getGuestTickers();
+  const listName = t("wl.guest_list_name");
+  if (current.includes(sym)) {
+    showToast(t("wl.toast_ticker_exists", { sym, list: listName }), "info");
     if (input) input.value = "";
     return;
   }
-
-  try {
-    const resp = await apiJson(`/api/v1/watchlists/${encodeURIComponent(active.id)}/items`, {
-      method: "POST",
-      body: JSON.stringify({ ticker: sym, note: "" }),
-    });
-    if (Array.isArray(resp.tickers)) {
-      active.tickers = resp.tickers;
-      active.item_count = resp.tickers.length;
-      if (active.is_default) {
-        syncDefaultListToQuickWatch(resp.tickers);
-      }
-    }
-    if (input) input.value = "";
-    renderHeaderBar();
-    showToast(t("wl.toast_ticker_added", { sym, list: active.name }), "success");
-    await fetchActiveSummaryOnly();
-  } catch (err) {
-    showToast((err && err.message) || t("wl.toast_action_err"), "error");
-  }
+  guestExplicitEmpty = false;
+  state.pinnedTickers = [...current, sym].slice(0, 50);
+  savePinnedTickers();
+  renderQuickWatch();
+  if (input) input.value = "";
+  showToast(t("wl.toast_ticker_added", { sym, list: listName }), "success");
+  await loadWatchlistWorkspace(false, { silent: true });
 }
 
 async function handleRemoveTicker(rawSym) {
   const sym = String(rawSym || "").trim().toUpperCase();
   if (!sym) return;
 
-  if (!state.authUser) {
-    const current = getGuestTickers();
-    const next = current.filter((tkr) => tkr !== sym);
-    guestExplicitEmpty = next.length === 0;
-    state.pinnedTickers = next;
-    savePinnedTickers();
-    renderQuickWatch();
-    showToast(t("wl.toast_ticker_removed", { sym, list: t("wl.guest_list_name") }), "info");
-    await loadWatchlistWorkspace(false, { silent: true });
-    return;
-  }
-
-  const active = getActiveWatchlistObj();
-  if (!active) return;
-
-  try {
-    const resp = await apiJson(
-      `/api/v1/watchlists/${encodeURIComponent(active.id)}/items/${encodeURIComponent(sym)}`,
-      { method: "DELETE" }
-    );
-    if (Array.isArray(resp.tickers)) {
-      active.tickers = resp.tickers;
-      active.item_count = resp.tickers.length;
-      if (active.is_default) {
-        syncDefaultListToQuickWatch(resp.tickers);
-      }
-    }
-    renderHeaderBar();
-    showToast(t("wl.toast_ticker_removed", { sym, list: active.name }), "info");
-    await fetchActiveSummaryOnly();
-  } catch (err) {
-    showToast((err && err.message) || t("wl.toast_action_err"), "error");
-  }
-}
-
-async function handleReorderTicker(sym, direction) {
-  const active = getActiveWatchlistObj();
-  if (!state.authUser || !active || !state.watchlistSummary || !Array.isArray(state.watchlistSummary.items)) {
-    return;
-  }
-
-  const items = state.watchlistSummary.items.slice().sort((a, b) => (Number(a.position) || 0) - (Number(b.position) || 0));
-  const idx = items.findIndex((it) => it.ticker === sym);
-  const targetIdx = idx + direction;
-  if (idx < 0 || targetIdx < 0 || targetIdx >= items.length) return;
-
-  const swapped = items.slice();
-  const [moved] = swapped.splice(idx, 1);
-  swapped.splice(targetIdx, 0, moved);
-  swapped.forEach((it, pos) => {
-    it.position = pos;
-  });
-
-  const nextTickers = swapped.map((it) => it.ticker);
-  state.watchlistSummary.items = swapped;
-  active.tickers = nextTickers;
-  renderWatchlistTable();
-
-  try {
-    const resp = await apiJson(`/api/v1/watchlists/${encodeURIComponent(active.id)}/reorder`, {
-      method: "PUT",
-      body: JSON.stringify({ tickers: nextTickers }),
-    });
-    if (Array.isArray(resp.tickers)) {
-      active.tickers = resp.tickers;
-      if (active.is_default) {
-        syncDefaultListToQuickWatch(resp.tickers);
-      }
-    }
-    showToast(t("wl.toast_reordered"), "success");
-  } catch (err) {
-    showToast((err && err.message) || t("wl.toast_action_err"), "error");
-    fetchActiveSummaryOnly();
-  }
-}
-
-async function handleCreateList(evt) {
-  evt.preventDefault();
-  if (!state.authUser) return;
-  const input = $("wl-create-name-input");
-  const name = String(input?.value || "").trim();
-  if (!name) {
-    showToast(t("wl.toast_name_required"), "error");
-    input?.focus();
-    return;
-  }
-
-  try {
-    const resp = await apiJson("/api/v1/watchlists", {
-      method: "POST",
-      body: JSON.stringify({ name }),
-    });
-    const created = resp && resp.watchlist;
-    if (created && created.id) {
-      state.watchlistLists.push(created);
-      state.activeWatchlistId = String(created.id);
-      if (input) input.value = "";
-      closeInlineBars();
-      state.watchlistFilterQuery = "";
-      if ($("wl-filter-input")) $("wl-filter-input").value = "";
-      $("wl-filter-clear-btn")?.classList.add("hidden");
-      state.watchlistSortKey = "position";
-      state.watchlistSortDir = "asc";
-      renderHeaderBar();
-      syncUrlState("replace");
-      showToast(t("wl.toast_list_created", { name: created.name }), "success");
-      await fetchActiveSummaryOnly();
-    }
-  } catch (err) {
-    showToast((err && err.message) || t("wl.toast_action_err"), "error");
-  }
-}
-
-async function handleRenameList(evt) {
-  evt.preventDefault();
-  const active = getActiveWatchlistObj();
-  if (!state.authUser || !active || active.is_default) return;
-  const input = $("wl-rename-name-input");
-  const name = String(input?.value || "").trim();
-  if (!name) {
-    showToast(t("wl.toast_name_required"), "error");
-    input?.focus();
-    return;
-  }
-
-  try {
-    const resp = await apiJson(`/api/v1/watchlists/${encodeURIComponent(active.id)}`, {
-      method: "PATCH",
-      body: JSON.stringify({ name }),
-    });
-    const updated = resp && resp.watchlist;
-    const finalName = (updated && updated.name) || name;
-    active.name = finalName;
-    if (state.watchlistSummary && state.watchlistSummary.watchlist) {
-      state.watchlistSummary.watchlist.name = finalName;
-    }
-    closeInlineBars();
-    renderWatchlistWorkspace();
-    showToast(t("wl.toast_list_renamed", { name: finalName }), "success");
-  } catch (err) {
-    showToast((err && err.message) || t("wl.toast_action_err"), "error");
-  }
-}
-
-async function handleDeleteList() {
-  const active = getActiveWatchlistObj();
-  if (!state.authUser || !active || active.is_default) return;
-  const deletedName = active.name;
-  const deletedId = String(active.id);
-
-  try {
-    await apiJson(`/api/v1/watchlists/${encodeURIComponent(deletedId)}`, {
-      method: "DELETE",
-    });
-    state.watchlistLists = state.watchlistLists.filter((w) => String(w.id) !== deletedId);
-    const nextActive = state.watchlistLists.find((w) => w.is_default) || state.watchlistLists[0] || null;
-    state.activeWatchlistId = nextActive ? String(nextActive.id) : null;
-    closeInlineBars();
-    renderHeaderBar();
-    syncUrlState("replace");
-    showToast(t("wl.toast_list_deleted", { name: deletedName }), "info");
-    await fetchActiveSummaryOnly();
-  } catch (err) {
-    showToast((err && err.message) || t("wl.toast_action_err"), "error");
-  }
+  const current = getGuestTickers();
+  const next = current.filter((tkr) => tkr !== sym);
+  guestExplicitEmpty = next.length === 0;
+  state.pinnedTickers = next;
+  savePinnedTickers();
+  renderQuickWatch();
+  showToast(t("wl.toast_ticker_removed", { sym, list: t("wl.guest_list_name") }), "info");
+  await loadWatchlistWorkspace(false, { silent: true });
 }
 
 function renderWlSuggestMenu() {
@@ -1170,101 +630,7 @@ async function fetchWlSuggestions(rawQuery) {
   }
 }
 
-export function handleAccountsFlagResolved() {
-  renderHeaderBar();
-  renderGuestBanner();
-  if (state.watchlistSummary) {
-    renderWatchlistTable();
-  }
-}
-
-export function handleWatchlistAuthChanged() {
-  closeInlineBars();
-  closeWlSuggestMenu();
-  state.watchlistLists = [];
-  state.watchlistSummary = null;
-  state.watchlistLoadedOnce = false;
-  if (!state.authUser) {
-    state.activeWatchlistId = null;
-    guestExplicitEmpty = false;
-  }
-  if (state.activeTab === "watchlist") {
-    loadWatchlistWorkspace(false, { silent: true });
-  }
-}
-
 export function initWatchlistWorkspace() {
-  // Multi-watchlist inline controls
-  $("wl-new-list-btn")?.addEventListener("click", () => {
-    const bar = $("wl-create-bar");
-    const willOpen = bar && bar.classList.contains("hidden");
-    closeInlineBars();
-    if (willOpen && bar) {
-      bar.classList.remove("hidden");
-      const inp = $("wl-create-name-input");
-      if (inp) {
-        inp.value = "";
-        setTimeout(() => inp.focus(), 10);
-      }
-    }
-  });
-  $("wl-create-cancel-btn")?.addEventListener("click", closeInlineBars);
-  $("wl-create-form")?.addEventListener("submit", handleCreateList);
-  $("wl-create-name-input")?.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      closeInlineBars();
-    }
-  });
-
-  $("wl-rename-list-btn")?.addEventListener("click", () => {
-    const active = getActiveWatchlistObj();
-    if (!active || active.is_default) return;
-    const bar = $("wl-rename-bar");
-    const willOpen = bar && bar.classList.contains("hidden");
-    closeInlineBars();
-    if (willOpen && bar) {
-      bar.classList.remove("hidden");
-      const inp = $("wl-rename-name-input");
-      if (inp) {
-        inp.value = active.name || "";
-        setTimeout(() => {
-          inp.focus();
-          inp.select();
-        }, 10);
-      }
-    }
-  });
-  $("wl-rename-cancel-btn")?.addEventListener("click", closeInlineBars);
-  $("wl-rename-form")?.addEventListener("submit", handleRenameList);
-  $("wl-rename-name-input")?.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      e.stopPropagation();
-      closeInlineBars();
-    }
-  });
-
-  $("wl-delete-list-btn")?.addEventListener("click", () => {
-    const active = getActiveWatchlistObj();
-    if (!active || active.is_default) return;
-    const bar = $("wl-delete-bar");
-    const willOpen = bar && bar.classList.contains("hidden");
-    closeInlineBars();
-    if (willOpen && bar) {
-      const msgEl = $("wl-delete-confirm-msg");
-      if (msgEl) msgEl.textContent = t("wl.delete_confirm_msg", { name: active.name });
-      bar.classList.remove("hidden");
-    }
-  });
-  $("wl-delete-cancel-btn")?.addEventListener("click", closeInlineBars);
-  $("wl-delete-confirm-btn")?.addEventListener("click", handleDeleteList);
-
-  // Guest banner auth buttons
-  $("wl-guest-signin-btn")?.addEventListener("click", () => openAuthModal("register"));
-  $("wl-guest-login-btn")?.addEventListener("click", () => openAuthModal("login"));
-
   // Next upcoming catalyst quick-jump chip
   $("wl-next-catalyst-btn")?.addEventListener("click", () => {
     const sym = $("wl-next-catalyst-btn")?.dataset.ticker;

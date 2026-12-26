@@ -18,16 +18,14 @@ services:
     autoDeploy: true
     healthCheckPath: /health
     envVars:
-      # --- Persistence & Caching ---
-      # Configure `DATABASE_URL` (Neon PostgreSQL URI with ?sslmode=require) in the
-      # Render Dashboard Environment tab, then flip `REQUIRE_PERSISTENT_DB` to "1"
-      # so production never silently falls back to ephemeral container SQLite.
+      # --- Persistence & Market Data Caching ---
+      # Optionally configure `DATABASE_URL` (Neon PostgreSQL URI with ?sslmode=require)
+      # in the Render Dashboard Environment tab for persistent L2 market cache hydration
+      # across restarts, then flip `REQUIRE_PERSISTENT_DB` to "1" if desired.
       - key: REQUIRE_PERSISTENT_DB
         value: "0"
       - key: CACHE_DB_PATH
         value: /app/data/cache.sqlite3
-      - key: USER_DB_PATH
-        value: /app/data/users.sqlite3
       - key: EARNINGS_CACHE_TTL_SECONDS
         value: "14400"
 
@@ -48,11 +46,6 @@ services:
         value: "https://colureterminal.com,https://www.colureterminal.com"
       - key: DISABLE_DOCS
         value: "1"
-      # Privacy-by-default public deployment: keep user accounts disabled ("0")
-      # so zero personal data, auth cookies, or cross-border account transfers occur.
-      # Flip to "1" only for deployments with full KVKK/GDPR transfer safeguards.
-      - key: ENABLE_ACCOUNTS
-        value: "0"
       # Render terminates TLS at 1 reverse proxy hop. If Cloudflare Orange Cloud
       # proxies in front of Render, enable `TRUST_CLOUDFLARE_HEADER="1"` (after
       # locking origin access) or set `TRUSTED_PROXY_HOPS="2"`.
@@ -60,16 +53,6 @@ services:
         value: "1"
       - key: TRUST_CLOUDFLARE_HEADER
         value: "0"
-
-      # --- Transactional Mail (Password Reset) ---
-      # Set `RESEND_API_KEY` (recommended) OR `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` /
-      # `SMTP_PASS` as secret env vars in the Render Dashboard to enable password reset emails.
-      # --- Optional Google OAuth 2.0 Sign-In ---
-      # Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (and optionally
-      # `GOOGLE_REDIRECT_URI`) as secret env vars in the Render Dashboard to enable
-      # the "Continue with Google" button inside the Sign In modal.
-      - key: MAIL_FROM
-        value: contact@colureterminal.com
 
       # --- Runtime, Logging & Memory Guardrails (512MB Safe) ---
       - key: PYTHONUNBUFFERED
@@ -82,5 +65,4 @@ services:
         value: pillow
       - key: CATALYST_PREWARM_LIMIT
         value: "25"
-      # Optional secrets in Render Dashboard: `OAUTH_STATE_SECRET`, `SENTRY_DSN`,
-      # `SENTRY_TRACES_SAMPLE_RATE`, `LOG_LEVEL`.
+      # Optional secrets in Render Dashboard: `SENTRY_DSN`, `SENTRY_TRACES_SAMPLE_RATE`, `LOG_LEVEL`.

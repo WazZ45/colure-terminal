@@ -328,8 +328,6 @@ class RateLimitMiddleware:
         *,
         card_limit: int = 20,
         refresh_limit: int = 20,
-        auth_limit: int = 15,
-        watchlist_write_limit: int = 60,
         earnings_limit: int = 60,
         fundamentals_limit: int = 40,
         macro_limit: int = 60,
@@ -342,8 +340,6 @@ class RateLimitMiddleware:
         self.app = app
         self.card_limit = max(1, int(card_limit))
         self.refresh_limit = max(1, int(refresh_limit))
-        self.auth_limit = max(1, int(auth_limit))
-        self.watchlist_write_limit = max(1, int(watchlist_write_limit))
         self.earnings_limit = max(1, int(earnings_limit))
         self.fundamentals_limit = max(1, int(fundamentals_limit))
         self.macro_limit = max(1, int(macro_limit))
@@ -378,36 +374,6 @@ class RateLimitMiddleware:
             buckets.append(("card_png", self.card_limit))
         if _has_refresh_true(query_string):
             buckets.append(("refresh", self.refresh_limit))
-        if (
-            method == "POST"
-            and path_lower
-            in (
-                "/api/v1/auth/login",
-                "/api/v1/auth/register",
-                "/api/v1/auth/logout",
-                "/api/v1/auth/delete-account",
-                "/api/v1/auth/forgot-password",
-                "/api/v1/auth/reset-password",
-                "/api/v1/auth/change-password",
-                "/api/v1/auth/logout-all",
-                "/api/v1/auth/verify-email",
-                "/api/v1/auth/resend-verification",
-            )
-        ) or (
-            method == "GET"
-            and path_lower
-            in (
-                "/api/v1/auth/export",
-                "/api/v1/auth/google/start",
-                "/api/v1/auth/google/callback",
-            )
-        ):
-            buckets.append(("auth", self.auth_limit))
-        if method in ("POST", "PUT", "PATCH", "DELETE") and (
-            path_lower.startswith("/api/v1/watchlists")
-            or path_lower in ("/api/v1/auth/watchlist", "/api/v1/auth/preferences")
-        ):
-            buckets.append(("watchlist_write", self.watchlist_write_limit))
 
         # Upstream-triggering GET endpoints (per-IP sliding-window buckets)
         if method == "GET":

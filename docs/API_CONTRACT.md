@@ -12,17 +12,16 @@ Complete reference for the shipped **Colure** HTTP API, SPA/PWA/SEO routes, repo
 │   ├── app/
 │   │   ├── main.py                # FastAPI app factory, middleware stack, SPA/SEO/PWA routes, /health
 │   │   ├── config.py              # Environment-driven frozen Settings dataclass
-│   │   ├── api/v1/                # Versioned REST routers (auth, earnings, cards, calendar_export,
+│   │   ├── api/v1/                # Versioned REST routers (earnings, cards, calendar_export,
 │   │   │                          # fundamentals, logos, macro, macro_cards, radar, watchlists, legal_pages)
 │   │   ├── data/
 │   │   │   └── macro_calendar.json  # Curated official FOMC / CPI / NFP / PCE release dates (2022–2027)
 │   │   ├── db/
-│   │   │   ├── cache.py           # Hybrid L1 SQLite WAL + L2 Neon PostgreSQL market/analytics cache
-│   │   │   └── user_store.py      # Dual-backend Neon PostgreSQL / SQLite WAL user & watchlist store
+│   │   │   └── cache.py           # Hybrid L1 SQLite WAL + optional L2 Neon PostgreSQL market/analytics cache
 │   │   ├── middleware/
 │   │   │   └── security.py        # Reverse-proxy IP extraction, rate limiting, security headers
-│   │   ├── models/                # Pydantic v2 schemas (auth, earnings, fundamentals, macro, radar, watchlists)
-│   │   ├── services/              # Domain logic, providers, rust_bridge, warmup, mailer, google_oauth,
+│   │   ├── models/                # Pydantic v2 schemas (earnings, fundamentals, macro, radar, watchlists)
+│   │   ├── services/              # Domain logic, providers, rust_bridge, warmup,
 │   │   │                          # sec_edgar, sec_bulk_frames, screener_engine, seo, card renderers
 │   │   └── static/                # Zero-build frontend (index.html, app.js, styles.css, js/, css/, PWA assets)
 │   └── tests/                     # Pytest suite (unit, API, security, i18n, static & deployment checks)
@@ -30,7 +29,7 @@ Complete reference for the shipped **Colure** HTTP API, SPA/PWA/SEO routes, repo
 │   ├── Cargo.toml
 │   └── src/                       # lib.rs, black_scholes.rs, event_study.rs, ffi.rs
 ├── scripts/                       # batch_etl.py, benchmark_rust.py, generate_card.py, phase0_verify.py, verify_neon.py
-├── .github/workflows/             # ci.yml & daily_etl.yml
+├── .github/workflows/             # ci.yml, codeql.yml & daily_etl.yml
 ├── docs/                          # API_CONTRACT.md, RUST_ENGINE_GUIDE.md
 ├── Dockerfile                     # Multi-stage rust-builder + python:3.12-slim-bookworm non-root runtime
 ├── render.yaml                    # Render Blueprint deployment config
@@ -147,58 +146,19 @@ Supported `event_type` values: `FOMC`, `CPI`, `NFP`, `PCE`.
 
 ---
 
-## 6. Authentication & Account Lifecycle (`/api/v1/auth`)
+## 6. Watchlist Guest Summary (`/api/v1/watchlists`)
 
-When `ENABLE_ACCOUNTS=0` (privacy-by-default guest-only mode, used in `render.yaml`):
-- `GET /api/v1/auth/me` returns `200` with `authenticated: false`, `accounts_enabled: false`, `google_oauth_enabled: false`, `Cache-Control: no-store`, and **zero** `Set-Cookie` headers without touching `UserStore`.
-- All other `/api/v1/auth/*` routes and authenticated `/api/v1/watchlists/*` routes return `403 Forbidden` with `Cache-Control: no-store` and **zero** `Set-Cookie` headers.
-- `GET /api/v1/watchlists/guest/summary` stays active using a store-free dependency.
+Colure operates with **zero user accounts and zero application HTTP cookies**. Watchlists are persisted locally in the browser (`localStorage`) and enriched strictly from cache via:
 
-All auth responses set `Cache-Control: no-store`. State-changing endpoints enforce same-origin checks against CSRF. Sessions use `HttpOnly`, `SameSite=Lax` cookies (`catalyst_session`, `SESSION_TTL_DAYS`, default `30`).
-
-| Method & Path | Auth | Description |
+| Method & Path | Query Params | Description |
 |---|---|---|
-| `POST /api/v1/auth/register` | Public | Create account with email/password (`scrypt`), issue session cookie, and send non-blocking verification email when mail is configured. |
-| `POST /api/v1/auth/login` | Public | Authenticate with email/password (account lockout protection) and issue session cookie. |
-| `POST /api/v1/auth/logout` | Cookie | Revoke current session and clear session cookie. |
-| `POST /api/v1/auth/logout-all` | Cookie | Revoke all active sessions for the signed-in user. |
-| `POST /api/v1/auth/change-password` | Cookie | Update password (also supports first-time password setting for passwordless Google OAuth accounts). |
-| `POST /api/v1/auth/forgot-password` | Public | Issue password-reset token and send email via Resend or SMTP. |
-| `POST /api/v1/auth/reset-password` | Public | Consume valid reset token and set new password. |
-| `POST /api/v1/auth/verify-email` | Public | Verify account email address using single-use verification token. |
-| `POST /api/v1/auth/resend-verification` | Cookie | Re-send verification email for an unverified signed-in account. |
-| `POST /api/v1/auth/delete-account` | Cookie | Permanently delete account and sessions (passwordless confirmation supported for Google OAuth-only accounts). |
-| `GET /api/v1/auth/me` | Optional | Current session status, user profile, preferences, pinned tickers, and `google_oauth_enabled` flag. |
-| `GET /api/v1/auth/export` | Cookie | Download GDPR/KVKK account data export as `colure-account-data.json`. |
-| `GET /api/v1/auth/google/start` | Public | Initiate Google OAuth 2.0 flow with **PKCE** (`code_challenge`) and **HMAC-SHA256 signed state** cookie. |
-| `GET /api/v1/auth/google/callback` | Public | Validate signed state & PKCE verifier, exchange code, link/create account, set session cookie, redirect safely. |
-| `PUT /api/v1/auth/preferences` | Cookie | Persist user UI preferences (language, theme, defaults). |
-| `PUT /api/v1/auth/watchlist` | Cookie | Sync legacy pinned Quick Watch ticker list. |
-
----
-
-## 7. Watchlists (`/api/v1/watchlists`)
-
-Authenticated endpoints require a valid session cookie and return `Cache-Control: no-store`. Mutations enforce same-origin checks.
-
-| Method & Path | Query Params / Body | Description |
-|---|---|---|
-| `GET /api/v1/watchlists` | — | List all watchlists owned by the authenticated user. |
-| `POST /api/v1/watchlists` | `{ name }` | Create a new watchlist (`201 Created`). |
-| `GET /api/v1/watchlists/guest/summary` | `tickers` (comma-separated, max 50), `quarters` (`1–20`) | Enriched earnings summary for unauthenticated browser Quick Watch lists. |
-| `GET /api/v1/watchlists/{watchlist_id}/summary` | `quarters` (`1–20`) | Enriched earnings summary for a saved user watchlist. |
-| `PATCH /api/v1/watchlists/{watchlist_id}` | `{ name }` | Rename a watchlist. |
-| `DELETE /api/v1/watchlists/{watchlist_id}` | — | Delete a watchlist. |
-| `POST /api/v1/watchlists/{watchlist_id}/items` | `{ ticker, note? }` | Add a ticker (with optional note) to a watchlist (`201 Created`). |
-| `PATCH /api/v1/watchlists/{watchlist_id}/items/{ticker}` | `{ note }` | Update item note within a watchlist. |
-| `DELETE /api/v1/watchlists/{watchlist_id}/items/{ticker}` | — | Remove a ticker from a watchlist. |
-| `PUT /api/v1/watchlists/{watchlist_id}/reorder` | `{ tickers: [...] }` | Persist custom ticker ordering. |
+| `GET /api/v1/watchlists/guest/summary` | `tickers` (comma-separated, max 50), `quarters` (`1–20`) | Cache-only enriched earnings summary for browser Quick Watch lists (`Cache-Control: no-store`). |
 
 > **Calendar (`.ics`) Export Note:** Single-ticker server-side `.ics` invites are served at `GET /api/v1/earnings/{ticker}/calendar.ics`. Bulk multi-ticker Watchlist `.ics` exports are generated client-side in RFC 5545 format via `backend/app/static/js/ics.js`.
 
 ---
 
-## 8. Cross-Cutting HTTP Contracts
+## 7. Cross-Cutting HTTP Contracts
 
 - **Request Correlation:** Every response includes `X-Request-ID` for structured log correlation (`LOG_FORMAT=json`).
 - **Compression:** **Selective GZip** compresses compressible text/JSON/HTML/SVG/JS/CSS payloads while skipping already-compressed binary responses (such as PNG cards).

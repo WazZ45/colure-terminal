@@ -654,15 +654,3 @@ def test_public_endpoints_emit_edge_cache_control_and_respect_refresh(
         app.dependency_overrides.pop(get_earnings_service, None)
         app.dependency_overrides.pop(get_fundamentals_service, None)
         app.dependency_overrides.pop(get_macro_service, None)
-
-
-def test_auth_error_responses_preserve_no_store_cache_control() -> None:
-    client = TestClient(app)
-    for method, path, body in (
-        ("PUT", "/api/v1/auth/preferences", {"theme": "dark"}),
-        ("PUT", "/api/v1/auth/watchlist", {"tickers": ["NVDA"]}),
-        ("POST", "/api/v1/auth/delete-account", {"password": "wrong"}),
-    ):
-        resp = client.request(method, path, json=body)
-        assert resp.status_code == 401
-        assert resp.headers.get("cache-control") == "no-store"

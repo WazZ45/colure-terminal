@@ -23,8 +23,6 @@ self.addEventListener("activate", (event) => {
 function shouldBypass(url) {
   const path = url.pathname;
   if (
-    path.startsWith("/api/v1/auth/") ||
-    path.startsWith("/api/v1/watchlists") ||
     path.startsWith("/api/v1/") ||
     path === "/health" ||
     path.startsWith("/health/")

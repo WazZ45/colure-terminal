@@ -83,17 +83,9 @@ class Settings:
         os.getenv("CACHE_DB_PATH", "").strip() or str(BASE_DIR / "data" / "cache.sqlite3")
     )
     database_url: str = os.getenv("DATABASE_URL", "").strip()
-    user_db_path: Path = Path(
-        os.getenv("USER_DB_PATH", "").strip() or str(BASE_DIR / "data" / "users.sqlite3")
-    )
-    session_ttl_days: int = _int_env("SESSION_TTL_DAYS", 30)
-    session_cookie_name: str = (
-        os.getenv("SESSION_COOKIE_NAME", "catalyst_session").strip() or "catalyst_session"
-    )
     earnings_cache_ttl_seconds: int = _int_env("EARNINGS_CACHE_TTL_SECONDS", 14400)
     cors_origins: tuple[str, ...] = _parse_cors_origins()
     disable_docs: bool = _bool_env("DISABLE_DOCS", False)
-    enable_accounts: bool = _bool_env("ENABLE_ACCOUNTS", True)
     require_persistent_db: bool = _bool_env("REQUIRE_PERSISTENT_DB", False)
     trusted_proxy_hops: int = _int_env("TRUSTED_PROXY_HOPS", 1)
     trust_cloudflare_header: bool = _bool_env("TRUST_CLOUDFLARE_HEADER", False)
@@ -107,11 +99,3 @@ class Settings:
 
 
 settings = Settings()
-
-
-def is_accounts_enabled() -> bool:
-    """Dynamically check whether user accounts & cookie sessions are enabled."""
-    raw = os.getenv("ENABLE_ACCOUNTS")
-    if raw is None:
-        return settings.enable_accounts
-    return raw.strip().lower() in _TRUTHY_ENV

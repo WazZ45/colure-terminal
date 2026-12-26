@@ -5,7 +5,7 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
 ---
 
 ## 1. Teknik Cilalar & Küçük Eksikler
-- [x] **Google OAuth hesap silme & şifre belirleme (KVKK/GDPR):** Google ile giriş yapan kullanıcılara rastgele şifre atandığı için mevcut `delete-account` şifre zorunluluğu engel oluşturuyor (`backend/app/services/auth_service.py`). OAuth hesapları için onay metniyle şifresiz silme ve "Şifre belirle" akışı ekle.
+- [x] **Üyelik sistemi tamamen kaldırıldı (sıfır hesap / sıfır uygulama çerezi):** `auth.py`, `auth_service.py`, `user_store.py`, `google_oauth.py`, `mailer.py`, `auth.js`, `auth.css` ve ilgili auth modalları temizlendi; Watchlist yerel `localStorage` + `/api/v1/watchlists/guest/summary` ile çalışıyor.
 - [x] **Eski `colure.app` referanslarını temizle:** `backend/app/static/js/ics.js` ve `backend/app/api/v1/calendar_export.py` içindeki `colure.app` adreslerini `colureterminal.com` ile hizala.
 - [x] **Ana sayfa (`/`) `og:image` güncellemesi:** `backend/app/services/seo.py` içinde `/` rotası artık `/api/v1/radar/card.png` döndürüyor.
 - [x] **Kalan public GET uçlarına Cloudflare `Cache-Control`:** `/api/v1/fundamentals/{ticker}`, `/api/v1/macro/{event_type}`, `/api/v1/macro/upcoming`, `/api/v1/earnings/{ticker}` ve `/api/v1/earnings/search` uçlarına edge-cache uyumlu `Cache-Control` başlığı eklendi (`?refresh=true` ise `no-store`).
@@ -40,7 +40,7 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
 ---
 
 ## 4. Hukuki Uyum & Veri Lisansları
-- [x] **KVKK Madde 9 (canlı demo risk azaltımı):** `ENABLE_ACCOUNTS=0` bayrağı eklendi ve `render.yaml` üzerinde kapatıldı (canlıda kişisel veri toplanmaz, çerez set edilmez, `UserStore` açılmaz). *Not: İleride `ENABLE_ACCOUNTS=1` ile halka açık üyelik açılacaksa Cloudflare, Render, Neon, Google OAuth ve Resend/SMTP için Standart Sözleşme + 5 iş günü Kurum bildirimi veya TR sunucu geçişi gerekir.*
+- [x] **KVKK Madde 9 (üyelik tamamen kaldırıldı):** Hesap, oturum çerezi, Google OAuth, e-posta gönderimi ve kullanıcı veritabanı tamamen kaldırıldı; canlıda hiçbir kullanıcı profili veya yurt dışı hesap aktarımı yok.
 - [ ] **Ticari/gelir aşamasında lisanslı piyasa verisi:** Abonelik, reklam veya ticari yeniden dağıtıma geçilmeden önce `yahoo_direct.py` / `yfinance` ve `nasdaq_direct.py` yerine lisanslı bir piyasa verisi sağlayıcısına (ör. Polygon, Databento, Tradier) geç.
 - [x] **Veri Sorumlusu adı & ticari künye (`DATA_CONTROLLER_NAME`):** Kişisel ad public repodan temizlendi (`legal_pages.py`, `index.html`, `i18n.js` varsayılanı nötr `"Colure Platform Operator"` / `"Colure Platform İşletmecisi"`). Canlı ortamda Render Dashboard → Environment üzerinden `DATA_CONTROLLER_NAME` tanımlayın; ticari faaliyette künye bilgilerini ekleyin.
 - [ ] **Watchlist e-posta uyarıları için ETK (6563) / İYS uyumu:** Bilanço bildirim e-postaları eklendiğinde açık `opt-in` onayı ve tek tık `unsubscribe` bağlantısı ekle; pazarlama/tanıtım içeriği olursa İYS yükümlülüğünü kontrol et.

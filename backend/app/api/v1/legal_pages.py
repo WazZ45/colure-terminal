@@ -9,8 +9,6 @@ from typing import Literal
 from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
 
-from app.config import is_accounts_enabled
-
 router = APIRouter(tags=["Legal"])
 
 PageSlug = Literal["terms", "privacy", "cookies"]
@@ -49,7 +47,6 @@ def _get_data_controller(lang: LangCode = "en") -> str:
 def get_legal_runtime_meta() -> dict[str, object]:
     """Return runtime legal metadata injected onto the SPA modal container."""
     return {
-        "accounts_enabled": is_accounts_enabled(),
         "contact_email": _get_contact_email(),
         "data_controller": os.getenv("DATA_CONTROLLER_NAME", "").strip(),
         "source_repo_url": _get_source_repo_url(),
@@ -77,7 +74,6 @@ def _build_page_content(
     esc_base = html.escape(base_url, quote=True)
     esc_controller = html.escape(data_controller, quote=True)
     esc_source = html.escape(source_repo_url, quote=True)
-    accounts_enabled = is_accounts_enabled()
     mailto_link = f'<a href="mailto:{esc_email}">{esc_email}</a>'
     source_link = (
         f'<a href="{esc_source}" target="_blank" rel="noopener noreferrer">{esc_source}</a>'
@@ -144,8 +140,8 @@ def _build_page_content(
                         "Yaş Sınırı ve Ehliyet (18+)",
                         (
                             "Colure, 18 yaşını doldurmuş (veya bulunduğu ülkede yasal reşitlik yaşına ulaşmış) "
-                            "bireylerin kullanımına yöneliktir. Platformu kullanarak veya hesap oluşturarak "
-                            "bu yaş şartını sağladığınızı beyan etmiş olursunuz."
+                            "bireylerin kullanımına yöneliktir. Platformu kullanarak bu yaş şartını sağladığınızı "
+                            "beyan etmiş olursunuz."
                         ),
                     ),
                     (
@@ -178,155 +174,58 @@ def _build_page_content(
                 ],
             }
         if slug == "privacy":
-            if not accounts_enabled:
-                return {
-                    "nav": nav_labels,
-                    "title": "Gizlilik Politikası ve KVKK Aydınlatma Metni — Colure",
-                    "description": (
-                        "Colure hesap kaydının kapalı olduğu sıfır-kişisel-veri misafir modu için "
-                        "6698 sayılı KVKK Madde 10 ve GDPR aydınlatma metni."
-                    ),
-                    "eyebrow": "GİZLİLİK &amp; KVKK AYDINLATMA METNİ",
-                    "heading": "Gizlilik Politikası ve KVKK Aydınlatma Metni",
-                    "lead": (
-                        "Bu herkese açık Colure dağıtımında kullanıcı hesapları kapalıdır "
-                        "(<code>ENABLE_ACCOUNTS=0</code>); kullanıcı profili, e-posta, parola veya "
-                        "oturum çerezi toplanmaz ve hiçbir kullanıcı veritabanında saklanmaz."
-                    ),
-                    "sections": [
-                        (
-                            "Veri Sorumlusu ve İletişim (KVKK Madde 10)",
-                            (
-                                f"Veri Sorumlusu: <strong>{esc_controller}</strong> ({esc_base}). "
-                                f"6698 sayılı KVKK’nın 10. ve 11. maddeleri ile GDPR kapsamındaki tüm "
-                                f"soru ve taleplerinizi {mailto_link} adresine iletebilirsiniz. Başvurularınız "
-                                "en geç 30 gün içinde yanıtlanır."
-                            ),
-                        ),
-                        (
-                            "Hesap Sistemi Kapalı — Kullanıcı Profili Toplanmaz",
-                            (
-                                "Bu canlı dağıtımda kayıt, giriş, Google OAuth, e-posta gönderimi ve "
-                                "sunucu taraflı izleme listesi özellikleri devre dışıdır "
-                                "(<code>ENABLE_ACCOUNTS=0</code>). E-posta adresi, isim, parola, oturum "
-                                "çerezi veya kullanıcı profili toplanmaz ve hiçbir veritabanında saklanmaz. "
-                                "Tema, dil, pro metrik paneli ve Hızlı İzleme seçimleriniz yalnızca "
-                                "tarayıcınızın <code>localStorage</code> alanında tutulur."
-                            ),
-                        ),
-                        (
-                            "Geçici Ağ İletimi, Hız Sınırlama ve İsteğe Bağlı Tanılama",
-                            (
-                                "Standart HTTPS/TLS iletimi ve kötüye kullanım koruması kapsamında uç/barındırma "
-                                "altyapısı (<strong>Cloudflare</strong> TLS/WAF/DDoS ve <strong>Render</strong> "
-                                "HTTP barındırma), isteklerin güvenli şekilde karşılanması için geçici bağlantı "
-                                "üst verilerini (IP adresi dahil) işler. Uygulama düzeyinde hız sınırlama sayaçları "
-                                "diske veya veritabanına yazılmadan yalnızca bellekte en fazla 60 saniye tutulur. "
-                                "İsteğe bağlı hata tanılama aracı <strong>Sentry</strong>, <code>SENTRY_DSN</code> "
-                                "yapılandırılmadıkça kapalıdır ve açık olduğunda <code>send_default_pii=False</code> "
-                                "ayarıyla çalışır. Reklam izleyicisi, web analizi veya harici font CDN/logo sunucusu isteği yoktur."
-                            ),
-                        ),
-                        (
-                            "KVKK Madde 11 ve GDPR Kapsamındaki Haklarınız",
-                            (
-                                "KVKK Madde 11 ve GDPR kapsamında bilgi talep etme ve şikâyette bulunma "
-                                f"haklarınız saklıdır. Her türlü başvurunuz için {mailto_link} adresinden "
-                                "bize ulaşabilir veya Kişisel Verileri Koruma Kurumu’na (KVKK) / yetkili AB "
-                                "denetleyici otoritesine başvurabilirsiniz."
-                            ),
-                        ),
-                    ],
-                }
             return {
                 "nav": nav_labels,
                 "title": "Gizlilik Politikası ve KVKK Aydınlatma Metni — Colure",
                 "description": (
-                    "Colure 6698 sayılı KVKK Madde 10 aydınlatma metni, veri sorumlusu iletişimi, "
-                    "saklama süreleri, yurt dışına veri aktarımı (KVKK Madde 9 / GDPR) ve veri sahibi hakları."
+                    "Colure hesapsız, kullanıcı profili toplamayan araştırma platformu için "
+                    "6698 sayılı KVKK Madde 10 ve GDPR aydınlatma metni."
                 ),
                 "eyebrow": "GİZLİLİK &amp; KVKK AYDINLATMA METNİ",
                 "heading": "Gizlilik Politikası ve KVKK Aydınlatma Metni",
                 "lead": (
-                    "6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) Madde 10 ve Avrupa Birliği Genel "
-                    "Veri Koruma Tüzüğü (GDPR) kapsamında kişisel verilerinizin nasıl işlendiğini, "
-                    "saklandığını ve korunduğunu açıklar."
+                    "Colure üyelik sistemi içermez; kullanıcı profili, e-posta, parola veya "
+                    "oturum çerezi toplanmaz ve hiçbir kullanıcı veritabanında saklanmaz."
                 ),
                 "sections": [
                     (
                         "Veri Sorumlusu ve İletişim (KVKK Madde 10)",
                         (
                             f"Veri Sorumlusu: <strong>{esc_controller}</strong> ({esc_base}). "
-                            f"6698 sayılı KVKK’nın 10. ve 11. maddeleri ile GDPR kapsamındaki tüm bilgi, erişim, "
-                            f"düzeltme, dışa aktarma, itiraz ve silme taleplerinizi doğrudan {mailto_link} e-posta "
-                            "adresine iletebilirsiniz. Başvurularınız yasal süre olan en geç 30 gün içinde yanıtlanır."
+                            f"6698 sayılı KVKK’nın 10. ve 11. maddeleri ile GDPR kapsamındaki tüm "
+                            f"soru ve taleplerinizi {mailto_link} adresine iletebilirsiniz. Başvurularınız "
+                            "en geç 30 gün içinde yanıtlanır."
                         ),
                     ),
                     (
-                        "İşlenen Kişisel Veri Kategorileri ve Toplama Yöntemi",
+                        "Üyelik Sistemi Yok — Yerel Tarayıcı Tercihleri",
                         (
-                            "Colure’u hesap açmadan misafir olarak kullanabilirsiniz. Hesap oluşturduğunuzda "
-                            "elektronik ortamda (form girişi, tercih ettiyseniz Google OAuth yetkilendirmesi ve "
-                            "otomatik oturum/güvenlik mekanizmaları aracılığıyla) şu veriler işlenir: "
-                            "<strong>kimlik/iletişim verileri</strong> (e-posta adresi, isteğe bağlı görünen ad, "
-                            "<code>scrypt</code> ile tek yönlü karmalanmış parola, yasal onay zaman damgası ve "
-                            "sözleşme sürümü <code>legal_version</code>), <strong>tercih ve kullanıcı içeriği</strong> "
-                            "(tema/dil tercihi, izleme listeleri, kişisel tez notları) ve <strong>işlem güvenliği verileri</strong> "
-                            "(oturum <code>user_agent</code> bilgisi, hız sınırlama için yalnızca bellekte tutulan "
-                            "geçici IP adresi ve Cloudflare uç güvenlik kayıtları). Parolalar asla düz metin olarak saklanmaz."
+                            "Colure’da hesap oluşturma, giriş yapma veya sunucu tarafında kullanıcı verisi "
+                            "saklama özelliği bulunmaz. E-posta adresi, isim, parola, oturum çerezi veya "
+                            "kullanıcı profili toplanmaz. Tema, dil, pro metrik paneli ve Hızlı İzleme "
+                            "seçimleriniz yalnızca tarayıcınızın <code>localStorage</code> alanında tutulur."
                         ),
                     ),
                     (
-                        "İşleme Amacı, Hukuki Sebep ve Saklama Süreleri",
+                        "Geçici Ağ İletimi, Hız Sınırlama ve İsteğe Bağlı Tanılama",
                         (
-                            "Verileriniz yalnızca kimlik doğrulama, oturum güvenliği, kötüye kullanım/hız sınırlama "
-                            "koruması ve tercih/izleme listelerinizin cihazlar arasında eşitlenmesi amacıyla "
-                            "(KVKK m. 5/2-c hizmet sözleşmesinin ifası, m. 5/2-f meşru menfaat ve gereken hallerde "
-                            "açık rızanız; GDPR Madde 6(1)(b) ve 6(1)(f) kapsamında) işlenir. Kişisel verileriniz "
-                            "satılmaz, reklam izleyicisi çalıştırılmaz, pazarlama e-postası gönderilmez ve üçüncü "
-                            "taraf web analizi yapılmaz. <strong>Somut saklama süreleri:</strong> hesap bilgileri, "
-                            "tercihler, izleme listeleri ve notlar hesabınız aktif olduğu sürece (hesap silindiğinde "
-                            "<code>ON DELETE CASCADE</code> ile anında ve kalıcı olarak silinir); oturum kayıtları en "
-                            "fazla 30 gün (veya çıkış yapıldığında derhal); şifre sıfırlama tokenları 30 dakika "
-                            "(tek kullanımlık, SHA-256 karmalı); e-posta doğrulama tokenları 24 saat (tek kullanımlık, "
-                            "SHA-256 karmalı); hız sınırlama IP sayaçları diske veya veritabanına yazılmadan yalnızca "
-                            "bellekte en fazla 60 saniye tutulur."
-                        ),
-                    ),
-                    (
-                        "Yurt Dışına Veri Aktarımı (KVKK Madde 9 / GDPR)",
-                        (
-                            "Hesap verileriniz, oturum kayıtlarınız ve uygulama trafiğiniz uluslararası altyapı "
-                            "sağlayıcıları üzerinden işlenebilir ve barındırılabilir: DNS, HTTPS/TLS sonlandırma, "
-                            "DDoS/WAF uç koruması ve <code>contact@colureterminal.com</code> e-posta yönlendirmesi "
-                            "için <strong>Cloudflare</strong>; bulut uygulama barındırma için <strong>Render</strong>; "
-                            "yönetilen veritabanı barındırma için <strong>Neon PostgreSQL / AWS "
-                            "(US West 2 — Oregon, ABD)</strong>; yalnızca “Google ile Devam Et” seçeneğini "
-                            "kullandığınızda kimlik doğrulama için <strong>Google LLC (Google OAuth 2.0)</strong>; "
-                            "yalnızca şifre sıfırlama/e-posta doğrulama iletileri gönderildiğinde isteğe bağlı "
-                            "e-posta sağlayıcısı (<strong>Resend</strong> veya yapılandırılan SMTP sunucusu); "
-                            "ve yalnızca <code>SENTRY_DSN</code> yapılandırıldığında isteğe bağlı hata tanılama "
-                            "aracı <strong>Sentry</strong> (<code>send_default_pii=False</code> ayarıyla, varsayılan "
-                            "olarak kapalıdır). Arayüz yazı tipleri ve şirket logoları doğrudan Colure sunucusundan "
-                            "sunulur (tarayıcıdan harici font CDN’i veya logo sunucusuna doğrudan istek yapılmaz). "
-                            "Bu aktarımlar, herkese açık hesap kaydı etkinleştirilmeden önce KVKK Madde 9 "
-                            "kapsamındaki uygulanabilir güvencelerin (ör. yeterlilik kararı veya imzalanıp "
-                            "5 iş günü içinde KVKK Kurumu’na bildirilen Standart Sözleşmeler) ve GDPR Bölüm V "
-                            "şartlarının sağlanmasını gerektirir; teknik ve idari olarak aktarım sırasında "
-                            "TLS (Full strict) şifreleme, şifreli depolama, tuzlanmış <code>scrypt</code> "
-                            "parola karmalama, <code>HttpOnly</code> çerezler ve sıkı erişim kontrolleriyle korunur."
+                            "Standart HTTPS/TLS iletimi ve kötüye kullanım koruması kapsamında uç/barındırma "
+                            "altyapısı (<strong>Cloudflare</strong> TLS/WAF/DDoS ve <strong>Render</strong> "
+                            "HTTP barındırma), isteklerin güvenli şekilde karşılanması için geçici bağlantı "
+                            "üst verilerini (IP adresi dahil) işler. Uygulama düzeyinde hız sınırlama sayaçları "
+                            "diske veya veritabanına yazılmadan yalnızca bellekte en fazla 60 saniye tutulur. "
+                            "İsteğe bağlı hata tanılama aracı <strong>Sentry</strong>, <code>SENTRY_DSN</code> "
+                            "yapılandırılmadıkça kapalıdır ve açık olduğunda <code>send_default_pii=False</code> "
+                            "ayarıyla çalışır. Reklam izleyicisi, web analizi veya harici font CDN/logo sunucusu isteği yoktur."
                         ),
                     ),
                     (
                         "KVKK Madde 11 ve GDPR Kapsamındaki Haklarınız",
                         (
-                            "İlgili kişi olarak kişisel verilerinizin işlenip işlenmediğini öğrenme, işlenmişse "
-                            "bilgi talep etme, düzeltilmesini, işlenmesine itiraz edilmesini veya kalıcı olarak "
-                            "silinmesini isteme ve verilerinizi taşınabilir biçimde alma hakkına sahipsiniz. "
-                            "Giriş yapmış kullanıcılar sağ üstteki hesap menüsünden verilerini JSON olarak indirebilir "
-                            f"veya hesaplarını kalıcı olarak silebilir; ayrıca her zaman {mailto_link} adresinden "
-                            "bize ulaşabilirsiniz. Gerekli gördüğünüzde Kişisel Verileri Koruma Kurumu’na (KVKK) "
-                            "veya bulunduğunuz AB ülkesindeki denetleyici otoriteye şikâyette bulunma hakkınız saklıdır."
+                            "KVKK Madde 11 ve GDPR kapsamında bilgi talep etme ve şikâyette bulunma "
+                            f"haklarınız saklıdır. Her türlü başvurunuz için {mailto_link} adresinden "
+                            "bize ulaşabilir veya Kişisel Verileri Koruma Kurumu’na (KVKK) / yetkili AB "
+                            "denetleyici otoritesine başvurabilirsiniz."
                         ),
                     ),
                 ],
@@ -335,8 +234,8 @@ def _build_page_content(
             "nav": nav_labels,
             "title": "Çerez Politikası ve Veri Kaynakları — Colure",
             "description": (
-                "Colure zorunlu çerezleri, yerel yazı tipi (self-host) kullanımı, Cloudflare güvenlik "
-                "katmanı ve SEC EDGAR / FRED kamuya açık veri kaynakları bildirimi."
+                "Colure çerez bildirimi, yerel yazı tipi (self-host) kullanımı, Cloudflare güvenlik "
+                "katmanı ve SEC EDGAR / FRED kamuya açık veri kaynakları açıklaması."
             ),
             "eyebrow": "ÇEREZLER &amp; VERİ KAYNAKLARI",
             "heading": "Çerez Politikası ve Kamuya Açık Veri Kaynakları",
@@ -344,49 +243,26 @@ def _build_page_content(
                 "Colure gizlilik odaklı bir mimari benimser: reklam çerezi, web analizi takipçisi, "
                 "harici font CDN isteği veya üçüncü taraf izleme betiği kullanılmaz."
             ),
-            "sections": (
-                [
+            "sections": [
+                (
+                    "Uygulama Katmanında HTTP Çerezi Kullanılmaz",
                     (
-                        "Uygulama Katmanında HTTP Çerezi Kullanılmaz",
-                        (
-                            "Bu herkese açık dağıtımda kullanıcı hesapları kapalıdır "
-                            "(<code>ENABLE_ACCOUNTS=0</code>). Bu nedenle Colure uygulaması "
-                            "<code>catalyst_session</code> ve <code>colure_oauth_state</code> dahil hiçbir "
-                            "oturum veya izleme çerezi oluşturmaz. <strong>Cloudflare</strong> uç güvenliği / "
-                            "WAF / bot koruması ise hizmeti otomatik kötüye kullanıma karşı korumak için "
-                            "gerektiğinde yalnızca zorunlu teknik güvenlik çerezleri "
-                            "(ör. <code>__cf_bm</code> veya <code>cf_clearance</code>) oluşturabilir. "
-                            "Reklam çerezi, pazarlama pikseli veya analiz takipçisi yoktur."
-                        ),
+                        "Colure üyelik veya oturum sistemi içermez; bu nedenle Colure uygulaması hiçbir "
+                        "birinci taraf oturum veya izleme çerezi oluşturmaz. <strong>Cloudflare</strong> "
+                        "uç güvenliği / WAF / bot koruması ise hizmeti otomatik kötüye kullanıma karşı "
+                        "korumak için gerektiğinde yalnızca zorunlu teknik güvenlik çerezleri "
+                        "(ör. <code>__cf_bm</code> veya <code>cf_clearance</code>) oluşturabilir. "
+                        "Reklam çerezi, pazarlama pikseli veya analiz takipçisi yoktur."
                     ),
-                ]
-                if not accounts_enabled
-                else [
-                    (
-                        "Yalnızca Zorunlu Birinci Taraf Çerezler",
-                        (
-                            "Colure en fazla iki adet birinci taraf, <code>HttpOnly</code> ve "
-                            "<code>SameSite=Lax</code> çerez kullanır: (1) <strong><code>catalyst_session</code></strong> "
-                            "(yalnızca giriş yaptığınızda oturumunuzu güvenli biçimde sürdürmek için; HTTPS üzerinde "
-                            "<code>Secure</code>, en fazla 30 gün) ve (2) <strong><code>colure_oauth_state</code></strong> "
-                            "(yalnızca Google OAuth ile giriş sırasında CSRF koruması için geçici 10 dakikalık çerez). "
-                            "Ayrıca <strong>Cloudflare</strong> uç güvenliği / WAF / bot koruması gerektiğinde "
-                            "yalnızca zorunlu teknik güvenlik çerezleri (ör. <code>__cf_bm</code> veya "
-                            "<code>cf_clearance</code>) oluşturabilir. Reklam çerezleri, pazarlama pikselleri, "
-                            "analiz takipçileri veya siteler arası izleme betikleri kullanılmaz."
-                        ),
-                    ),
-                ]
-            )
-            + [
+                ),
                 (
                     "Tercihler İçin Tarayıcı Belleği ve PWA Önbelleği",
                     (
-                        "Tema seçiminiz, dil tercihiniz, pro metrik paneli tercihiniz ve misafir Hızlı İzleme "
-                        "seçimleriniz hesap açmadan da hızlı çalışması için doğrudan tarayıcınızın "
-                        "<code>localStorage</code> alanında saklanır. İsteğe bağlı PWA Service Worker "
-                        "(<code>/sw.js</code>) yalnızca herkese açık statik arayüz dosyalarını yerel olarak "
-                        "önbelleğe alır; tüm <code>/api/v1/*</code> ve kimlik doğrulama uçlarını açıkça bypass eder."
+                        "Tema seçiminiz, dil tercihiniz, pro metrik paneli tercihiniz ve Hızlı İzleme "
+                        "seçimleriniz doğrudan tarayıcınızın <code>localStorage</code> alanında saklanır. "
+                        "İsteğe bağlı PWA Service Worker (<code>/sw.js</code>) yalnızca herkese açık "
+                        "statik arayüz dosyalarını yerel olarak önbelleğe alır; tüm <code>/api/v1/*</code> "
+                        "ve <code>/health</code> uçlarını açıkça bypass eder."
                     ),
                 ),
                 (
@@ -475,8 +351,7 @@ def _build_page_content(
                     "Eligibility (18+)",
                     (
                         "Colure is intended for individuals aged 18 or older (or the legal age of majority in "
-                        "your jurisdiction). By using the service or creating an account, you represent that "
-                        "you meet this requirement."
+                        "your jurisdiction). By using the service, you represent that you meet this requirement."
                     ),
                 ),
                 (
@@ -506,75 +381,18 @@ def _build_page_content(
             ],
         }
     if slug == "privacy":
-        if not accounts_enabled:
-            return {
-                "nav": nav_labels,
-                "title": "Privacy Policy & KVKK Notice — Colure",
-                "description": (
-                    "Colure Privacy Policy and KVKK Article 10 / GDPR notice for the public "
-                    "zero-personal-data guest-only deployment (accounts disabled)."
-                ),
-                "eyebrow": "PRIVACY POLICY &amp; KVKK / GDPR",
-                "heading": "Privacy Policy &amp; Data Protection Notice",
-                "lead": (
-                    "User accounts are disabled on this public Colure deployment "
-                    "(<code>ENABLE_ACCOUNTS=0</code>). No user profiles, email addresses, passwords, "
-                    "or authentication cookies are collected or stored in any user database."
-                ),
-                "sections": [
-                    (
-                        "Data Controller &amp; Contact (KVKK Article 10)",
-                        (
-                            f"Data Controller: <strong>{esc_controller}</strong> ({esc_base}). "
-                            f"For any inquiries or requests under Turkish Law No. 6698 (KVKK Article 10 &amp; "
-                            f"Article 11) or GDPR, contact {mailto_link}. Requests are answered within 30 days."
-                        ),
-                    ),
-                    (
-                        "Accounts Disabled — No User Profile Storage",
-                        (
-                            "Registration, sign-in, Google OAuth, transactional emails, and server-side "
-                            "watchlists are disabled on this public deployment (<code>ENABLE_ACCOUNTS=0</code>). "
-                            "No email addresses, names, passwords, session cookies, or user profiles are collected "
-                            "or stored in any database. Theme, language, pro-metrics panel, and Quick Watch "
-                            "preferences remain strictly inside your browser’s <code>localStorage</code>."
-                        ),
-                    ),
-                    (
-                        "Transient Network Delivery, Rate Limiting &amp; Optional Diagnostics",
-                        (
-                            "Standard HTTPS/TLS delivery and abuse protection are handled by edge/hosting "
-                            "infrastructure (<strong>Cloudflare</strong> TLS/WAF/DDoS and <strong>Render</strong> "
-                            "HTTP hosting), which process transient connection metadata (including IP address) "
-                            "to serve requests securely. Application-level rate-limit counters exist strictly in "
-                            "memory for up to 60 seconds and are never written to disk or database. Optional error "
-                            "diagnostics via <strong>Sentry</strong> are disabled unless <code>SENTRY_DSN</code> "
-                            "is configured and run with <code>send_default_pii=False</code> when enabled. Zero "
-                            "advertising trackers, web analytics, or direct third-party font/logo browser requests are used."
-                        ),
-                    ),
-                    (
-                        "Your Rights (KVKK Article 11 &amp; GDPR)",
-                        (
-                            "You retain your statutory rights under KVKK Article 11 and GDPR. Contact "
-                            f"{mailto_link} with any privacy inquiry, or lodge a complaint with the Turkish "
-                            "Personal Data Protection Authority (KVKK Kurumu) or your relevant EU supervisory authority."
-                        ),
-                    ),
-                ],
-            }
         return {
             "nav": nav_labels,
             "title": "Privacy Policy & KVKK Notice — Colure",
             "description": (
-                "Colure Privacy Policy, KVKK Article 10 Data Controller disclosure, retention periods, "
-                "cross-border data transfer notice (KVKK Article 9 / GDPR), and user rights."
+                "Colure Privacy Policy and KVKK Article 10 / GDPR notice for this zero-account, "
+                "privacy-first analytics platform."
             ),
             "eyebrow": "PRIVACY POLICY &amp; KVKK / GDPR",
             "heading": "Privacy Policy &amp; Data Protection Notice",
             "lead": (
-                "Information on how Colure collects, processes, retains, protects, and transfers personal "
-                "data under Turkish Law No. 6698 (KVKK Article 10 &amp; Article 11) and GDPR."
+                "Colure has no user accounts. No user profiles, email addresses, passwords, "
+                "or authentication cookies are collected or stored in any user database."
             ),
             "sections": [
                 (
@@ -582,74 +400,37 @@ def _build_page_content(
                     (
                         f"Data Controller: <strong>{esc_controller}</strong> ({esc_base}). "
                         f"For any inquiries or requests under Turkish Law No. 6698 (KVKK Article 10 &amp; "
-                        f"Article 11) or GDPR — including access, correction, export, objection, or deletion "
-                        f"requests — contact our Data Controller directly at {mailto_link}. Requests are "
-                        "answered within 30 days."
+                        f"Article 11) or GDPR, contact {mailto_link}. Requests are answered within 30 days."
                     ),
                 ),
                 (
-                    "Personal Data Categories &amp; Collection Method",
+                    "No User Accounts — Local Browser Storage Only",
                     (
-                        "You can browse Colure as a guest without creating an account. When you voluntarily "
-                        "register, we collect electronically via your input, Google OAuth authorization (if "
-                        "chosen), and automated security/session mechanisms: <strong>account identity &amp; "
-                        "contact data</strong> (email address, optional display name, <code>scrypt</code>-hashed "
-                        "password, legal consent timestamp and <code>legal_version</code>), <strong>preferences "
-                        "&amp; user content</strong> (theme, language, watchlists, personal thesis notes), and "
-                        "<strong>security data</strong> (session <code>user_agent</code>, transient in-memory "
-                        "IP address for rate limiting, and Cloudflare edge security logs). Passwords are never "
-                        "stored in plain text."
+                        "Colure does not offer registration, sign-in, or server-side user storage. "
+                        "No email addresses, names, passwords, session cookies, or user profiles are collected "
+                        "or stored in any database. Theme, language, pro-metrics panel, and Quick Watch "
+                        "preferences remain strictly inside your browser’s <code>localStorage</code>."
                     ),
                 ),
                 (
-                    "Purpose, Legal Basis &amp; Retention Periods",
+                    "Transient Network Delivery, Rate Limiting &amp; Optional Diagnostics",
                     (
-                        "Data is processed solely for authentication, session security, abuse/rate-limit "
-                        "protection, and cross-device preference/watchlist sync (KVKK Art. 5/2-c performance "
-                        "of service, Art. 5/2-f legitimate interest for security, and explicit consent where "
-                        "required; GDPR Art. 6(1)(b) and 6(1)(f)). We do not sell personal data, run advertising "
-                        "trackers, send marketing emails, or enable web analytics. <strong>Concrete retention "
-                        "periods:</strong> account data, preferences, watchlists, and notes are kept while "
-                        "your account is active and permanently erased immediately upon account deletion "
-                        "(<code>ON DELETE CASCADE</code>); sessions up to 30 days (or deleted immediately on "
-                        "sign-out / sign-out-all); password reset tokens 30 minutes (single-use, SHA-256 "
-                        "hashed); email verification tokens 24 hours (single-use, SHA-256 hashed); rate-limit "
-                        "IP counters remain in memory only for up to 60 seconds and are never written to disk "
-                        "or database."
-                    ),
-                ),
-                (
-                    "Cross-Border Data Transfer (KVKK Article 9 / GDPR)",
-                    (
-                        "Account data, session records, and application traffic may be processed and hosted on "
-                        "international infrastructure providers: <strong>Cloudflare</strong> (DNS, HTTPS/TLS "
-                        "termination, DDoS/WAF edge protection, and <code>contact@colureterminal.com</code> Email "
-                        "Routing), <strong>Render</strong> (cloud application hosting), <strong>Neon PostgreSQL "
-                        "/ AWS (US West 2 — Oregon, USA)</strong> (managed database hosting), <strong>Google "
-                        "LLC (Google OAuth 2.0)</strong> (only when you choose “Continue with Google”), an "
-                        "optional transactional email provider (<strong>Resend</strong> or configured SMTP — "
-                        "only when password reset or email verification emails are sent), and optional error "
-                        "diagnostics via <strong>Sentry</strong> (disabled unless <code>SENTRY_DSN</code> is "
-                        "configured, with <code>send_default_pii=False</code>). Interface typography and company "
-                        "logos are served directly via Colure’s server with zero direct browser requests to "
-                        "external font CDNs or logo hosts. Before public account registration is enabled, "
-                        "such transfers require applicable KVKK Article 9 safeguards (such as an adequacy "
-                        "decision or executed Standard Contractual Clauses notified to the KVKK Authority "
-                        "within 5 business days) and GDPR Chapter V safeguards. Technical and organizational "
-                        "protections include TLS (Full strict) encryption in transit, encrypted storage, "
-                        "salted <code>scrypt</code> password hashing, <code>HttpOnly</code> cookies, and "
-                        "strict access controls."
+                        "Standard HTTPS/TLS delivery and abuse protection are handled by edge/hosting "
+                        "infrastructure (<strong>Cloudflare</strong> TLS/WAF/DDoS and <strong>Render</strong> "
+                        "HTTP hosting), which process transient connection metadata (including IP address) "
+                        "to serve requests securely. Application-level rate-limit counters exist strictly in "
+                        "memory for up to 60 seconds and are never written to disk or database. Optional error "
+                        "diagnostics via <strong>Sentry</strong> are disabled unless <code>SENTRY_DSN</code> "
+                        "is configured and run with <code>send_default_pii=False</code> when enabled. Zero "
+                        "advertising trackers, web analytics, or direct third-party font/logo browser requests are used."
                     ),
                 ),
                 (
                     "Your Rights (KVKK Article 11 &amp; GDPR)",
                     (
-                        "Under KVKK Article 11 and GDPR, you have the right to access, export, rectify, object "
-                        "to processing, or permanently erase your personal data at any time. Signed-in users "
-                        "can download a JSON copy of their account data or permanently delete their account "
-                        f"directly from the top-right account menu, or contact {mailto_link}. You also have "
-                        "the right to lodge a complaint with the Turkish Personal Data Protection Authority "
-                        "(KVKK Kurumu) or your relevant EU supervisory authority."
+                        "You retain your statutory rights under KVKK Article 11 and GDPR. Contact "
+                        f"{mailto_link} with any privacy inquiry, or lodge a complaint with the Turkish "
+                        "Personal Data Protection Authority (KVKK Kurumu) or your relevant EU supervisory authority."
                     ),
                 ),
             ],
@@ -658,8 +439,8 @@ def _build_page_content(
         "nav": nav_labels,
         "title": "Cookies & Public Data Attribution — Colure",
         "description": (
-            "Colure strictly necessary cookies notice, self-hosted fonts disclosure, Cloudflare edge "
-            "security, and public data attribution for SEC EDGAR, FRED, and market feeds."
+            "Colure cookies notice, self-hosted fonts disclosure, Cloudflare edge security, "
+            "and public data attribution for SEC EDGAR, FRED, and market feeds."
         ),
         "eyebrow": "COOKIES &amp; DATA ATTRIBUTION",
         "heading": "Cookies &amp; Public Data Attribution",
@@ -667,48 +448,25 @@ def _build_page_content(
             "Colure uses a minimal, privacy-first footprint with zero advertising cookies, web analytics "
             "beacons, external font CDN requests, or cross-site tracking scripts."
         ),
-        "sections": (
-            [
+        "sections": [
+            (
+                "Zero Application HTTP Cookies Set",
                 (
-                    "Zero Application HTTP Cookies Set",
-                    (
-                        "User accounts are disabled on this public deployment "
-                        "(<code>ENABLE_ACCOUNTS=0</code>). Consequently, the Colure application sets zero "
-                        "session or tracking cookies (<code>catalyst_session</code> and "
-                        "<code>colure_oauth_state</code> are inactive). <strong>Cloudflare</strong> edge "
-                        "security / WAF / bot protection may set strictly necessary technical security cookies "
-                        "(such as <code>__cf_bm</code> or <code>cf_clearance</code>) when required to protect "
-                        "the service against automated abuse. We do not use advertising cookies, analytics "
-                        "beacons, or tracking scripts."
-                    ),
+                    "Colure has no user accounts or session system; consequently, the Colure application "
+                    "sets zero session or tracking cookies. <strong>Cloudflare</strong> edge security / "
+                    "WAF / bot protection may set strictly necessary technical security cookies "
+                    "(such as <code>__cf_bm</code> or <code>cf_clearance</code>) when required to protect "
+                    "the service against automated abuse. We do not use advertising cookies, analytics "
+                    "beacons, or tracking scripts."
                 ),
-            ]
-            if not accounts_enabled
-            else [
-                (
-                    "Strictly Necessary First-Party Cookies",
-                    (
-                        "Colure sets at most two first-party, <code>HttpOnly</code>, <code>SameSite=Lax</code> "
-                        "cookies: (1) <strong><code>catalyst_session</code></strong> (set only when signed in, "
-                        "<code>Secure</code> over HTTPS, up to 30 days) and (2) "
-                        "<strong><code>colure_oauth_state</code></strong> (temporary 10-minute TTL, set only "
-                        "during Google OAuth sign-in for CSRF protection). In addition, <strong>Cloudflare</strong> "
-                        "edge security / WAF / bot protection may set strictly necessary technical security "
-                        "cookies (such as <code>__cf_bm</code> or <code>cf_clearance</code>) when required. "
-                        "We do not use advertising cookies, analytics beacons, or third-party tracking scripts."
-                    ),
-                ),
-            ]
-        )
-        + [
+            ),
             (
                 "Browser Storage &amp; PWA Static Cache",
                 (
-                    "Your theme, language, pro-metrics panel preference, and guest Quick Watch pins are stored "
-                    "directly in your browser’s <code>localStorage</code> so your workspace stays responsive "
-                    "even without an account. The optional PWA Service Worker (<code>/sw.js</code>) caches "
-                    "only public static interface assets locally and explicitly bypasses all "
-                    "<code>/api/v1/*</code> and authentication endpoints."
+                    "Your theme, language, pro-metrics panel preference, and Quick Watch pins are stored "
+                    "directly in your browser’s <code>localStorage</code>. The optional PWA Service Worker "
+                    "(<code>/sw.js</code>) caches only public static interface assets locally and explicitly "
+                    "bypasses all <code>/api/v1/*</code> and <code>/health</code> endpoints."
                 ),
             ),
             (

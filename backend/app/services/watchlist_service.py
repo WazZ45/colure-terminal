@@ -1,29 +1,12 @@
-"""Multi-watchlist CRUD & zero-network cached earnings enrichment service."""
+"""Zero-network cache-only guest watchlist earnings enrichment service."""
 
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime
 import re
 from typing import Any
 
-from app.db.user_store import (
-    DefaultWatchlistDeleteError,
-    UserStore,
-    WatchlistLimitError,
-)
 from app.models.watchlists import (
-    AddWatchlistItemRequest,
-    AddWatchlistItemResponse,
-    DeleteWatchlistItemResponse,
-    DeleteWatchlistResponse,
-    ReorderWatchlistResponse,
-    UpdateWatchlistItemRequest,
-    UpdateWatchlistItemResponse,
-    WatchlistItemPublic,
-    WatchlistListResponse,
-    WatchlistMeta,
-    WatchlistPublic,
-    WatchlistResponse,
     WatchlistSummaryItem,
     WatchlistSummaryResponse,
     WatchlistSummaryStats,
@@ -39,52 +22,7 @@ from app.services.earnings_service import (
 from app.services.providers.sec_earnings_fast import lookup_cached_company_name
 
 TICKER_RE = re.compile(r"^[A-Z0-9][A-Z0-9.\-]{0,9}$")
-MAX_WATCHLISTS_PER_USER = 10
 MAX_ITEMS_PER_WATCHLIST = 50
-MAX_WATCHLIST_NAME_LEN = 48
-MAX_ITEM_NOTE_LEN = 240
-
-
-class WatchlistServiceError(Exception):
-    """Domain exception carrying an HTTP status code and safe user-facing message."""
-
-    def __init__(self, status_code: int, detail: str) -> None:
-        super().__init__(detail)
-        self.status_code = status_code
-        self.detail = detail
-
-
-def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
-
-
-def validate_watchlist_name(raw_name: str) -> str:
-    cleaned = str(raw_name or "").strip()
-    if not cleaned:
-        raise WatchlistServiceError(400, "Watchlist name cannot be empty.")
-    if len(cleaned) > MAX_WATCHLIST_NAME_LEN:
-        raise WatchlistServiceError(
-            400,
-            f"Watchlist name must be {MAX_WATCHLIST_NAME_LEN} characters or fewer.",
-        )
-    return cleaned
-
-
-def validate_ticker(raw_ticker: str) -> str:
-    sym = str(raw_ticker or "").strip().upper()
-    if not sym or ".." in sym or not TICKER_RE.fullmatch(sym):
-        raise WatchlistServiceError(400, "Invalid ticker symbol.")
-    return sym
-
-
-def validate_note(raw_note: str) -> str:
-    cleaned = str(raw_note or "").strip()
-    if len(cleaned) > MAX_ITEM_NOTE_LEN:
-        raise WatchlistServiceError(
-            400,
-            f"Note must be {MAX_ITEM_NOTE_LEN} characters or fewer.",
-        )
-    return cleaned
 
 
 def parse_guest_tickers(raw_tickers: str, *, max_items: int = MAX_ITEMS_PER_WATCHLIST) -> list[str]:
@@ -120,154 +58,10 @@ def _avg_rounded(values: list[float], digits: int = 1) -> float | None:
 
 
 class WatchlistService:
-    """Orchestrates multi-watchlist persistence and fast cache-only summary enrichment."""
+    """Fast cache-only summary enrichment for local browser Quick Watch lists."""
 
-    def __init__(
-        self,
-        *,
-        store: UserStore | None = None,
-        earnings_service: EarningsService,
-    ) -> None:
-        self.store = store
+    def __init__(self, *, earnings_service: EarningsService) -> None:
         self.earnings_service = earnings_service
-
-    def _require_store(self) -> UserStore:
-        if self.store is None:
-            raise RuntimeError("UserStore is not configured.")
-        return self.store
-
-    # ------------------------------------------------------------------
-    # CRUD operations
-    # ------------------------------------------------------------------
-
-    def list_watchlists(self, user_id: str) -> WatchlistListResponse:
-        rows = self._require_store().list_watchlists_with_tickers(user_id, _utc_now_iso())
-        return WatchlistListResponse(
-            watchlists=[WatchlistPublic.model_validate(row) for row in rows]
-        )
-
-    def create_watchlist(self, user_id: str, name: str) -> WatchlistResponse:
-        clean_name = validate_watchlist_name(name)
-        try:
-            created = self._require_store().create_watchlist(
-                user_id=user_id,
-                name=clean_name,
-                now_iso=_utc_now_iso(),
-                max_watchlists=MAX_WATCHLISTS_PER_USER,
-            )
-        except WatchlistLimitError as exc:
-            raise WatchlistServiceError(400, str(exc)) from exc
-        return WatchlistResponse(watchlist=WatchlistPublic.model_validate(created))
-
-    def rename_watchlist(self, user_id: str, watchlist_id: str, name: str) -> WatchlistResponse:
-        clean_name = validate_watchlist_name(name)
-        updated = self._require_store().rename_watchlist(
-            user_id=user_id,
-            watchlist_id=watchlist_id,
-            name=clean_name,
-            now_iso=_utc_now_iso(),
-        )
-        if updated is None:
-            raise WatchlistServiceError(404, "Watchlist not found.")
-        return WatchlistResponse(watchlist=WatchlistPublic.model_validate(updated))
-
-    def delete_watchlist(self, user_id: str, watchlist_id: str) -> DeleteWatchlistResponse:
-        try:
-            deleted = self._require_store().delete_watchlist(user_id=user_id, watchlist_id=watchlist_id)
-        except DefaultWatchlistDeleteError as exc:
-            raise WatchlistServiceError(400, str(exc)) from exc
-        if not deleted:
-            raise WatchlistServiceError(404, "Watchlist not found.")
-        return DeleteWatchlistResponse(deleted=True, id=watchlist_id)
-
-    def add_item(
-        self,
-        user_id: str,
-        watchlist_id: str,
-        req: AddWatchlistItemRequest,
-    ) -> AddWatchlistItemResponse:
-        sym = validate_ticker(req.ticker)
-        clean_note = validate_note(req.note)
-        note_explicitly_set = "note" in req.model_fields_set
-        try:
-            result = self._require_store().add_watchlist_item(
-                user_id=user_id,
-                watchlist_id=watchlist_id,
-                ticker=sym,
-                note=clean_note,
-                now_iso=_utc_now_iso(),
-                update_note_if_exists=note_explicitly_set,
-                max_items=MAX_ITEMS_PER_WATCHLIST,
-            )
-        except WatchlistLimitError as exc:
-            raise WatchlistServiceError(400, str(exc)) from exc
-        if result is None:
-            raise WatchlistServiceError(404, "Watchlist not found.")
-        item_dict, tickers = result
-        return AddWatchlistItemResponse(
-            item=WatchlistItemPublic.model_validate(item_dict),
-            tickers=tickers,
-        )
-
-    def update_item(
-        self,
-        user_id: str,
-        watchlist_id: str,
-        raw_ticker: str,
-        req: UpdateWatchlistItemRequest,
-    ) -> UpdateWatchlistItemResponse:
-        sym = validate_ticker(raw_ticker)
-        clean_note = validate_note(req.note) if req.note is not None else None
-        if req.position is not None and req.position < 0:
-            raise WatchlistServiceError(400, "Position must be a non-negative integer.")
-        updated = self._require_store().update_watchlist_item(
-            user_id=user_id,
-            watchlist_id=watchlist_id,
-            ticker=sym,
-            note=clean_note,
-            position=req.position,
-            now_iso=_utc_now_iso(),
-        )
-        if updated is None:
-            raise WatchlistServiceError(404, "Watchlist or ticker item not found.")
-        return UpdateWatchlistItemResponse(item=WatchlistItemPublic.model_validate(updated))
-
-    def delete_item(
-        self,
-        user_id: str,
-        watchlist_id: str,
-        raw_ticker: str,
-    ) -> DeleteWatchlistItemResponse:
-        sym = validate_ticker(raw_ticker)
-        tickers = self._require_store().delete_watchlist_item(
-            user_id=user_id,
-            watchlist_id=watchlist_id,
-            ticker=sym,
-            now_iso=_utc_now_iso(),
-        )
-        if tickers is None:
-            raise WatchlistServiceError(404, "Watchlist or ticker item not found.")
-        return DeleteWatchlistItemResponse(deleted=True, ticker=sym, tickers=tickers)
-
-    def reorder_items(
-        self,
-        user_id: str,
-        watchlist_id: str,
-        raw_tickers: list[str],
-    ) -> ReorderWatchlistResponse:
-        tickers = self._require_store().reorder_watchlist_items(
-            user_id=user_id,
-            watchlist_id=watchlist_id,
-            ordered_tickers=raw_tickers,
-            now_iso=_utc_now_iso(),
-        )
-        if tickers is None:
-            raise WatchlistServiceError(404, "Watchlist not found.")
-        return ReorderWatchlistResponse(tickers=tickers)
-
-    # ------------------------------------------------------------------
-    # Zero-network cache-only enriched earnings summary
-    # ------------------------------------------------------------------
 
     def _load_cached_upcoming_map(
         self,
@@ -325,16 +119,13 @@ class WatchlistService:
         self,
         *,
         ticker: str,
-        note: str,
         position: int,
-        added_at: str,
         quarters: int,
         today_et: date,
         upcoming_map: dict[str, tuple[str, str | None]],
     ) -> WatchlistSummaryItem:
         cache = self.earnings_service.cache
 
-        # 1. Single-ticker SQLite json_extract (~150 bytes, zero multi-MB directory parse)
         dir_entry: dict[str, Any] = {}
         getter = getattr(cache, "get_json_field", None)
         if callable(getter):
@@ -342,7 +133,6 @@ class WatchlistService:
             if isinstance(raw_dir, dict):
                 dir_entry = raw_dir
 
-        # 2. Cached earnings report for requested quarters bucket (allow stale, zero network)
         report_payload, _ = cache.get_with_meta(f"earnings:{ticker}:q{quarters}")
         has_cached_study = isinstance(report_payload, dict)
         report = report_payload if has_cached_study else {}
@@ -350,7 +140,6 @@ class WatchlistService:
         summary = report.get("summary") if isinstance(report.get("summary"), dict) else {}
         oi = report.get("options_implied") if isinstance(report.get("options_implied"), dict) else {}
 
-        # Company name priority: cached report -> Nasdaq directory -> SEC cached name map
         company_name: str | None = None
         for cand in (report.get("company_name"), dir_entry.get("name")):
             if isinstance(cand, str) and cand.strip():
@@ -372,7 +161,6 @@ class WatchlistService:
         mc_val = _safe_float(dir_entry.get("mc"))
         market_cap_musd = mc_val if (mc_val is not None and mc_val > 0) else None
 
-        # Next earnings date & session: merge cached upcoming map + options_implied.next_earnings_date
         up_entry = upcoming_map.get(ticker)
         next_earnings_date: str | None = None
         next_earnings_session: str | None = None
@@ -400,7 +188,6 @@ class WatchlistService:
             except ValueError:
                 days_until_earnings = None
 
-        # Earnings & options metrics
         implied_move_pct = _safe_float(oi.get("pure_earnings_implied_move_pct"))
         if implied_move_pct is None:
             implied_move_pct = _safe_float(oi.get("total_expiry_implied_move_pct"))
@@ -422,9 +209,9 @@ class WatchlistService:
             ticker=ticker,
             company_name=company_name,
             sector=sector,
-            note=note,
+            note="",
             position=position,
-            added_at=added_at,
+            added_at="",
             spot_price=spot_price,
             change_pct=change_pct,
             market_cap_musd=market_cap_musd,
@@ -440,30 +227,27 @@ class WatchlistService:
             has_cached_study=has_cached_study,
         )
 
-    def _build_summary_response(
+    def get_guest_summary(
         self,
         *,
-        watchlist_meta: WatchlistMeta | None,
-        entries: list[dict[str, Any]],
-        quarters: int,
+        raw_tickers: str,
+        quarters: int = 12,
     ) -> WatchlistSummaryResponse:
+        sanitized = parse_guest_tickers(raw_tickers, max_items=MAX_ITEMS_PER_WATCHLIST)
         now_et = us_market_now()
         today_et = now_et.date()
         upcoming_map = self._load_cached_upcoming_map(now_et)
 
-        items: list[WatchlistSummaryItem] = []
-        for idx, entry in enumerate(entries):
-            items.append(
-                self._enrich_item(
-                    ticker=str(entry["ticker"]),
-                    note=str(entry.get("note") or ""),
-                    position=int(entry.get("position", idx)),
-                    added_at=str(entry.get("added_at") or ""),
-                    quarters=quarters,
-                    today_et=today_et,
-                    upcoming_map=upcoming_map,
-                )
+        items = [
+            self._enrich_item(
+                ticker=sym,
+                position=idx,
+                quarters=quarters,
+                today_et=today_et,
+                upcoming_map=upcoming_map,
             )
+            for idx, sym in enumerate(sanitized)
+        ]
 
         upcoming_7d = sum(
             1
@@ -491,54 +275,7 @@ class WatchlistService:
         return WatchlistSummaryResponse(
             as_of=today_et.isoformat(),
             quarters=quarters,
-            watchlist=watchlist_meta,
+            watchlist=None,
             stats=stats,
             items=items,
-        )
-
-    def get_watchlist_summary(
-        self,
-        *,
-        user_id: str,
-        watchlist_id: str,
-        quarters: int = 12,
-    ) -> WatchlistSummaryResponse:
-        wl = self._require_store().get_watchlist(user_id, watchlist_id)
-        if wl is None:
-            raise WatchlistServiceError(404, "Watchlist not found.")
-        meta = WatchlistMeta(
-            id=wl["id"],
-            name=wl["name"],
-            is_default=wl["is_default"],
-            position=wl["position"],
-            item_count=wl["item_count"],
-            created_at=wl["created_at"],
-            updated_at=wl["updated_at"],
-        )
-        return self._build_summary_response(
-            watchlist_meta=meta,
-            entries=wl["items"],
-            quarters=quarters,
-        )
-
-    def get_guest_summary(
-        self,
-        *,
-        raw_tickers: str,
-        quarters: int = 12,
-    ) -> WatchlistSummaryResponse:
-        sanitized = parse_guest_tickers(raw_tickers, max_items=MAX_ITEMS_PER_WATCHLIST)
-        entries = [
-            {
-                "ticker": sym,
-                "note": "",
-                "position": idx,
-                "added_at": "",
-            }
-            for idx, sym in enumerate(sanitized)
-        ]
-        return self._build_summary_response(
-            watchlist_meta=None,
-            entries=entries,
-            quarters=quarters,
         )

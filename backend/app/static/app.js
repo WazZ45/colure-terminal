@@ -1,6 +1,5 @@
 /* Catalyst Terminal v2 — Modular Vanilla ES Entry Point (Zero Build) */
 
-import { closeAuthModal, closeDeleteAccountModal, closeUserMenu, initAuth, isAuthModalOpen, isDeleteAccountModalOpen } from "./js/auth.js";
 import { closeCalendarDrawer, jumpCalendarToday, loadCalendar, setCalendarFilter, setCalendarMinCap, setCalendarMode, stepCalendarRange } from "./js/calendar.js";
 import { closeCardModal, copyCardPngToClipboard, copyShareUrl, handleCardPngDownload, openCardModal, openShareOnX, syncTopbarCardActions } from "./js/cards.js";
 import { VALID_SCREENER_CATS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, isValidCustomMacroAsset, isValidTickerSymbol } from "./js/constants.js";
@@ -9,7 +8,7 @@ import { bindEarningsTableSort, initProMetricsToggle, loadEarningsReport, loadUp
 import { bindFundamentalsTableSort, loadFundamentals } from "./js/fundamentals.js";
 import { checkHealth, renderMarketStatusClock } from "./js/health.js";
 import { loadSavedLang, setLang, t } from "./js/i18n.js";
-import { closeLegalModal, initLegalModal, isLegalModalOpen, syncLegalModalContent } from "./js/legal.js";
+import { closeLegalModal, initLegalModal, isLegalModalOpen } from "./js/legal.js";
 import { bindMacroTableSort, loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./js/macro.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./js/palette.js";
 import { loadRadar, setRadarScorecardFilter, setRadarWindow } from "./js/radar.js";
@@ -22,7 +21,7 @@ import { applyTheme, getTheme, loadSavedTheme } from "./js/theme.js";
 import { parseUrlState, syncUrlState } from "./js/url.js";
 import { escapeHtml, showToast } from "./js/utils.js";
 import { loadPinnedTickers, renderQuickWatch, savePinnedTickers, shareWatchlistLink, toggleWatchTicker } from "./js/watchlist.js";
-import { handleAccountsFlagResolved, handleWatchlistAuthChanged, initWatchlistWorkspace } from "./js/watchlist_workspace.js";
+import { initWatchlistWorkspace } from "./js/watchlist_workspace.js";
 
 // --- Event Binding & Keyboard Shortcuts ---
 function init() {
@@ -432,7 +431,6 @@ function init() {
     }
 
     const modalOpen = !$("card-modal").classList.contains("hidden");
-    const authOpen = isAuthModalOpen();
     const cmdOpen = isCommandPaletteOpen();
     if (e.key === "Escape") {
       if (cmdOpen) {
@@ -441,14 +439,6 @@ function init() {
       }
       if (isLegalModalOpen()) {
         closeLegalModal();
-        return;
-      }
-      if (isDeleteAccountModalOpen()) {
-        closeDeleteAccountModal();
-        return;
-      }
-      if (authOpen) {
-        closeAuthModal();
         return;
       }
       if (modalOpen) {
@@ -463,11 +453,6 @@ function init() {
         closeSuggestMenu();
         return;
       }
-      const userMenu = $("auth-user-menu");
-      if (userMenu && !userMenu.classList.contains("hidden")) {
-        closeUserMenu();
-        return;
-      }
       document.querySelectorAll(".chart-tooltip").forEach((tt) => tt.classList.add("hidden"));
       document.querySelectorAll(".bar-hit.is-active").forEach((b) => b.classList.remove("is-active"));
       const active = document.activeElement;
@@ -477,7 +462,7 @@ function init() {
       return;
     }
 
-    if (e.ctrlKey || e.metaKey || e.altKey || modalOpen || authOpen || cmdOpen || isLegalModalOpen() || isDeleteAccountModalOpen()) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || modalOpen || cmdOpen || isLegalModalOpen()) return;
 
     const active = document.activeElement;
     const isTyping =
@@ -813,38 +798,6 @@ function init() {
   loadUpcomingEarnings(60);
   const initialState = parseUrlState(window.location.search, window.location.pathname);
   applyUrlState(initialState, { historyMode: "replace" });
-
-  // Account & Cross-Device Sync (non-blocking guest-first bootstrap)
-  initAuth({
-    onSessionApplied: (data) => {
-      if (Array.isArray(data?.pinned_tickers)) {
-        state.pinnedTickers = data.pinned_tickers.slice(0, 50);
-        savePinnedTickers();
-        renderQuickWatch();
-        if (state.upcomingItems.length) renderUpcomingList();
-      }
-      const prefs = data?.preferences;
-      if (prefs) {
-        if (prefs.theme && prefs.theme !== state.theme) {
-          switchTheme(prefs.theme, { persist: true, syncAccount: false });
-        }
-        const urlHasLang = new URLSearchParams(window.location.search).has("lang");
-        if (prefs.lang && prefs.lang !== state.lang && !urlHasLang) {
-          switchLanguage(prefs.lang, { persist: true, syncUrl: false, syncAccount: false });
-        }
-      }
-      handleWatchlistAuthChanged();
-    },
-    onSessionCleared: () => {
-      renderQuickWatch();
-      if (state.upcomingItems.length) renderUpcomingList();
-      handleWatchlistAuthChanged();
-    },
-    onBootstrapped: () => {
-      handleAccountsFlagResolved();
-      syncLegalModalContent();
-    },
-  });
 }
 
 if (document.readyState === "loading") {

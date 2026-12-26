@@ -481,7 +481,7 @@ def test_pwa_manifest_icons_and_service_worker() -> None:
     assert 'CACHE_VERSION = "colure-shell-v1"' in sw_src
     assert "skipWaiting" in sw_src
     assert "clients.claim" in sw_src
-    for excluded in ("/api/v1/auth/", "/api/v1/watchlists", "/api/v1/", "/health"):
+    for excluded in ("/api/v1/", "/health"):
         assert excluded in sw_src
     assert "/static/bundle.css" in sw_src
     assert "/static/icons/" in sw_src

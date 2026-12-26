@@ -1,6 +1,5 @@
 /* Catalyst Terminal — Tab Switching & Deep-Link State Orchestration */
 
-import { refreshAuthUi, syncAccountPreferences } from "./auth.js";
 import { loadCalendar, renderCalendar } from "./calendar.js";
 import { syncTopbarCardActions } from "./cards.js";
 import { VALID_TABS } from "./constants.js";
@@ -37,11 +36,8 @@ export function syncDocumentTitle() {
   }
 }
 
-export function switchTheme(nextTheme, { persist = true, syncAccount = true } = {}) {
+export function switchTheme(nextTheme, { persist = true } = {}) {
   applyTheme(nextTheme, { persist });
-  if (persist && syncAccount && state.authUser) {
-    syncAccountPreferences({ theme: state.theme });
-  }
   renderQuickWatch();
   if (state.currentReport) {
     renderEarningsReport(state.currentReport);
@@ -54,14 +50,10 @@ export function switchTheme(nextTheme, { persist = true, syncAccount = true } = 
   }
 }
 
-export function switchLanguage(nextLang, { persist = true, syncUrl = true, syncAccount = true } = {}) {
+export function switchLanguage(nextLang, { persist = true, syncUrl = true } = {}) {
   setLang(nextLang, { persist });
   syncThemeToggleButton();
-  refreshAuthUi();
   syncLegalModalContent();
-  if (persist && syncAccount && state.authUser) {
-    syncAccountPreferences({ lang: state.lang });
-  }
   renderMarketStatusClock();
   syncTopbarCardActions();
   renderQuickWatch();
@@ -156,10 +148,6 @@ export function applyUrlState(parsed, { historyMode = null } = {}) {
   if (parsed.calDate) {
     state.calendarAnchorDate = parsed.calDate;
     state.calendarSelectedDate = parsed.calDate;
-  }
-  state.requestedWatchlistId = parsed.wlId || null;
-  if (parsed.wlId) {
-    state.activeWatchlistId = parsed.wlId;
   }
 
   if ($("ticker-input")) $("ticker-input").value = parsed.ticker;

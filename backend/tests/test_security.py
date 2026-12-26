@@ -445,12 +445,13 @@ def test_robots_txt_svg_logo_sandbox_and_delete_rate_limit(monkeypatch: pytest.M
     assert r_logo.headers["content-type"].startswith("image/svg+xml")
     assert "sandbox" in r_logo.headers.get("content-security-policy", "")
 
-    # 3. delete-account is protected by the strict 15/60s auth rate-limit bucket
+    # 3. Removed delete-account endpoint returns 404, and logo endpoint enforces rate limit
+    assert client.post("/api/v1/auth/delete-account", json={"password": "x"}).status_code == 404
     reset_rate_limits()
     ip_hdr = {"X-Forwarded-For": "198.51.100.244"}
-    for _ in range(15):
-        r = client.post("/api/v1/auth/delete-account", json={"password": "x"}, headers=ip_hdr)
-        assert r.status_code == 401
-    r16 = client.post("/api/v1/auth/delete-account", json={"password": "x"}, headers=ip_hdr)
-    assert r16.status_code == 429
-    assert int(r16.headers["retry-after"]) >= 1
+    for _ in range(90):
+        r = client.get("/api/v1/logo/ZZZZ", headers=ip_hdr)
+        assert r.status_code == 200
+    r91 = client.get("/api/v1/logo/ZZZZ", headers=ip_hdr)
+    assert r91.status_code == 429
+    assert int(r91.headers["retry-after"]) >= 1

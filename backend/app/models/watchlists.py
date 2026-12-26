@@ -1,8 +1,8 @@
-"""Pydantic v2 models for multi-watchlist CRUD and enriched earnings summary responses."""
+"""Pydantic v2 models for guest watchlist enriched earnings summary responses."""
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 
 class WatchlistMeta(BaseModel):
@@ -13,72 +13,6 @@ class WatchlistMeta(BaseModel):
     item_count: int
     created_at: str
     updated_at: str
-
-
-class WatchlistPublic(WatchlistMeta):
-    tickers: list[str] = Field(default_factory=list)
-
-
-class WatchlistListResponse(BaseModel):
-    watchlists: list[WatchlistPublic]
-
-
-class CreateWatchlistRequest(BaseModel):
-    name: str
-
-
-class RenameWatchlistRequest(BaseModel):
-    name: str
-
-
-class WatchlistResponse(BaseModel):
-    watchlist: WatchlistPublic
-
-
-class DeleteWatchlistResponse(BaseModel):
-    deleted: bool = True
-    id: str
-
-
-class WatchlistItemPublic(BaseModel):
-    id: str
-    ticker: str
-    note: str = ""
-    position: int
-    added_at: str
-
-
-class AddWatchlistItemRequest(BaseModel):
-    ticker: str
-    note: str = ""
-
-
-class AddWatchlistItemResponse(BaseModel):
-    item: WatchlistItemPublic
-    tickers: list[str]
-
-
-class UpdateWatchlistItemRequest(BaseModel):
-    note: str | None = None
-    position: int | None = None
-
-
-class UpdateWatchlistItemResponse(BaseModel):
-    item: WatchlistItemPublic
-
-
-class DeleteWatchlistItemResponse(BaseModel):
-    deleted: bool = True
-    ticker: str
-    tickers: list[str]
-
-
-class ReorderWatchlistRequest(BaseModel):
-    tickers: list[str] = Field(default_factory=list)
-
-
-class ReorderWatchlistResponse(BaseModel):
-    tickers: list[str]
 
 
 class WatchlistSummaryStats(BaseModel):

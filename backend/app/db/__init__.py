@@ -1,5 +1,5 @@
-"""Relational persistence layer for user accounts, sessions, preferences, and watchlists."""
+"""Persistence layer for the hybrid L1 SQLite + optional L2 PostgreSQL market data cache."""
 
-from app.db.user_store import DuplicateEmailError, UserStore
+from app.db.cache import SQLiteCache
 
-__all__ = ["DuplicateEmailError", "UserStore"]
+__all__ = ["SQLiteCache"]

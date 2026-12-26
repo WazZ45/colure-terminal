@@ -18,7 +18,6 @@ from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, Res
 from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api.v1.auth import router as auth_router
 from app.api.v1.calendar_export import router as calendar_export_router
 from app.api.v1.cards import router as cards_router
 from app.api.v1.earnings import get_earnings_service, router as earnings_router
@@ -314,11 +313,10 @@ def _serve_spa_page(
     esc_email = html.escape(str(legal_meta["contact_email"]), quote=True)
     esc_controller = html.escape(str(legal_meta["data_controller"]), quote=True)
     esc_source = html.escape(str(legal_meta["source_repo_url"]), quote=True)
-    acct_flag = "1" if legal_meta["accounts_enabled"] else "0"
     rendered = rendered.replace(
         '<div id="legal-modal"',
         (
-            f'<div id="legal-modal" data-accounts-enabled="{acct_flag}" '
+            f'<div id="legal-modal" '
             f'data-contact-email="{esc_email}" data-controller-name="{esc_controller}" '
             f'data-source-repo-url="{esc_source}"'
         ),
@@ -362,7 +360,6 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
     instance.add_middleware(RequestIdMiddleware)
     instance.add_middleware(SecurityHeadersMiddleware)
 
-    instance.include_router(auth_router, prefix="/api/v1")
     instance.include_router(calendar_export_router, prefix="/api/v1")
     instance.include_router(earnings_router, prefix="/api/v1")
     instance.include_router(cards_router, prefix="/api/v1")
