@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Tab Switching & Deep-Link State Orchestration */
+/* Colure — Tab Switching & Deep-Link State Orchestration */
 
 import { loadCalendar, renderCalendar } from "./calendar.js";
 import { syncTopbarCardActions } from "./cards.js";

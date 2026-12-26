@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Quarterly Financials Panel, Chart & Table */
+/* Colure — Quarterly Financials Panel, Chart & Table */
 
 import { bindChartBarInteractions, renderGaugeBar, renderSparklineSvg } from "./charts.js";
 import { t, tTrend } from "./i18n.js";

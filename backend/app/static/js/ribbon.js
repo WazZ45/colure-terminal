@@ -1,4 +1,4 @@
-/* Catalyst Terminal v3.0 — Watchlist Live Quote & Sparkline Hydrator */
+/* Colure — Watchlist Live Quote & Sparkline Hydrator */
 
 import { DEFAULT_WATCH_TICKERS } from "./constants.js";
 import { state } from "./state.js";

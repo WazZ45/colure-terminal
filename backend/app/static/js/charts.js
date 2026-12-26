@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Reusable SVG Sparklines, Gauges & Chart Tooltips */
+/* Colure — Reusable SVG Sparklines, Gauges & Chart Tooltips */
 
 import { t } from "./i18n.js";
 import { getChartPalette } from "./theme.js";

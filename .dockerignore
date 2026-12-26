@@ -28,8 +28,9 @@ cards/
 # Rust build artifacts (compiled fresh inside Docker builder stage)
 engine/target
 
-# Docs not needed at runtime
+# Docs & local media not needed at runtime
 docs/
+media/
 
 # OS & editor files
 .DS_Store

@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Macro Catalysts Workspace */
+/* Colure — Macro Catalysts Workspace */
 
 import { syncTopbarCardActions } from "./cards.js";
 import { bindChartBarInteractions, renderGaugeBar, renderSparklineSvg, renderSplitGaugeBar } from "./charts.js";

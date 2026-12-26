@@ -15,12 +15,11 @@ RUN cargo build --release
 
 # ---------------------------------------------------------------------------
 # Stage 2: Lightweight Python 3.12 runtime + Pillow retina PNG cards (512MB safe)
-# Production secrets & overrides (pass via `docker run -e` / Render / compose):
+# Production overrides (pass via `docker run -e` / Render / compose):
 #   DATABASE_URL, CORS_ORIGINS, REQUIRE_PERSISTENT_DB, TRUSTED_PROXY_HOPS,
-#   TRUST_CLOUDFLARE_HEADER, DISABLE_DOCS, ENABLE_ACCOUNTS, PUBLIC_BASE_URL, CONTACT_EMAIL,
-#   SEC_USER_AGENT, RESEND_API_KEY (or SMTP_HOST/SMTP_PORT/SMTP_USER/SMTP_PASS),
-#   MAIL_FROM, OAUTH_STATE_SECRET, LOG_FORMAT, LOG_LEVEL, SENTRY_DSN,
-#   SENTRY_TRACES_SAMPLE_RATE
+#   TRUST_CLOUDFLARE_HEADER, DISABLE_DOCS, PUBLIC_BASE_URL, CONTACT_EMAIL,
+#   DATA_CONTROLLER_NAME, SOURCE_REPO_URL, SEC_USER_AGENT,
+#   LOG_FORMAT, LOG_LEVEL, SENTRY_DSN, SENTRY_TRACES_SAMPLE_RATE
 # ---------------------------------------------------------------------------
 FROM python:3.12-slim-bookworm AS runtime
 
@@ -31,18 +30,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app/backend \
     PORT=8000 \
     CACHE_DB_PATH=/app/data/cache.sqlite3 \
-    USER_DB_PATH=/app/data/users.sqlite3 \
     CATALYST_CARD_BACKEND=pillow \
     CATALYST_PREWARM_LIMIT=25 \
     DISABLE_DOCS=1 \
-    ENABLE_ACCOUNTS=1 \
     REQUIRE_PERSISTENT_DB=0 \
     TRUSTED_PROXY_HOPS=1 \
     TRUST_CLOUDFLARE_HEADER=0 \
     LOG_FORMAT=json \
     PUBLIC_BASE_URL=https://colureterminal.com \
     CONTACT_EMAIL=contact@colureterminal.com \
-    MAIL_FROM=contact@colureterminal.com \
     SEC_USER_AGENT="Colure/1.0 (contact@colureterminal.com)"
 
 WORKDIR /app

@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Formatting, Escaping, Clipboard & Toast Utilities */
+/* Colure — Formatting, Escaping, Clipboard & Toast Utilities */
 
 import { getLang, t, tMonths, tVixRegimeLabel } from "./i18n.js";
 import { $ } from "./state.js";

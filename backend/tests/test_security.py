@@ -1,4 +1,4 @@
-"""Defensive security unit & integration tests for Catalyst Terminal.
+"""Defensive security unit & integration tests for Colure.
 
 Covers:
 - SecurityHeadersMiddleware (CSP, X-Content-Type-Options, X-Frame-Options,
@@ -211,7 +211,7 @@ def test_rate_limit_middleware_unit_buckets_xff_and_env_disable(
 
 
 # ---------------------------------------------------------------------------
-# 2. Full Catalyst Terminal App Integration Tests
+# 2. Full Colure App Integration Tests
 # ---------------------------------------------------------------------------
 
 

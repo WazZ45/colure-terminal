@@ -1,4 +1,4 @@
-/* Catalyst Terminal — PNG Card Export, Viral Sharing & Preview Modal */
+/* Colure — PNG Card Export, Viral Sharing & Preview Modal */
 
 import { t } from "./i18n.js";
 import { $, state } from "./state.js";

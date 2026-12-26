@@ -1,1 +1,1 @@
-"""Test suite for Catalyst Terminal backend."""
+"""Test suite for Colure backend."""

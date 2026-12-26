@@ -737,11 +737,34 @@ def test_static_dashboard_v5_simulator_watchlist_csv_macro_custom_and_csp() -> N
     assert 'rel="icon"' in index_html
     assert 'href="data:image/svg+xml,' in index_html
     assert re.search(r"\bon[a-z]+\s*=", index_html, flags=re.IGNORECASE) is None
-    script_tags = re.findall(r"<script\b([^>]*)>(.*?)</script>", index_html, flags=re.IGNORECASE | re.DOTALL)
-    assert len(script_tags) == 1
-    assert 'type="module"' in script_tags[0][0]
-    assert 'src="/static/app.js"' in script_tags[0][0]
-    assert script_tags[0][1].strip() == ""
+    from html.parser import HTMLParser
+
+    class _ScriptCollector(HTMLParser):
+        def __init__(self) -> None:
+            super().__init__()
+            self.scripts: list[tuple[dict[str, str | None], list[str]]] = []
+            self._in_script = False
+
+        def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+            if tag.lower() == "script":
+                self._in_script = True
+                self.scripts.append((dict(attrs), []))
+
+        def handle_data(self, data: str) -> None:
+            if self._in_script and self.scripts:
+                self.scripts[-1][1].append(data)
+
+        def handle_endtag(self, tag: str) -> None:
+            if tag.lower() == "script":
+                self._in_script = False
+
+    collector = _ScriptCollector()
+    collector.feed(index_html)
+    assert len(collector.scripts) == 1
+    script_attrs, script_body_parts = collector.scripts[0]
+    assert script_attrs.get("type") == "module"
+    assert script_attrs.get("src") == "/static/app.js"
+    assert "".join(script_body_parts).strip() == ""
     assert "radial-gradient" not in styles_css
 
 

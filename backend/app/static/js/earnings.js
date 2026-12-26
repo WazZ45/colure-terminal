@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Earnings Memory Workspace (Rail, KPIs, Greeks, Chart & Table) */
+/* Colure — Earnings Memory Workspace (Rail, KPIs, Greeks, Chart & Table) */
 
 import { syncTopbarCardActions } from "./cards.js";
 import {

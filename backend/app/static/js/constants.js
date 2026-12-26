@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Domain Constants & Symbol Validators */
+/* Colure — Domain Constants & Symbol Validators */
 
 export const VALID_TABS = new Set(["radar", "earnings", "macro", "screener", "calendar", "watchlist"]);
 

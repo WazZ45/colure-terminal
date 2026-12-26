@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Personal Watchlist, Quick Watch Strip & Portable ?watch= Sync */
+/* Colure — Personal Watchlist, Quick Watch Strip & Portable ?watch= Sync */
 
 import { DEFAULT_WATCH_SET, DEFAULT_WATCH_TICKERS, PINNED_STORAGE_KEY, isValidCustomMacroAsset, isValidStrictTicker } from "./constants.js";
 import { t } from "./i18n.js";

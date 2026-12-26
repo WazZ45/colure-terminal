@@ -1,4 +1,4 @@
-/* Catalyst Terminal — 5,000+ US Equity & Catalyst Screener Workspace */
+/* Colure — 5,000+ US Equity & Catalyst Screener Workspace */
 
 import {
   DEFAULT_WATCH_TICKERS,

@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Shared Client State & DOM Lookup Helper */
+/* Colure — Shared Client State & DOM Lookup Helper */
 
 export const state = {
   lang: "en",

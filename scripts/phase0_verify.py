@@ -1,7 +1,7 @@
 """
 Phase 0 Data Verification Prototype
 -----------------------------------
-Validates free data sources for the Catalyst & Earnings Backtest Terminal:
+Validates free data sources for Colure:
 1. US Stock historical OHLCV + Earnings dates (BMO/AMC-aware) via yfinance
 2. Post-earnings reaction metrics: Gap %, Intraday %, Day-1 Move %, Gap & Go / Fade, 5D & 20D Drift
 3. Options chain ATM straddle -> Implied Move vs Historical Realized Move
@@ -370,7 +370,7 @@ def print_report(result: dict[str, Any]) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Phase 0 Data Verification for Earnings & Macro Catalyst Terminal")
+    parser = argparse.ArgumentParser(description="Phase 0 Data Verification for Colure")
     parser.add_argument("tickers", nargs="+", help="US ticker symbols, e.g. NVDA AAPL TSLA")
     parser.add_argument("--quarters", type=int, default=12, help="Number of historical quarters to analyze")
     parser.add_argument("--json", action="store_true", help="Output raw JSON (API contract preview)")

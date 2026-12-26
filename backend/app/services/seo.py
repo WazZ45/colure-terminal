@@ -270,8 +270,8 @@ def build_seo_context(
         canonical = f"{clean_base}/watchlist"
         title = "Earnings & Options Watchlist Workspace — Colure"
         desc = (
-            "Monitor custom US equity watchlists with earnings countdowns, options implied vs "
-            "realized volatility, EPS beat rates, 5D drift, and thesis notes."
+            "Monitor your US equity watchlist with earnings countdowns, options implied vs "
+            "realized volatility, EPS beat rates, and 5D post-earnings drift."
         )
         return SeoPageMeta(
             title=title,

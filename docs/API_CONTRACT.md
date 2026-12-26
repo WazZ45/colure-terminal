@@ -42,7 +42,7 @@ Complete reference for the shipped **Colure** HTTP API, SPA/PWA/SEO routes, repo
 
 | Method & Path | Query Params / Notes | Response / Cache Policy |
 |---|---|---|
-| `GET /health` | — | JSON health payload (`status`, `version`, `rust_engine`, cache/DB & warmup readiness details) |
+| `GET / HEAD /health` | — | JSON health payload (`status`, `version`, `rust_engine`, `uptime_seconds`, `warmup_phase`, `warmup_ready`, `cache_backend`, `cache_hit_rate_pct`; `Cache-Control: no-store`) |
 | `GET /sitemap.xml` | — | Dynamic XML sitemap (`application/xml`, `public, max-age=900`) |
 | `GET /robots.txt` | — | Crawler directives pointing to canonical `sitemap.xml` (`text/plain`) |
 | `GET /manifest.webmanifest` | — | PWA web app manifest (`application/manifest+json`) |
@@ -140,7 +140,7 @@ Supported `event_type` values: `FOMC`, `CPI`, `NFP`, `PCE`.
 
 | Method & Path | Query Params | Description |
 |---|---|---|
-| `GET /api/v1/macro/upcoming` | `days`, `refresh` (`bool`) | Upcoming scheduled US macroeconomic catalyst releases. |
+| `GET /api/v1/macro/upcoming` | `days` (`1–365`, default `60`), `refresh` (`bool`) | Upcoming scheduled US macroeconomic catalyst releases. |
 | `GET /api/v1/macro/{event_type}` | `asset` (default `SPY`; presets `SPY`, `QQQ`, `DIA`, `TLT`, `GLD`, `IWM`, `US10Y` or US equity/ETF ticker), `vix_min` (`0–150`), `vix_max` (`0–150`), `refresh` (`bool`) | Historical macro reaction backtest with look-ahead-free prior-close (`T-1`) `^VIX` regime filtering. |
 | `GET /api/v1/macro/{event_type}/card.png` | `asset`, `vix_min`, `vix_max`, `theme` (`light\|dark`), `refresh` (`bool`), `download` (`bool`) | 2400×1350 retina PNG Macro Catalyst Backtest Card (`image/png`). |
 

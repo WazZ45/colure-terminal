@@ -32,4 +32,4 @@ You can expect an acknowledgment within 72 hours and a status update as soon as 
 - **HTTP Hardening**: Strict CSP (`script-src 'self'`, `frame-ancestors 'none'`, `object-src 'none'`), HSTS on HTTPS, spoof-resistant reverse-proxy IP extraction, and sliding-window per-IP rate limiting.
 - **Runtime Isolation**: Multi-stage Docker runtime executing as a non-root user (`appuser`) with in-process Pillow PNG rendering (no headless browser subprocess in production).
 
-> **Deployment reminder**: In production, set `DISABLE_DOCS=1`, `REQUIRE_PERSISTENT_DB=1`, strict `CORS_ORIGINS`, and place **Cloudflare WAF + Rate Limiting + Turnstile** in front of the origin for multi-IP DDoS and spam protection.
+> **Deployment reminder**: In production, set `DISABLE_DOCS=1`, `REQUIRE_PERSISTENT_DB=1` (when using Neon PostgreSQL), strict `CORS_ORIGINS`, and place **Cloudflare WAF + Rate Limiting** in front of the origin for multi-IP DDoS and abuse protection.

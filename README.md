@@ -34,7 +34,7 @@ Generated in-process in ~80 ms with pure-Python Pillow (`<12 MB` RAM, zero headl
 - `backend/app/services/warmup.py` — Radar-first startup warmup tracking powering Cloudflare-safe `Cache-Control` headers.
 - `backend/app/middleware/security.py` — Reverse-proxy-aware client IP extraction (`TRUSTED_PROXY_HOPS`, `TRUST_CLOUDFLARE_HEADER`), endpoint rate limiting, Selective GZip compression, `X-Request-ID` correlation, structured JSON logging (`LOG_FORMAT=json`), and strict security headers.
 - `backend/app/static/`, `card_renderer.py` & `macro_card_renderer.py` — Bilingual EN/TR zero-build editorial light & Obsidian dark terminal UI with bundled immutable CSS (`/static/bundle.css?v=...`), PWA support (`manifest.webmanifest`, `/sw.js`, icons), 2400×1350 Pillow retina PNG cards, crawlable `/privacy`, `/terms`, `/cookies`, `/sitemap.xml`, and clean SPA routes.
-- `scripts/batch_etl.py` & `.github/workflows/` — Polite rate-limited daily cache pre-warmer plus CI checks (`cargo test`, `cargo clippy`, `ruff`, `pytest`, `node --check`, and config/secret hygiene).
+- `scripts/batch_etl.py` & `.github/workflows/` — Polite rate-limited daily cache pre-warmer plus CI checks (`cargo test`, `cargo clippy`, `ruff`, `pytest`, `node --check`, config/secret hygiene, and CodeQL security scanning).
 
 ## Benchmark: Pure Python vs Compiled Rust (`50,000` Option Contracts, Newton-Raphson IV)
 
@@ -64,7 +64,7 @@ cd ..
 $env:PYTHONPATH = "backend"
 uvicorn app.main:app --reload --port 8000
 
-# 5. Run automated tests (268 Python + 7 Rust = 275 tests)
+# 5. Run automated tests (240 Python + 7 Rust = 247 tests)
 $env:PYTHONPATH = "backend"
 $env:CATALYST_DISABLE_WARMUP = "1"
 pytest -q
@@ -74,7 +74,7 @@ pytest -q
 - `GET /`, `/radar`, `/earnings/{ticker}`, `/macro/{event_type}`, `/screener`, `/calendar`, `/watchlist` — Clean SEO-ready SPA workspaces with dynamic Open Graph, Twitter Cards, canonical links, and JSON-LD
 - `GET /privacy`, `/terms`, `/cookies` — Crawlable bilingual (`?lang=en` / `?lang=tr`) KVKK/GDPR & SPK/SEC legal pages
 - `GET /sitemap.xml`, `GET /robots.txt`, `GET /manifest.webmanifest`, `GET /sw.js` — Dynamic XML sitemap, crawler directives, and PWA manifest/Service Worker
-- `GET /health` — Enhanced service health, native Rust engine status (`rust_engine: true|false`), and cache/DB readiness diagnostics
+- `GET / HEAD /health` — Enhanced service health, native Rust engine status (`rust_engine: true|false`), and cache/DB readiness diagnostics (`Cache-Control: no-store`)
 - `GET /api/v1/radar` & `/api/v1/radar/card.png` — Catalyst Radar snapshot & 2400×1350 retina PNG card
 - `GET /api/v1/earnings/{ticker}?quarters=12` — Historical earnings reaction & options implied move
 - `GET /api/v1/earnings/{ticker}/card.png` & `/calendar.ics` — 2400×1350 retina PNG card & RFC 5545 calendar export
@@ -112,7 +112,7 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 ### 3. Edge DNS, SSL & WAF — Cloudflare
 1. Point your `.com` domain nameservers to Cloudflare and create proxied (`Orange Cloud`) DNS records (`@` and `www`) targeting Render or your VPS.
 2. Under **SSL/TLS**, set encryption mode to **Full (strict)** and enable **Always Use HTTPS** + **Auto Minify / Brotli**.
-3. Under **Security → WAF**, add a basic rate-limiting rule for `/api/v1/auth/*` and `/api/v1/*` as defense-in-depth alongside FastAPI's built-in sliding-window rate limiter.
+3. Under **Security → WAF**, add a basic rate-limiting rule for `/api/v1/*` as defense-in-depth alongside FastAPI's built-in sliding-window rate limiter.
 4. Set `TRUST_CLOUDFLARE_HEADER=1` in Colure **only** after restricting origin access to Cloudflare (or set `TRUSTED_PROXY_HOPS=2` for `Cloudflare → Render/Nginx`).
 
 ### 4. Observability — Plausible / Umami, Structured Logging & Sentry (Optional)

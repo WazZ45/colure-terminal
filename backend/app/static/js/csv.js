@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Formula-Safe CSV Export (Earnings, Macro, Screener) */
+/* Colure — Formula-Safe CSV Export (Earnings, Macro, Screener, Watchlist) */
 
 import { t } from "./i18n.js";
 import { getFilteredSortedScreenerItems } from "./screener.js";

@@ -1,5 +1,5 @@
 /* ============================================================
-   7D. EARNINGS-FOCUSED WATCHLIST WORKSPACE (5th Tab)
+   7D. EARNINGS-FOCUSED WATCHLIST WORKSPACE (6th Tab)
    ============================================================ */
 .workspace-watchlist.active {
   display: block;
@@ -11,7 +11,7 @@
   margin: 0 auto;
 }
 
-/* --- Multi-Watchlist Header & Selector Bar (Flat on canvas) --- */
+/* --- Watchlist Header & Summary Bar (Flat on canvas) --- */
 .wl-header-bar {
   display: flex;
   flex-direction: column;
@@ -125,24 +125,6 @@
   color: var(--seg-active-text);
 }
 
-.wl-list-manage {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.wl-danger-btn {
-  color: var(--neg);
-  border-color: var(--neg-border);
-}
-
-.wl-danger-btn:hover {
-  background-color: var(--neg-bg);
-  color: var(--neg);
-  border-color: var(--neg);
-}
-
 .wl-meta-badge {
   font-size: 11px;
   font-weight: 500;
@@ -152,134 +134,6 @@
   border-radius: 0;
   padding: 0;
   white-space: nowrap;
-}
-
-/* Inline Create / Rename / Delete Confirm Bars */
-.wl-inline-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 10px;
-  padding: 8px 11px;
-  border-radius: var(--radius-sm);
-  background-color: var(--bg-input);
-  border: 1px solid var(--border-strong);
-}
-
-.wl-inline-bar.is-danger {
-  background-color: var(--neg-bg);
-  border-color: var(--neg-border);
-}
-
-.wl-inline-form {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  width: 100%;
-}
-
-.wl-inline-input {
-  flex: 1 1 220px;
-  max-width: 320px;
-  height: 28px;
-  padding: 0 10px;
-  background-color: var(--bg-surface-1);
-  color: var(--text-primary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  outline: none;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
-}
-
-.wl-inline-input:focus {
-  border-color: var(--accent-pill-bg);
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.16);
-}
-
-:root[data-theme="light"] .wl-inline-input:focus {
-  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.12);
-}
-
-.wl-inline-input::placeholder {
-  color: var(--text-muted);
-}
-
-.wl-inline-msg {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.wl-inline-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.btn-danger {
-  background-color: var(--neg);
-  border-color: transparent;
-  color: #FFFFFF;
-}
-
-.btn-danger:hover {
-  opacity: 0.9;
-  background-color: var(--neg);
-  color: #FFFFFF;
-  border-color: transparent;
-}
-
-/* --- Subtle Guest Account Sync Banner --- */
-.wl-guest-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 10px 16px;
-  padding: 10px 14px;
-  border-radius: var(--radius-md);
-  background-color: var(--bg-surface-1);
-  border: 1px solid var(--border);
-  box-shadow: none;
-}
-
-.wl-guest-copy {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  min-width: 0;
-}
-
-.wl-guest-badge {
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  padding: 0;
-  border-radius: 0;
-  background-color: transparent;
-  border: none;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.wl-guest-text {
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.4;
-}
-
-.wl-guest-actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  flex-shrink: 0;
 }
 
 /* --- Compact Inline Upcoming 30D Badge & Next Catalyst Chip --- */
@@ -674,90 +528,6 @@
   font-size: 9px;
   padding: 0 5px;
   line-height: 15px;
-}
-
-/* Inline Thesis Note Cell */
-.wl-note-td {
-  min-width: 195px;
-  max-width: 280px;
-  white-space: normal;
-}
-
-.wl-note-wrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-}
-
-.wl-note-input {
-  flex: 1 1 auto;
-  min-width: 130px;
-  height: 27px;
-  padding: 0 8px;
-  border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  background-color: transparent;
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  outline: none;
-  transition: border-color 0.12s ease, background-color 0.12s ease, box-shadow 0.12s ease;
-}
-
-.wl-note-input::placeholder {
-  color: var(--text-muted);
-  font-weight: 400;
-}
-
-.wl-note-input:hover {
-  border-color: var(--border);
-  background-color: var(--bg-input);
-}
-
-.wl-note-input:focus {
-  border-color: var(--accent-pill-bg);
-  background-color: var(--bg-surface-1);
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
-}
-
-:root[data-theme="light"] .wl-note-input:focus {
-  box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.1);
-}
-
-.wl-note-status {
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--pos);
-  white-space: nowrap;
-  flex-shrink: 0;
-  min-width: 0;
-}
-
-.wl-note-status.is-saving {
-  color: var(--text-muted);
-}
-
-.wl-note-guest-btn {
-  appearance: none;
-  border: 1px dashed var(--border);
-  background-color: transparent;
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 500;
-  padding: 3px 9px;
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color 0.12s ease, color 0.12s ease, background-color 0.12s ease;
-}
-
-.wl-note-guest-btn:hover {
-  border-color: var(--border-strong);
-  color: var(--text-primary);
-  background-color: var(--bg-input);
 }
 
 /* Row Actions */

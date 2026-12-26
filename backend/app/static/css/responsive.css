@@ -463,8 +463,6 @@
   /* Prevent Android/iOS input focus auto-zoom & improve tap ergonomics */
   input[type="text"],
   input[type="search"],
-  input[type="email"],
-  input[type="password"],
   input[type="number"],
   select,
   textarea {

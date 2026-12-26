@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Client-Side RFC 5545 (.ics) Calendar Export Helper */
+/* Colure — Client-Side RFC 5545 (.ics) Calendar Export Helper */
 
 import { t } from "./i18n.js";
 import { state } from "./state.js";
@@ -372,7 +372,7 @@ export function exportWatchlistIcs(summary, maxDays = 90) {
     return false;
   }
 
-  const rawName = (summary && summary.watchlist && summary.watchlist.name) || "watchlist";
+  const rawName = "quick_watch";
   const slug = String(rawName)
     .trim()
     .toLowerCase()

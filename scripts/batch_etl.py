@@ -1,5 +1,5 @@
 """
-Polite, rate-limited batch ETL script to pre-warm Catalyst Terminal's SQLiteCache.
+Polite, rate-limited batch ETL script to pre-warm Colure's SQLiteCache.
 
 Examples:
     python scripts/batch_etl.py --watchlist --delay 1.5 --quarters 12
@@ -257,7 +257,7 @@ def run_batch_etl(
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Pre-warm Catalyst Terminal SQLiteCache for tracked US equities.",
+        description="Pre-warm Colure SQLiteCache for tracked US equities.",
     )
     parser.add_argument(
         "--tickers",

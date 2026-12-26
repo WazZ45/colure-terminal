@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Post-Earnings IV Crush & ATM Straddle Black-Scholes Simulator */
+/* Colure — Post-Earnings IV Crush & ATM Straddle Black-Scholes Simulator */
 
 import { SIM_RISK_FREE_RATE } from "./constants.js";
 import { t } from "./i18n.js";

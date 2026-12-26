@@ -1,4 +1,4 @@
-/* Catalyst Terminal — US Market Session Clock & API Health Monitor */
+/* Colure — US Market Session Clock & API Health Monitor */
 
 import { t } from "./i18n.js";
 import { $ } from "./state.js";

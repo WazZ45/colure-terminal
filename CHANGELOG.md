@@ -2,6 +2,25 @@
 
 All notable releases of **Colure**.
 
+## [Unreleased]
+
+### Removed
+- **Zero-Account Architecture (`f4c88bf`)**: Completely removed user accounts, authentication routes, session cookies, Google OAuth, Resend/SMTP mailer, `UserStore`, server-side multi-watchlist CRUD, thesis notes, and the `ENABLE_ACCOUNTS` flag. Colure now runs purely with local browser Quick Watch and cache-only `GET /api/v1/watchlists/guest/summary`.
+- **Hardcoded Personal Identity (`d344236`)**: Removed personal Data Controller name defaults from public source files (`legal_pages.py`, `index.html`, `i18n.js`); operators set `DATA_CONTROLLER_NAME` via environment variable.
+
+### Added
+- **CodeQL Security Scanning (`.github/workflows/codeql.yml`)**: Automated weekly and push/PR static analysis for Python and JavaScript/TypeScript.
+- **`HEAD /health` Readiness Probe**: Added `HEAD /health` support with `Cache-Control: no-store` for keep-alive uptime monitors.
+
+### Changed
+- **Legal, Cookies & UI Copy Hardening**: Unified `/terms`, `/privacy`, `/cookies`, and the in-app legal modal around the single zero-account mode, disclosing Cloudflare technical security cookies (`__cf_bm`, `cf_clearance`), 60-second in-memory rate-limit IP handling, and optional Sentry (`send_default_pii=False`). Neutralized SPK/SEC-sensitive Radar phrasing.
+- **Dependencies & Docs**: Merged grouped Dependabot updates (`pandas>=3.1.2`, `pytest>=9.2.0`, `fastapi>=0.168.4`, `Pillow>=13.0.0`, `tzdata>=2026.6`, etc.), refreshed documentation, config files, and stale `Catalyst Terminal` comments to **Colure**, and updated the automated test suite (`240` Python + `7` Rust = `247` tests).
+
+### Fixed
+- **HTML Structure & CodeQL Alert**: Restored missing closing `</div>` tags in `index.html` (`.topbar-right` and `.wl-header-bar`), pruned dead watchlist CSS rules, and replaced the regex `<script>` check in `test_dashboard.py` with `html.parser.HTMLParser` (clearing the final open CodeQL alert).
+
+---
+
 ## [v3.2.1] — 2026-12-25
 
 ### Added

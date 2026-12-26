@@ -314,11 +314,16 @@ def reset_rate_limits() -> None:
 
 class RateLimitMiddleware:
     """
-    Pure ASGI sliding-window rate limiter protecting heavy endpoints:
+    Pure ASGI sliding-window rate limiter protecting heavy & upstream-triggering endpoints:
     - PNG card rendering (`*/card.png`): default 20 req / 60s per client IP
     - Forced cache bypass (`?refresh=true`): default 20 req / 60s per client IP
+    - Earnings detail & calendar exports (`/api/v1/earnings/{ticker}`): default 60 req / 60s
+    - SEC fundamentals (`/api/v1/fundamentals/{ticker}`): default 40 req / 60s
+    - Macro event studies (`/api/v1/macro/{event_type}`): default 60 req / 60s
+    - Proxied company logos (`/api/v1/logo/{ticker}`): default 90 req / 60s
 
-    Normal cached API reads, `/`, `/health`, and `/static/*` bypass rate limiting.
+    Normal cached aggregate reads (`/api/v1/radar`, `/upcoming`, `/calendar`, `/screener`,
+    `/search`), `/`, `/health`, and `/static/*` bypass rate limiting.
     Set `CATALYST_DISABLE_RATE_LIMIT=1` to disable in environments where needed.
     """
 

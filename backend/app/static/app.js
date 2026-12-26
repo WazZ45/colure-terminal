@@ -1,4 +1,4 @@
-/* Catalyst Terminal v2 — Modular Vanilla ES Entry Point (Zero Build) */
+/* Colure — Modular Vanilla ES Entry Point (Zero Build) */
 
 import { closeCalendarDrawer, jumpCalendarToday, loadCalendar, setCalendarFilter, setCalendarMinCap, setCalendarMode, stepCalendarRange } from "./js/calendar.js";
 import { closeCardModal, copyCardPngToClipboard, copyShareUrl, handleCardPngDownload, openCardModal, openShareOnX, syncTopbarCardActions } from "./js/cards.js";

@@ -1,4 +1,4 @@
-/* Catalyst Terminal v3.1 — Market-Wide Bento Catalyst Calendar (Month & Week + Day Inspector) */
+/* Colure — Market-Wide Bento Catalyst Calendar (Month & Week + Day Inspector) */
 
 import { DEFAULT_WATCH_TICKERS } from "./constants.js";
 import { markApiOnline } from "./health.js";

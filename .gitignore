@@ -17,11 +17,12 @@ __pycache__/
 # Local cache / databases & generated card outputs
 *.db
 *.sqlite
-*.sqlite3
+*.sqlite3*
 /data/
 cards/
+media/
 
-# Rust (Phase 2)
+# Rust
 target/
 
 # Node / Frontend

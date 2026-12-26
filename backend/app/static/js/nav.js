@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Decoupled Navigation Dispatcher (prevents circular module imports) */
+/* Colure — Decoupled Navigation Dispatcher (prevents circular module imports) */
 
 let handlers = {
   setTab: null,

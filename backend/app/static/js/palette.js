@@ -1,4 +1,4 @@
-/* Catalyst Terminal v3.0 — Spotlight Command Palette (Cmd+K / Ctrl+K) */
+/* Colure — Spotlight Command Palette (Cmd+K / Ctrl+K) */
 
 import { DEFAULT_WATCH_TICKERS } from "./constants.js";
 import { t } from "./i18n.js";

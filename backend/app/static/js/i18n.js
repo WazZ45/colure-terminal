@@ -144,7 +144,6 @@ export const MESSAGES = {
     "rail.quick_watch": "Quick Watch",
     "rail.watch_hint": "Saved locally in this browser — share link to sync across devices",
 
-    // Account & Sync
     "rail.pinned_badge_title": "Pinned custom tickers",
     "rail.share": "Share",
     "rail.share_title": "Copy shareable Quick Watch link to sync across devices",
@@ -658,7 +657,7 @@ export const MESSAGES = {
     "toast.csv_watchlist_ok_one": "Exported watchlist CSV (1 ticker)",
     "toast.csv_watchlist_ok": "Exported watchlist CSV ({count} tickers)",
 
-    // Watchlist Workspace (5th Tab)
+    // Watchlist Workspace (6th Tab)
     "wl.guest_list_name": "Quick Watch",
     "wl.upcoming_30d_pill": "30D Earnings: {count}",
     "wl.upcoming_30d_pill_7d": "30D Earnings: {count} · {soon} ≤7D",
@@ -673,7 +672,7 @@ export const MESSAGES = {
     "wl.custom_order_title": "Return to manual watchlist order",
     "wl.meta_guest": "{q}Q Study · Local Browser",
     "wl.meta_loading": "Loading watchlist...",
-    "wl.csv_title": "Download active watchlist as CSV",
+    "wl.csv_title": "Download watchlist as CSV",
     "wl.refresh_title": "Refresh watchlist metrics",
     "wl.err_title": "Unable to Load Watchlist",
     "wl.err_desc": "Could not retrieve watchlist analytics right now. Please try again.",
@@ -700,8 +699,6 @@ export const MESSAGES = {
     "wl.toast_ticker_removed": "Removed {sym} from {list}",
     "wl.toast_ticker_exists": "{sym} is already in {list}",
     "wl.toast_refreshed": "Watchlist refreshed",
-    "wl.toast_action_err": "Unable to complete watchlist action. Please try again.",
-    "common.cancel": "Cancel",
     "footer.terms": "Terms & Disclaimer",
     "footer.privacy": "Privacy & KVKK",
     "footer.cookies": "Cookies & Data",
@@ -1010,7 +1007,6 @@ export const MESSAGES = {
     "rail.quick_watch": "Hızlı İzleme",
     "rail.watch_hint": "Bu tarayıcıda saklanır — başka cihaza aktarmak için bağlantıyı paylaşın",
 
-    // Account & Sync
     "rail.pinned_badge_title": "Sabitlenen hisseler",
     "rail.share": "Paylaş",
     "rail.share_title": "İzleme listesini paylaşılabilir bağlantı olarak kopyala",
@@ -1524,7 +1520,7 @@ export const MESSAGES = {
     "toast.csv_watchlist_ok_one": "İzleme listesi CSV indirildi (1 hisse)",
     "toast.csv_watchlist_ok": "İzleme listesi CSV indirildi ({count} hisse)",
 
-    // Watchlist Workspace (5th Tab)
+    // Watchlist Workspace (6th Tab)
     "wl.guest_list_name": "Hızlı İzleme",
     "wl.upcoming_30d_pill": "30G Bilanço: {count}",
     "wl.upcoming_30d_pill_7d": "30G Bilanço: {count} · {soon} ≤7G",
@@ -1539,7 +1535,7 @@ export const MESSAGES = {
     "wl.custom_order_title": "Manuel liste sıralamasına dön",
     "wl.meta_guest": "{q}Ç Analiz · Yerel Tarayıcı",
     "wl.meta_loading": "İzleme listesi yükleniyor...",
-    "wl.csv_title": "Aktif izleme listesini CSV olarak indir",
+    "wl.csv_title": "İzleme listesini CSV olarak indir",
     "wl.refresh_title": "İzleme listesi verilerini yenile",
     "wl.err_title": "İzleme Listesi Yüklenemedi",
     "wl.err_desc": "İzleme listesi verileri şu anda alınamadı. Lütfen tekrar deneyin.",
@@ -1566,8 +1562,6 @@ export const MESSAGES = {
     "wl.toast_ticker_removed": "{sym}, {list} listesinden çıkarıldı",
     "wl.toast_ticker_exists": "{sym} zaten {list} listesinde",
     "wl.toast_refreshed": "İzleme listesi yenilendi",
-    "wl.toast_action_err": "İzleme listesi işlemi tamamlanamadı. Lütfen tekrar deneyin.",
-    "common.cancel": "Vazgeç",
     "footer.terms": "Kullanım & Yasal Uyarı",
     "footer.privacy": "Gizlilik & KVKK",
     "footer.cookies": "Çerezler & Veri",

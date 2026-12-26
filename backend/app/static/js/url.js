@@ -1,4 +1,4 @@
-/* Catalyst Terminal — Clean URL Deep-Link Parsing & History Sync */
+/* Colure — Clean URL Deep-Link Parsing & History Sync */
 
 import { SCREENER_DEFAULT_ASC_KEYS, VALID_LANGS, VALID_MACRO_ASSETS, VALID_MACRO_EVENTS, VALID_SCREENER_BEAT, VALID_SCREENER_CHGS, VALID_SCREENER_COUNTRIES, VALID_SCREENER_DRIFT, VALID_SCREENER_FILTERS, VALID_SCREENER_GROSS_MARGINS, VALID_SCREENER_IMPLIED, VALID_SCREENER_IV, VALID_SCREENER_MCAPS, VALID_SCREENER_NET_MARGINS, VALID_SCREENER_OP_MARGINS, VALID_SCREENER_PES, VALID_SCREENER_PRICES, VALID_SCREENER_PSS, VALID_SCREENER_SECTORS, VALID_SCREENER_SORT_KEYS, VALID_SCREENER_TRENDS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, VALID_SCREENER_VOLS, VALID_SCREENER_WINDOWS, VALID_SCREENER_YOY, VALID_TABS, isValidCustomMacroAsset, isValidStrictTicker, isValidTickerSymbol } from "./constants.js";
 import { $, state } from "./state.js";
@@ -331,12 +331,6 @@ export function getCanonicalShareUrl() {
 
 export function syncUrlState(mode = "push") {
   if (!mode || !window.history || typeof window.history.pushState !== "function") return;
-  if (mode === "replace") {
-    const curParams = new URLSearchParams(window.location.search || "");
-    if (curParams.has("reset_token") || curParams.has("verify_email") || curParams.has("auth_provider") || curParams.has("auth_error")) {
-      return;
-    }
-  }
   const nextUrl = buildUrlForState();
   const currentUrl = `${window.location.pathname}${window.location.search}`;
   if (nextUrl === currentUrl) return;

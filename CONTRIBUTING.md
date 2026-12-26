@@ -33,8 +33,13 @@ PYTHONPATH=backend uvicorn app.main:app --reload --port 8000
 All unit and integration tests run deterministically with **zero live network access**:
 
 ```bash
-# Python test suite (268 tests)
+# Python test suite (240 tests)
 PYTHONPATH=backend CATALYST_DISABLE_WARMUP=1 pytest -q
+
+# Lint & syntax checks enforced by CI
+ruff check backend scripts
+node --check backend/app/static/app.js
+node --check backend/app/static/sw.js
 
 # Rust engine tests (7 tests, optional if Rust toolchain is installed)
 cd engine && cargo test

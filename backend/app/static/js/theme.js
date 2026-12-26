@@ -1,4 +1,4 @@
-/* Catalyst Terminal v3.0 — Neo-Broker Daylight & Obsidian Craft Theme Engine */
+/* Colure — Neo-Broker Daylight & Obsidian Craft Theme Engine */
 
 import { THEME_STORAGE_KEY, VALID_THEMES } from "./constants.js";
 import { t } from "./i18n.js";

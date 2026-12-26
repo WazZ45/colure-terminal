@@ -15,24 +15,17 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
 ---
 
 ## 2. Yeni Özellikler & Büyüme
-- [ ] **Cloudflare Turnstile bot koruması:** Kayıt ve "Şifremi unuttum" formlarına env anahtarı girilince otomatik açılan Turnstile doğrulaması ekle.
-- [ ] **Watchlist bilanço e-posta uyarıları:** Resend + günlük ETL (`daily_etl.yml`) üzerinden bilanço tarihine 1–3 gün kala takip edilen hisseler için özet bildirim e-postası gönder (ör. *"NVDA bilançosuna 2 gün kaldı, opsiyonlar ±%7,2 fiyatlıyor — Rich"*).
 - [ ] **İki hisseyi yan yana kıyaslama (`NVDA vs AMD`):** Implied move, tarihsel gerçekleşen hareket, gap davranışı ve EPS beat oranını tek ekranda karşılaştır.
 - [x] **Mobil PWA desteği:** `manifest.webmanifest` + `/sw.js` + `apple-touch-icon` eklendi; telefondan "Ana Ekrana Ekle" deneyimi iyileştirildi.
 
 ---
 
 ## 3. Domain Alınca / Canlı Yayın Kontrol Listesi
-- [ ] **Google ile Giriş (OAuth 2.0) aktivasyonu:**
-  - Google Cloud Console → OAuth 2.0 Client ID (Web) oluştur.
-  - Authorized redirect URI: `https://colureterminal.com/api/v1/auth/google/callback`
-  - Render Environment: `GOOGLE_CLIENT_ID` ve `GOOGLE_CLIENT_SECRET` ekle (buton otomatik görünür).
 - [ ] **Cloudflare kurulumu:**
   - DNS + SSL (`Full (strict)`) + `Always Use HTTPS` + WAF + Bot Fight Mode + Edge Cache.
   - Origin erişimi Cloudflare'e kilitlendikten sonra Render Environment'ta `TRUST_CLOUDFLARE_HEADER=1`, `CORS_ORIGINS` ve `PUBLIC_BASE_URL` ayarlarını güncelle.
 - [ ] **Render üretim ayarları:**
-  - `REQUIRE_PERSISTENT_DB=1` ve `DISABLE_DOCS=1` kontrolü.
-  - Şifre sıfırlama ve bildirim e-postaları için `RESEND_API_KEY` (ve `MAIL_FROM`).
+  - `REQUIRE_PERSISTENT_DB=1` (Neon PostgreSQL kullanılıyorsa) ve `DISABLE_DOCS=1` kontrolü.
   - Trafik artınca soğuk başlangıcı tamamen bitirmek için `plan: starter` (veya VPS) geçişi.
 - [ ] **İzleme & analitik:**
   - Gizlilik dostu analitik (Plausible / Umami) ve `/health` için uptime monitörü (Better Stack / UptimeRobot).
@@ -43,7 +36,6 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
 - [x] **KVKK Madde 9 (üyelik tamamen kaldırıldı):** Hesap, oturum çerezi, Google OAuth, e-posta gönderimi ve kullanıcı veritabanı tamamen kaldırıldı; canlıda hiçbir kullanıcı profili veya yurt dışı hesap aktarımı yok.
 - [ ] **Ticari/gelir aşamasında lisanslı piyasa verisi:** Abonelik, reklam veya ticari yeniden dağıtıma geçilmeden önce `yahoo_direct.py` / `yfinance` ve `nasdaq_direct.py` yerine lisanslı bir piyasa verisi sağlayıcısına (ör. Polygon, Databento, Tradier) geç.
 - [x] **Veri Sorumlusu adı & ticari künye (`DATA_CONTROLLER_NAME`):** Kişisel ad public repodan temizlendi (`legal_pages.py`, `index.html`, `i18n.js` varsayılanı nötr `"Colure Platform Operator"` / `"Colure Platform İşletmecisi"`). Canlı ortamda Render Dashboard → Environment üzerinden `DATA_CONTROLLER_NAME` tanımlayın; ticari faaliyette künye bilgilerini ekleyin.
-- [ ] **Watchlist e-posta uyarıları için ETK (6563) / İYS uyumu:** Bilanço bildirim e-postaları eklendiğinde açık `opt-in` onayı ve tek tık `unsubscribe` bağlantısı ekle; pazarlama/tanıtım içeriği olursa İYS yükümlülüğünü kontrol et.
 - [ ] **SPK / SEC sınırı (ürün ilkesi):** Yeni özelliklerde "Al / Sat / Tut" sinyali, hedef fiyat veya kişiselleştirilmiş yatırım tavsiyesi niteliğinde ifadeler kullanma.
 
 ---
