@@ -8,6 +8,7 @@ import { loadEarningsReport, renderEarningsReport, renderUpcomingList, setProMet
 import { renderFundamentals } from "./fundamentals.js";
 import { renderMarketStatusClock } from "./health.js";
 import { setLang, t } from "./i18n.js";
+import { syncLegalModalContent } from "./legal.js";
 import { loadMacroReport, loadMacroUpcoming, renderMacroReport, renderMacroUpcomingFromCache, syncMacroControls } from "./macro.js";
 import { registerNavHandlers } from "./nav.js";
 import { loadRadar, renderRadar, syncRadarControls } from "./radar.js";
@@ -57,6 +58,7 @@ export function switchLanguage(nextLang, { persist = true, syncUrl = true, syncA
   setLang(nextLang, { persist });
   syncThemeToggleButton();
   refreshAuthUi();
+  syncLegalModalContent();
   if (persist && syncAccount && state.authUser) {
     syncAccountPreferences({ lang: state.lang });
   }

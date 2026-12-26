@@ -9,7 +9,7 @@ import { bindEarningsTableSort, initProMetricsToggle, loadEarningsReport, loadUp
 import { bindFundamentalsTableSort, loadFundamentals } from "./js/fundamentals.js";
 import { checkHealth, renderMarketStatusClock } from "./js/health.js";
 import { loadSavedLang, setLang, t } from "./js/i18n.js";
-import { closeLegalModal, initLegalModal, isLegalModalOpen } from "./js/legal.js";
+import { closeLegalModal, initLegalModal, isLegalModalOpen, syncLegalModalContent } from "./js/legal.js";
 import { bindMacroTableSort, loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./js/macro.js";
 import { closeCommandPalette, initCommandPalette, isCommandPaletteOpen, openCommandPalette } from "./js/palette.js";
 import { loadRadar, setRadarScorecardFilter, setRadarWindow } from "./js/radar.js";
@@ -842,6 +842,7 @@ function init() {
     },
     onBootstrapped: () => {
       handleAccountsFlagResolved();
+      syncLegalModalContent();
     },
   });
 }

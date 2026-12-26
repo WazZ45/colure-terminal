@@ -36,6 +36,8 @@ services:
         value: https://colureterminal.com
       - key: CONTACT_EMAIL
         value: contact@colureterminal.com
+      # Set `DATA_CONTROLLER_NAME` in the Render Dashboard Environment tab (do not
+      # hardcode personal identity in the public repository).
       - key: SEC_USER_AGENT
         value: "Colure/1.0 (contact@colureterminal.com)"
 

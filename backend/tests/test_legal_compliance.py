@@ -105,14 +105,17 @@ def test_privacy_page_discloses_kvkk_controller_and_cross_border_transfer(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.delenv("DATA_CONTROLLER_NAME", raising=False)
+    monkeypatch.setenv("ENABLE_ACCOUNTS", "1")
     client = TestClient(app)
 
     en_body = client.get("/privacy?lang=en").text
     assert "Data Controller" in en_body
-    assert "Muhammet Mehmet Sağlam" in en_body
+    assert "Colure Platform Operator" in en_body
+    assert "Muhammet Mehmet Sağlam" not in en_body
     assert "KVKK Article 10" in en_body
     assert "KVKK Article 11" in en_body
     assert "KVKK Article 9" in en_body
+    assert "5 business days" in en_body
     assert "GDPR" in en_body
     assert "Cloudflare" in en_body
     assert "Render" in en_body
@@ -127,10 +130,12 @@ def test_privacy_page_discloses_kvkk_controller_and_cross_border_transfer(
 
     tr_body = client.get("/privacy?lang=tr").text
     assert "Veri Sorumlusu" in tr_body
-    assert "Muhammet Mehmet Sağlam" in tr_body
+    assert "Colure Platform İşletmecisi" in tr_body
+    assert "Muhammet Mehmet Sağlam" not in tr_body
     assert "KVKK Madde 10" in tr_body
     assert "KVKK Madde 9" in tr_body
     assert "KVKK Madde 11" in tr_body
+    assert "5 iş günü" in tr_body
     assert "GDPR" in tr_body
     assert "Cloudflare" in tr_body
     assert "Render" in tr_body
@@ -290,16 +295,15 @@ def test_index_html_has_registration_consent_and_direct_legal_links() -> None:
     assert "fonts.googleapis.com" not in index_html
     assert "fonts.gstatic.com" not in index_html
 
-    # Controller name appears ONLY inside #legal-panel-privacy in index.html
-    privacy_match = re.search(
-        r'<div id="legal-panel-privacy"[^>]*>(.*?)</div>\s*<div id="legal-panel-cookies"',
-        index_html,
-        flags=re.DOTALL,
-    )
-    assert privacy_match is not None
-    assert "Muhammet Mehmet Sağlam" in privacy_match.group(1)
-    index_without_privacy = index_html.replace(privacy_match.group(1), "")
-    assert "Muhammet Mehmet Sağlam" not in index_without_privacy
+    # No hardcoded personal identity anywhere in index.html or i18n.js
+    assert "Muhammet Mehmet Sağlam" not in index_html
+    i18n_js = (STATIC_DIR / "js" / "i18n.js").read_text(encoding="utf-8")
+    assert "Muhammet Mehmet Sağlam" not in i18n_js
+
+    # Neutralized SPK-sensitive phrasing in static HTML and i18n
+    for risky in ("IV crush watch", "breakout / straddle watch", "High-Conviction Streaks", "yaklaşan fırsatlar"):
+        assert risky not in index_html, f"Risky phrasing in index.html: {risky!r}"
+        assert risky not in i18n_js, f"Risky phrasing in i18n.js: {risky!r}"
 
 
 def test_legal_js_wires_capture_phase_registration_consent_validation() -> None:
@@ -361,6 +365,7 @@ def test_i18n_en_tr_exact_key_parity_and_legal_keys() -> None:
         "legal.terms_h4",
         "legal.terms_p4",
         "auth.err_google_consent_required",
+        "legal.default_controller",
         "legal.privacy_h0",
         "legal.privacy_p0",
         "legal.privacy_h1",
@@ -371,8 +376,16 @@ def test_i18n_en_tr_exact_key_parity_and_legal_keys() -> None:
         "legal.privacy_p3",
         "legal.privacy_h4",
         "legal.privacy_p4",
+        "legal.privacy_guest_h1",
+        "legal.privacy_guest_p1",
+        "legal.privacy_guest_h2",
+        "legal.privacy_guest_p2",
+        "legal.privacy_guest_h3",
+        "legal.privacy_guest_p3",
         "legal.cookies_h1",
         "legal.cookies_p1",
+        "legal.cookies_guest_h1",
+        "legal.cookies_guest_p1",
         "legal.cookies_h2",
         "legal.cookies_p2",
         "legal.cookies_h3",
@@ -576,14 +589,43 @@ def test_legal_pages_reflect_disabled_accounts_mode(
 
     privacy_html = client.get(f"/privacy?lang={lang}").text
     assert "ENABLE_ACCOUNTS=0" in privacy_html
-    assert "Muhammet Mehmet Sağlam" in privacy_html
+    expected_controller = "Colure Platform İşletmecisi" if lang == "tr" else "Colure Platform Operator"
+    assert expected_controller in privacy_html
+    assert "Muhammet Mehmet Sağlam" not in privacy_html
+    assert "SENTRY_DSN" in privacy_html
+    assert "send_default_pii=False" in privacy_html
     assert "Neon PostgreSQL" not in privacy_html
     assert "Google OAuth 2.0" not in privacy_html
 
     cookies_html = client.get(f"/cookies?lang={lang}").text
     assert "ENABLE_ACCOUNTS=0" in cookies_html
     assert "catalyst_session" in cookies_html
+    assert "__cf_bm" in cookies_html
+    assert "cf_clearance" in cookies_html
     assert "Muhammet Mehmet Sağlam" not in cookies_html
+
+
+def test_spa_injects_runtime_legal_metadata_attributes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("DATA_CONTROLLER_NAME", "Acme Analytics A.Ş.")
+    monkeypatch.setenv("CONTACT_EMAIL", "privacy@acme.example")
+    monkeypatch.setenv("SOURCE_REPO_URL", "https://github.com/acme/colure-fork")
+    client = TestClient(app)
+
+    monkeypatch.setenv("ENABLE_ACCOUNTS", "0")
+    r_guest = client.get("/")
+    assert r_guest.status_code == 200
+    assert 'data-accounts-enabled="0"' in r_guest.text
+    assert 'data-controller-name="Acme Analytics A.Ş."' in r_guest.text
+    assert 'data-contact-email="privacy@acme.example"' in r_guest.text
+    assert 'data-source-repo-url="https://github.com/acme/colure-fork"' in r_guest.text
+    assert 'href="https://github.com/acme/colure-fork" id="footer-source-link"' in r_guest.text
+
+    monkeypatch.setenv("ENABLE_ACCOUNTS", "1")
+    r_acct = client.get("/")
+    assert r_acct.status_code == 200
+    assert 'data-accounts-enabled="1"' in r_acct.text
 
 
 def test_sanitized_503_for_calendar_export_macro_and_macro_cards() -> None:

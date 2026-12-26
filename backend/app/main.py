@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from contextlib import asynccontextmanager
+import html
 import logging
 import os
 import threading
@@ -22,7 +23,7 @@ from app.api.v1.calendar_export import router as calendar_export_router
 from app.api.v1.cards import router as cards_router
 from app.api.v1.earnings import get_earnings_service, router as earnings_router
 from app.api.v1.fundamentals import router as fundamentals_router
-from app.api.v1.legal_pages import router as legal_pages_router
+from app.api.v1.legal_pages import get_legal_runtime_meta, router as legal_pages_router
 from app.api.v1.logos import router as logos_router
 from app.api.v1.macro import get_macro_service, router as macro_router
 from app.api.v1.macro_cards import router as macro_cards_router
@@ -309,6 +310,25 @@ def _serve_spa_page(
     )
     rendered = render_dashboard_html(index_html, meta)
     rendered = rewrite_asset_links(rendered, css_hash=css_hash)
+    legal_meta = get_legal_runtime_meta()
+    esc_email = html.escape(str(legal_meta["contact_email"]), quote=True)
+    esc_controller = html.escape(str(legal_meta["data_controller"]), quote=True)
+    esc_source = html.escape(str(legal_meta["source_repo_url"]), quote=True)
+    acct_flag = "1" if legal_meta["accounts_enabled"] else "0"
+    rendered = rendered.replace(
+        '<div id="legal-modal"',
+        (
+            f'<div id="legal-modal" data-accounts-enabled="{acct_flag}" '
+            f'data-contact-email="{esc_email}" data-controller-name="{esc_controller}" '
+            f'data-source-repo-url="{esc_source}"'
+        ),
+        1,
+    )
+    rendered = rendered.replace(
+        'href="https://github.com/WazZ45/colure-terminal" id="footer-source-link"',
+        f'href="{esc_source}" id="footer-source-link"',
+        1,
+    )
     return HTMLResponse(content=rendered, headers={"Cache-Control": "no-cache"})
 
 

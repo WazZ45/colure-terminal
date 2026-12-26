@@ -19,8 +19,8 @@ LangCode = Literal["en", "tr"]
 DEFAULT_CONTACT_EMAIL = "contact@colureterminal.com"
 DEFAULT_PUBLIC_BASE_URL = "https://colureterminal.com"
 DEFAULT_SOURCE_REPO_URL = "https://github.com/WazZ45/colure-terminal"
-DEFAULT_DATA_CONTROLLER = "Muhammet Mehmet Sağlam (Colure)"
-CURRENT_LEGAL_VERSION = "2026-12-25"
+DEFAULT_DATA_CONTROLLER = ""
+CURRENT_LEGAL_VERSION = "2026-12-26"
 
 _FAVICON_DATA_URI = (
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
@@ -39,8 +39,22 @@ def _get_public_base_url() -> str:
     return raw.rstrip("/")
 
 
-def _get_data_controller() -> str:
-    return os.getenv("DATA_CONTROLLER_NAME", "").strip() or DEFAULT_DATA_CONTROLLER
+def _get_data_controller(lang: LangCode = "en") -> str:
+    configured = os.getenv("DATA_CONTROLLER_NAME", "").strip()
+    if configured:
+        return configured
+    return "Colure Platform İşletmecisi" if lang == "tr" else "Colure Platform Operator"
+
+
+def get_legal_runtime_meta() -> dict[str, object]:
+    """Return runtime legal metadata injected onto the SPA modal container."""
+    return {
+        "accounts_enabled": is_accounts_enabled(),
+        "contact_email": _get_contact_email(),
+        "data_controller": os.getenv("DATA_CONTROLLER_NAME", "").strip(),
+        "source_repo_url": _get_source_repo_url(),
+        "legal_version": CURRENT_LEGAL_VERSION,
+    }
 
 
 def _get_source_repo_url() -> str:
@@ -75,7 +89,7 @@ def _build_page_content(
             "privacy": "Gizlilik &amp; KVKK",
             "cookies": "Çerezler &amp; Veri",
             "back": "← Platforma Dön",
-            "updated": f"Son güncelleme: 25 Aralık 2026 (v{CURRENT_LEGAL_VERSION})",
+            "updated": f"Son güncelleme: 26 Aralık 2026 (v{CURRENT_LEGAL_VERSION})",
             "footer_note": "Colure — Bilanço ve Makro Analiz Platformu · Yalnızca bilgilendirme amaçlıdır.",
             "contact_label": "İletişim",
         }
@@ -176,8 +190,8 @@ def _build_page_content(
                     "heading": "Gizlilik Politikası ve KVKK Aydınlatma Metni",
                     "lead": (
                         "Bu herkese açık Colure dağıtımında kullanıcı hesapları kapalıdır "
-                        "(<code>ENABLE_ACCOUNTS=0</code>); sunucu tarafında kişisel veri toplanmaz, "
-                        "saklanmaz ve yurt dışı kullanıcı veritabanına aktarılmaz."
+                        "(<code>ENABLE_ACCOUNTS=0</code>); kullanıcı profili, e-posta, parola veya "
+                        "oturum çerezi toplanmaz ve hiçbir kullanıcı veritabanında saklanmaz."
                     ),
                     "sections": [
                         (
@@ -190,7 +204,7 @@ def _build_page_content(
                             ),
                         ),
                         (
-                            "Hesap Sistemi Kapalı — Kişisel Veri İşlenmez",
+                            "Hesap Sistemi Kapalı — Kullanıcı Profili Toplanmaz",
                             (
                                 "Bu canlı dağıtımda kayıt, giriş, Google OAuth, e-posta gönderimi ve "
                                 "sunucu taraflı izleme listesi özellikleri devre dışıdır "
@@ -201,14 +215,16 @@ def _build_page_content(
                             ),
                         ),
                         (
-                            "Geçici Ağ İletimi ve Hız Sınırlama",
+                            "Geçici Ağ İletimi, Hız Sınırlama ve İsteğe Bağlı Tanılama",
                             (
-                                "Standart internet protokolü gereği sayfaların güvenli iletimi ve kötüye "
-                                "kullanım koruması için uç/barındırma altyapısı (<strong>Cloudflare</strong> "
-                                "TLS/WAF ve <strong>Render</strong> HTTP sunucusu) geçici bağlantı bilgisi "
-                                "işler. Uygulama düzeyinde hız sınırlama sayaçları diske veya veritabanına "
-                                "yazılmadan yalnızca bellekte en fazla 60 saniye tutulur. Reklam izleyicisi, "
-                                "web analizi veya harici font CDN/logo sunucusu isteği yoktur."
+                                "Standart HTTPS/TLS iletimi ve kötüye kullanım koruması kapsamında uç/barındırma "
+                                "altyapısı (<strong>Cloudflare</strong> TLS/WAF/DDoS ve <strong>Render</strong> "
+                                "HTTP barındırma), isteklerin güvenli şekilde karşılanması için geçici bağlantı "
+                                "üst verilerini (IP adresi dahil) işler. Uygulama düzeyinde hız sınırlama sayaçları "
+                                "diske veya veritabanına yazılmadan yalnızca bellekte en fazla 60 saniye tutulur. "
+                                "İsteğe bağlı hata tanılama aracı <strong>Sentry</strong>, <code>SENTRY_DSN</code> "
+                                "yapılandırılmadıkça kapalıdır ve açık olduğunda <code>send_default_pii=False</code> "
+                                "ayarıyla çalışır. Reklam izleyicisi, web analizi veya harici font CDN/logo sunucusu isteği yoktur."
                             ),
                         ),
                         (
@@ -293,11 +309,12 @@ def _build_page_content(
                             "aracı <strong>Sentry</strong> (<code>send_default_pii=False</code> ayarıyla, varsayılan "
                             "olarak kapalıdır). Arayüz yazı tipleri ve şirket logoları doğrudan Colure sunucusundan "
                             "sunulur (tarayıcıdan harici font CDN’i veya logo sunucusuna doğrudan istek yapılmaz). "
-                            "Bu aktarımlar KVKK Madde 9 kapsamındaki yasal güvenceler (uygun güvenceler / gerekli "
-                            "hallerde Standart Sözleşme mekanizmaları) ve GDPR Bölüm V hükümleri uyarınca; "
-                            "aktarım sırasında TLS (Full strict) şifreleme, şifreli depolama, tuzlanmış "
-                            "<code>scrypt</code> parola karmalama, <code>HttpOnly</code> çerezler ve sıkı erişim "
-                            "kontrolleri gibi teknik ve idari güvenlik önlemleri altında yürütülür."
+                            "Bu aktarımlar, herkese açık hesap kaydı etkinleştirilmeden önce KVKK Madde 9 "
+                            "kapsamındaki uygulanabilir güvencelerin (ör. yeterlilik kararı veya imzalanıp "
+                            "5 iş günü içinde KVKK Kurumu’na bildirilen Standart Sözleşmeler) ve GDPR Bölüm V "
+                            "şartlarının sağlanmasını gerektirir; teknik ve idari olarak aktarım sırasında "
+                            "TLS (Full strict) şifreleme, şifreli depolama, tuzlanmış <code>scrypt</code> "
+                            "parola karmalama, <code>HttpOnly</code> çerezler ve sıkı erişim kontrolleriyle korunur."
                         ),
                     ),
                     (
@@ -330,12 +347,16 @@ def _build_page_content(
             "sections": (
                 [
                     (
-                        "HTTP Çerezi Kullanılmaz",
+                        "Uygulama Katmanında HTTP Çerezi Kullanılmaz",
                         (
                             "Bu herkese açık dağıtımda kullanıcı hesapları kapalıdır "
-                            "(<code>ENABLE_ACCOUNTS=0</code>). Bu nedenle <code>catalyst_session</code> ve "
-                            "<code>colure_oauth_state</code> dahil hiçbir birinci veya üçüncü taraf HTTP "
-                            "çerezi oluşturulmaz. Reklam çerezi, pazarlama pikseli veya analiz takipçisi yoktur."
+                            "(<code>ENABLE_ACCOUNTS=0</code>). Bu nedenle Colure uygulaması "
+                            "<code>catalyst_session</code> ve <code>colure_oauth_state</code> dahil hiçbir "
+                            "oturum veya izleme çerezi oluşturmaz. <strong>Cloudflare</strong> uç güvenliği / "
+                            "WAF / bot koruması ise hizmeti otomatik kötüye kullanıma karşı korumak için "
+                            "gerektiğinde yalnızca zorunlu teknik güvenlik çerezleri "
+                            "(ör. <code>__cf_bm</code> veya <code>cf_clearance</code>) oluşturabilir. "
+                            "Reklam çerezi, pazarlama pikseli veya analiz takipçisi yoktur."
                         ),
                     ),
                 ]
@@ -349,7 +370,10 @@ def _build_page_content(
                             "(yalnızca giriş yaptığınızda oturumunuzu güvenli biçimde sürdürmek için; HTTPS üzerinde "
                             "<code>Secure</code>, en fazla 30 gün) ve (2) <strong><code>colure_oauth_state</code></strong> "
                             "(yalnızca Google OAuth ile giriş sırasında CSRF koruması için geçici 10 dakikalık çerez). "
-                            "Reklam çerezleri, pazarlama pikselleri, analiz takipçileri veya siteler arası izleme betikleri kullanılmaz."
+                            "Ayrıca <strong>Cloudflare</strong> uç güvenliği / WAF / bot koruması gerektiğinde "
+                            "yalnızca zorunlu teknik güvenlik çerezleri (ör. <code>__cf_bm</code> veya "
+                            "<code>cf_clearance</code>) oluşturabilir. Reklam çerezleri, pazarlama pikselleri, "
+                            "analiz takipçileri veya siteler arası izleme betikleri kullanılmaz."
                         ),
                     ),
                 ]
@@ -398,7 +422,7 @@ def _build_page_content(
         "privacy": "Privacy &amp; KVKK",
         "cookies": "Cookies &amp; Data",
         "back": "← Back to App",
-        "updated": f"Last updated: December 25, 2026 (v{CURRENT_LEGAL_VERSION})",
+        "updated": f"Last updated: December 26, 2026 (v{CURRENT_LEGAL_VERSION})",
         "footer_note": "Colure — Institutional Earnings &amp; Macro Analytics · Informational analytics only.",
         "contact_label": "Contact",
     }
@@ -494,8 +518,8 @@ def _build_page_content(
                 "heading": "Privacy Policy &amp; Data Protection Notice",
                 "lead": (
                     "User accounts are disabled on this public Colure deployment "
-                    "(<code>ENABLE_ACCOUNTS=0</code>). No personal data is collected, stored on the "
-                    "server, or transferred to any user database abroad."
+                    "(<code>ENABLE_ACCOUNTS=0</code>). No user profiles, email addresses, passwords, "
+                    "or authentication cookies are collected or stored in any user database."
                 ),
                 "sections": [
                     (
@@ -507,7 +531,7 @@ def _build_page_content(
                         ),
                     ),
                     (
-                        "Accounts Disabled — Zero Personal Data Storage",
+                        "Accounts Disabled — No User Profile Storage",
                         (
                             "Registration, sign-in, Google OAuth, transactional emails, and server-side "
                             "watchlists are disabled on this public deployment (<code>ENABLE_ACCOUNTS=0</code>). "
@@ -517,14 +541,16 @@ def _build_page_content(
                         ),
                     ),
                     (
-                        "Transient Network Delivery &amp; Rate Limiting",
+                        "Transient Network Delivery, Rate Limiting &amp; Optional Diagnostics",
                         (
-                            "Standard web delivery and DDoS/WAF protection are handled by edge/hosting "
-                            "infrastructure (<strong>Cloudflare</strong> TLS/WAF and <strong>Render</strong> HTTP "
-                            "delivery), which process transient connection metadata to serve requests. "
-                            "Application-level rate-limit counters exist strictly in memory for up to 60 seconds "
-                            "and are never written to disk or database. Zero advertising trackers, web analytics, "
-                            "or direct third-party font/logo browser requests are used."
+                            "Standard HTTPS/TLS delivery and abuse protection are handled by edge/hosting "
+                            "infrastructure (<strong>Cloudflare</strong> TLS/WAF/DDoS and <strong>Render</strong> "
+                            "HTTP hosting), which process transient connection metadata (including IP address) "
+                            "to serve requests securely. Application-level rate-limit counters exist strictly in "
+                            "memory for up to 60 seconds and are never written to disk or database. Optional error "
+                            "diagnostics via <strong>Sentry</strong> are disabled unless <code>SENTRY_DSN</code> "
+                            "is configured and run with <code>send_default_pii=False</code> when enabled. Zero "
+                            "advertising trackers, web analytics, or direct third-party font/logo browser requests are used."
                         ),
                     ),
                     (
@@ -606,11 +632,13 @@ def _build_page_content(
                         "diagnostics via <strong>Sentry</strong> (disabled unless <code>SENTRY_DSN</code> is "
                         "configured, with <code>send_default_pii=False</code>). Interface typography and company "
                         "logos are served directly via Colure’s server with zero direct browser requests to "
-                        "external font CDNs or logo hosts. Transfers are conducted under KVKK Article 9 statutory "
-                        "safeguards (appropriate safeguards / Standard Contractual Clauses where required) and "
-                        "GDPR Chapter V, protected by technical and organizational measures including TLS "
-                        "(Full strict) encryption in transit, encrypted storage, salted <code>scrypt</code> "
-                        "password hashing, <code>HttpOnly</code> cookies, and strict access controls."
+                        "external font CDNs or logo hosts. Before public account registration is enabled, "
+                        "such transfers require applicable KVKK Article 9 safeguards (such as an adequacy "
+                        "decision or executed Standard Contractual Clauses notified to the KVKK Authority "
+                        "within 5 business days) and GDPR Chapter V safeguards. Technical and organizational "
+                        "protections include TLS (Full strict) encryption in transit, encrypted storage, "
+                        "salted <code>scrypt</code> password hashing, <code>HttpOnly</code> cookies, and "
+                        "strict access controls."
                     ),
                 ),
                 (
@@ -642,13 +670,16 @@ def _build_page_content(
         "sections": (
             [
                 (
-                    "Zero HTTP Cookies Set",
+                    "Zero Application HTTP Cookies Set",
                     (
                         "User accounts are disabled on this public deployment "
-                        "(<code>ENABLE_ACCOUNTS=0</code>). Consequently, zero first-party or third-party "
-                        "HTTP cookies are set (<code>catalyst_session</code> and "
-                        "<code>colure_oauth_state</code> are inactive). We do not use advertising cookies, "
-                        "analytics beacons, or tracking scripts."
+                        "(<code>ENABLE_ACCOUNTS=0</code>). Consequently, the Colure application sets zero "
+                        "session or tracking cookies (<code>catalyst_session</code> and "
+                        "<code>colure_oauth_state</code> are inactive). <strong>Cloudflare</strong> edge "
+                        "security / WAF / bot protection may set strictly necessary technical security cookies "
+                        "(such as <code>__cf_bm</code> or <code>cf_clearance</code>) when required to protect "
+                        "the service against automated abuse. We do not use advertising cookies, analytics "
+                        "beacons, or tracking scripts."
                     ),
                 ),
             ]
@@ -661,8 +692,10 @@ def _build_page_content(
                         "cookies: (1) <strong><code>catalyst_session</code></strong> (set only when signed in, "
                         "<code>Secure</code> over HTTPS, up to 30 days) and (2) "
                         "<strong><code>colure_oauth_state</code></strong> (temporary 10-minute TTL, set only "
-                        "during Google OAuth sign-in for CSRF protection). We do not use advertising cookies, "
-                        "analytics beacons, or third-party tracking scripts."
+                        "during Google OAuth sign-in for CSRF protection). In addition, <strong>Cloudflare</strong> "
+                        "edge security / WAF / bot protection may set strictly necessary technical security "
+                        "cookies (such as <code>__cf_bm</code> or <code>cf_clearance</code>) when required. "
+                        "We do not use advertising cookies, analytics beacons, or third-party tracking scripts."
                     ),
                 ),
             ]
@@ -708,7 +741,7 @@ def _build_page_content(
 def _render_legal_page(slug: PageSlug, lang: LangCode) -> str:
     contact_email = _get_contact_email()
     base_url = _get_public_base_url()
-    data_controller = _get_data_controller()
+    data_controller = _get_data_controller(lang)
     source_repo_url = _get_source_repo_url()
     content = _build_page_content(slug, lang, contact_email, base_url, data_controller, source_repo_url)
     nav: dict[str, str] = content["nav"]  # type: ignore[assignment]

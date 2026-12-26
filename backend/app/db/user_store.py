@@ -1505,6 +1505,28 @@ class UserStore:
                     }
                 )
 
+            s_cur = self._exec(
+                conn,
+                """
+                SELECT created_at, expires_at, user_agent
+                FROM sessions
+                WHERE user_id = ?
+                ORDER BY created_at DESC
+                """,
+                (user_id,),
+            )
+            sessions_out: list[dict[str, Any]] = []
+            for raw_sess in s_cur.fetchall():
+                sess = self._row_to_dict(raw_sess)
+                if sess:
+                    sessions_out.append(
+                        {
+                            "created_at": str(sess.get("created_at") or ""),
+                            "expires_at": str(sess.get("expires_at") or ""),
+                            "user_agent": str(sess.get("user_agent") or ""),
+                        }
+                    )
+
             return {
                 "profile": {
                     "id": str(user_row["id"]),
@@ -1526,5 +1548,6 @@ class UserStore:
                     "default_quarters": int(prefs_row["default_quarters"]),
                     "updated_at": str(prefs_row["updated_at"]),
                 },
+                "sessions": sessions_out,
                 "watchlists": watchlists_out,
             }

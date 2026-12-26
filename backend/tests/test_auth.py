@@ -11,6 +11,7 @@ import pytest
 from app.api.v1.auth import get_auth_service
 from app.config import settings
 from app.db.user_store import DuplicateEmailError, UserStore
+from app.api.v1.legal_pages import CURRENT_LEGAL_VERSION
 from app.main import app
 from app.middleware.security import reset_rate_limits
 from app.services.auth_service import AuthService, hash_password, verify_password
@@ -400,6 +401,9 @@ def test_account_export_delete_and_hardened_csrf(
         assert exp["preferences"]["lang"] == "tr"
         assert exp["preferences"]["theme"] == "dark"
         assert "password_hash" not in r_exp.text
+        assert "token_hash" not in r_exp.text
+        assert isinstance(exp.get("sessions"), list) and len(exp["sessions"]) >= 1
+        assert set(exp["sessions"][0].keys()) == {"created_at", "expires_at", "user_agent"}
         wl_tickers = [it["ticker"] for it in exp["watchlists"][0]["items"]]
         assert wl_tickers == ["NVDA", "AAPL"]
 
@@ -712,8 +716,11 @@ def test_oauth_passwordless_user_delete_and_set_password_flow(
         assert export_data["profile"]["email_verified"] is True
         assert export_data["profile"]["email_verified_at"]
         assert export_data["profile"]["terms_accepted_at"]
-        assert export_data["profile"]["legal_version"] == "2026-12-25"
+        assert export_data["profile"]["legal_version"] == CURRENT_LEGAL_VERSION
         assert "password_hash" not in str(export_data)
+        assert "token_hash" not in str(export_data)
+        assert isinstance(export_data.get("sessions"), list) and len(export_data["sessions"]) >= 1
+        assert set(export_data["sessions"][0].keys()) == {"created_at", "expires_at", "user_agent"}
 
         # Wrong or empty confirm_email rejected with 400
         assert client.post("/api/v1/auth/delete-account", json={"confirm_email": ""}).status_code == 400
@@ -817,7 +824,7 @@ def test_email_verification_lifecycle_and_non_blocking_registration(
         assert user["email_verified"] is False
         created_row = store.get_user_by_id(user["id"])
         assert created_row["terms_accepted_at"] is not None
-        assert created_row["legal_version"] == "2026-12-25"
+        assert created_row["legal_version"] == CURRENT_LEGAL_VERSION
 
         # Resend issues a fresh token (hashed in DB, never plaintext)
         r_resend = client.post("/api/v1/auth/resend-verification")

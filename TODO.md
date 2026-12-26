@@ -42,7 +42,7 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
 ## 4. Hukuki Uyum & Veri Lisansları
 - [x] **KVKK Madde 9 (canlı demo risk azaltımı):** `ENABLE_ACCOUNTS=0` bayrağı eklendi ve `render.yaml` üzerinde kapatıldı (canlıda kişisel veri toplanmaz, çerez set edilmez, `UserStore` açılmaz). *Not: İleride `ENABLE_ACCOUNTS=1` ile halka açık üyelik açılacaksa Cloudflare, Render, Neon, Google OAuth ve Resend/SMTP için Standart Sözleşme + 5 iş günü Kurum bildirimi veya TR sunucu geçişi gerekir.*
 - [ ] **Ticari/gelir aşamasında lisanslı piyasa verisi:** Abonelik, reklam veya ticari yeniden dağıtıma geçilmeden önce `yahoo_direct.py` / `yfinance` ve `nasdaq_direct.py` yerine lisanslı bir piyasa verisi sağlayıcısına (ör. Polygon, Databento, Tradier) geç.
-- [ ] **Veri Sorumlusu adı & ticari künye (`DATA_CONTROLLER_NAME`):** Şirket/ticari unvan kurulduğunda veya gerçek kişi adının public repoda sabit görünmesi istenmiyorsa `legal_pages.py`, `index.html` ve `i18n.js` varsayılanlarını güncelle; ticari faaliyette künye bilgilerini ekle.
+- [x] **Veri Sorumlusu adı & ticari künye (`DATA_CONTROLLER_NAME`):** Kişisel ad public repodan temizlendi (`legal_pages.py`, `index.html`, `i18n.js` varsayılanı nötr `"Colure Platform Operator"` / `"Colure Platform İşletmecisi"`). Canlı ortamda Render Dashboard → Environment üzerinden `DATA_CONTROLLER_NAME` tanımlayın; ticari faaliyette künye bilgilerini ekleyin.
 - [ ] **Watchlist e-posta uyarıları için ETK (6563) / İYS uyumu:** Bilanço bildirim e-postaları eklendiğinde açık `opt-in` onayı ve tek tık `unsubscribe` bağlantısı ekle; pazarlama/tanıtım içeriği olursa İYS yükümlülüğünü kontrol et.
 - [ ] **SPK / SEC sınırı (ürün ilkesi):** Yeni özelliklerde "Al / Sat / Tut" sinyali, hedef fiyat veya kişiselleştirilmiş yatırım tavsiyesi niteliğinde ifadeler kullanma.
 
@@ -52,4 +52,4 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
 - [x] **Yerel hukuki/repo değişikliklerini commit & push et:** `OFL-1.1.txt`, `THIRD_PARTY_LICENSES.md`, `CODE_OF_CONDUCT.md`, `.github/dependabot.yml`, Issue/PR şablonları ve AGPL-3.0 / KVKK güncellemelerini GitHub'a gönder; push sonrası CI (`ruff`, `cargo clippy`, `node --check`) yeşil olduğunu doğrula.
 - [x] **Git tag & GitHub Release yayınla:** `v3.0.0` sonrasında biriken değişiklikler için `v3.2.1` tag ve Release oluştur.
 - [x] **Eski branch ve worktree temizliği:** `main`'e merge edilmiş uzak `feat/backend-mvp` ve `feat/rust-engine` branch'lerini ve yereldeki 3 eski `swarm-*` worktree'yi temizle.
-- [ ] **`main` branch protection & CodeQL:** GitHub ayarlarından `main` için CI zorunlu branch koruması ve CodeQL code scanning etkinleştir.
+- [x] **`main` branch protection & CodeQL:** `main` branch protection aktif (4 CI check zorunlu, force-push/silme kapalı, `strict` güncel dal şartı ve `delete_branch_on_merge`), `.github/workflows/codeql.yml` eklendi ve Dependabot security updates yapılandırıldı.

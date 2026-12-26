@@ -1,7 +1,7 @@
 /* Colure — Legal, Privacy (KVKK/GDPR), Cookies Modal & Registration Consent Guard */
 
 import { getLang, t } from "./i18n.js";
-import { $ } from "./state.js";
+import { $, state } from "./state.js";
 
 const VALID_LEGAL_TABS = new Set(["terms", "privacy", "cookies"]);
 let activeLegalTab = "terms";
@@ -39,9 +39,63 @@ export function isLegalModalOpen() {
   return Boolean(modal && !modal.classList.contains("hidden"));
 }
 
+function setText(id, text) {
+  const el = $(id);
+  if (el) el.textContent = text;
+}
+
+export function syncLegalModalContent() {
+  const modal = $("legal-modal");
+  if (!modal) return;
+
+  const accountsEnabled = state.authLoaded
+    ? Boolean(state.accountsEnabled)
+    : modal.dataset.accountsEnabled !== "0";
+  const controller = (modal.dataset.controllerName || "").trim() || t("legal.default_controller");
+  const email = (modal.dataset.contactEmail || "").trim() || "contact@colureterminal.com";
+
+  setText("legal-privacy-h0", t("legal.privacy_h0"));
+  setText("legal-privacy-p0", t("legal.privacy_p0", { controller, email }));
+
+  const transferSec = $("legal-privacy-sec-transfer");
+  if (!accountsEnabled) {
+    setText("legal-privacy-h1", t("legal.privacy_guest_h1"));
+    setText("legal-privacy-p1", t("legal.privacy_guest_p1"));
+    setText("legal-privacy-h2", t("legal.privacy_guest_h2"));
+    setText("legal-privacy-p2", t("legal.privacy_guest_p2"));
+    if (transferSec) transferSec.classList.add("hidden");
+    setText("legal-privacy-h3", t("legal.privacy_guest_h3"));
+    setText("legal-privacy-p3", t("legal.privacy_guest_p3", { email }));
+
+    setText("legal-cookies-h1", t("legal.cookies_guest_h1"));
+    setText("legal-cookies-p1", t("legal.cookies_guest_p1"));
+  } else {
+    setText("legal-privacy-h1", t("legal.privacy_h1"));
+    setText("legal-privacy-p1", t("legal.privacy_p1"));
+    setText("legal-privacy-h2", t("legal.privacy_h2"));
+    setText("legal-privacy-p2", t("legal.privacy_p2"));
+    if (transferSec) transferSec.classList.remove("hidden");
+    setText("legal-privacy-h4", t("legal.privacy_h4"));
+    setText("legal-privacy-p4", t("legal.privacy_p4"));
+    setText("legal-privacy-h3", t("legal.privacy_h3"));
+    setText("legal-privacy-p3", t("legal.privacy_p3", { email }));
+
+    setText("legal-cookies-h1", t("legal.cookies_h1"));
+    setText("legal-cookies-p1", t("legal.cookies_p1"));
+  }
+
+  setText("legal-cookies-h2", t("legal.cookies_h2"));
+  setText("legal-cookies-p2", t("legal.cookies_p2"));
+  setText("legal-cookies-h3", t("legal.cookies_h3"));
+  setText("legal-cookies-p3", t("legal.cookies_p3"));
+
+  syncStandaloneLegalLink(activeLegalTab);
+}
+
 export function openLegalModal(tab = "terms") {
   const modal = $("legal-modal");
   if (!modal) return;
+  syncLegalModalContent();
   setLegalTab(tab);
   modal.classList.remove("hidden");
   $("legal-modal-close-btn")?.focus();
@@ -122,10 +176,11 @@ export function initLegalModal() {
 
   document.querySelectorAll("#lang-toggle .lang-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      setTimeout(() => syncStandaloneLegalLink(activeLegalTab), 0);
+      setTimeout(() => syncLegalModalContent(), 0);
     });
   });
 
   initRegistrationConsentGuard();
+  syncLegalModalContent();
   setLegalTab(activeLegalTab);
 }
