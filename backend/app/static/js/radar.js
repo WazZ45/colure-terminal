@@ -1,6 +1,7 @@
 /* Catalyst Radar — Daily Options Pricing Anomalies, Streaks, Macro Pulse & Post-Earnings Scorecard */
 
 import { syncTopbarCardActions } from "./cards.js";
+import { markApiOnline } from "./health.js";
 import { t, tGapBehavior, tSector } from "./i18n.js";
 import { loadMacroReport, loadMacroUpcoming, syncMacroControls } from "./macro.js";
 import { navigateToTab, openEarningsTicker } from "./nav.js";
@@ -157,6 +158,7 @@ export async function loadRadar(force = false, { silent = false } = {}) {
     if (!resp.ok) {
       throw new Error(`HTTP ${resp.status}`);
     }
+    markApiOnline();
     const data = await resp.json();
     state.radarLoading = false;
     state.radarData = data;

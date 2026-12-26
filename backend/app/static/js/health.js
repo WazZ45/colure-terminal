@@ -86,6 +86,10 @@ export function renderMarketStatusClock() {
 let healthRetryTimer = null;
 
 export function markApiOnline() {
+  if (healthRetryTimer) {
+    clearTimeout(healthRetryTimer);
+    healthRetryTimer = null;
+  }
   if (!apiHealthState.online) {
     apiHealthState.online = true;
     renderMarketStatusClock();
@@ -108,13 +112,27 @@ export async function checkHealth(retriesLeft = 2) {
       healthRetryTimer = null;
     }
   } catch {
-    apiHealthState = { online: false, version: "", rustEngine: false };
-    if (retriesLeft > 0 && !healthRetryTimer) {
-      healthRetryTimer = setTimeout(() => {
-        healthRetryTimer = null;
-        checkHealth(retriesLeft - 1);
-      }, 4000);
+    if (retriesLeft > 0) {
+      if (!healthRetryTimer) {
+        healthRetryTimer = setTimeout(() => {
+          healthRetryTimer = null;
+          checkHealth(retriesLeft - 1);
+        }, 3000);
+      }
+      return;
     }
+    apiHealthState = { online: false, version: "", rustEngine: false };
   }
   renderMarketStatusClock();
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => checkHealth(1));
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !apiHealthState.online) {
+        checkHealth(1);
+      }
+    });
+  }
 }

@@ -793,7 +793,7 @@ function init() {
   initProMetricsToggle();
   checkHealth();
   setInterval(renderMarketStatusClock, 15000);
-  setInterval(() => checkHealth(0), 60000);
+  setInterval(() => checkHealth(1), 60000);
   const initialState = parseUrlState(window.location.search, window.location.pathname);
   applyUrlState(initialState, { historyMode: "replace" });
 }

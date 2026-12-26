@@ -815,3 +815,19 @@ def test_root_icons_and_head_root_routes() -> None:
     r_head = client.head("/")
     assert r_head.status_code == 200
     assert "cf-ipcountry" in r_head.headers.get("vary", "").lower()
+
+
+def test_health_status_radar_and_retry_regression() -> None:
+    radar_src = (STATIC_DIR / "js" / "radar.js").read_text(encoding="utf-8")
+    health_src = (STATIC_DIR / "js" / "health.js").read_text(encoding="utf-8")
+    app_src = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+
+    assert 'import { markApiOnline } from "./health.js";' in radar_src
+    assert "markApiOnline();" in radar_src
+
+    assert "if (retriesLeft > 0)" in health_src
+    assert "window.addEventListener(\"online\"" in health_src
+    assert "visibilitychange" in health_src
+
+    assert "checkHealth(1)" in app_src
+    assert "checkHealth(0)" not in app_src
