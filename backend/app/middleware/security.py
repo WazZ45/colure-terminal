@@ -320,7 +320,7 @@ class RateLimitMiddleware:
     - Earnings detail & calendar exports (`/api/v1/earnings/{ticker}`): default 60 req / 60s
     - SEC fundamentals (`/api/v1/fundamentals/{ticker}`): default 40 req / 60s
     - Macro event studies (`/api/v1/macro/{event_type}`): default 60 req / 60s
-    - Proxied company logos (`/api/v1/logo/{ticker}`): default 90 req / 60s
+    - Proxied company logos (`/api/v1/logo/{ticker}`): default 300 req / 60s
 
     Normal cached aggregate reads (`/api/v1/radar`, `/upcoming`, `/calendar`, `/screener`,
     `/search`), `/`, `/health`, and `/static/*` bypass rate limiting.
@@ -336,7 +336,7 @@ class RateLimitMiddleware:
         earnings_limit: int = 60,
         fundamentals_limit: int = 40,
         macro_limit: int = 60,
-        logo_limit: int = 90,
+        logo_limit: int = 300,
         window_seconds: float = 60.0,
         max_entries: int = 4096,
         limiter: InMemorySlidingWindowLimiter | None = None,

@@ -15,7 +15,80 @@ export function escapeHtml(value) {
 
 export function logoUrl(ticker) {
   const sym = String(ticker || "").trim().toUpperCase();
-  return sym ? `/api/v1/logo/${encodeURIComponent(sym)}` : "";
+  return sym ? `/api/v1/logo/${encodeURIComponent(sym)}?v=2` : "";
+}
+
+const LOGO_FALLBACK_PALETTE = [
+  ["#0EA5E9", "#E0F2FE"],
+  ["#10B981", "#D1FAE5"],
+  ["#6366F1", "#E0E7FF"],
+  ["#F59E0B", "#FEF3C7"],
+  ["#EC4899", "#FCE7F3"],
+  ["#14B8A6", "#CCFBF1"],
+  ["#8B5CF6", "#EDE9FE"],
+  ["#F97316", "#FFEDD5"],
+];
+
+function escapeXml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+export function buildLogoFallbackDataUri(ticker) {
+  const sym = String(ticker || "").trim().toUpperCase() || "?";
+  let hash = 0;
+  for (let i = 0; i < sym.length; i++) {
+    hash = (hash * 31 + sym.charCodeAt(i)) >>> 0;
+  }
+  const [fg, bg] = LOGO_FALLBACK_PALETTE[hash % LOGO_FALLBACK_PALETTE.length];
+  const label = escapeXml(sym.slice(0, 4));
+  const fontSize = sym.length <= 2 ? 24 : sym.length === 3 ? 19 : 15;
+  const svg =
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">` +
+    `<rect width="64" height="64" rx="14" fill="${bg}"/>` +
+    `<text x="32" y="38" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" ` +
+    `font-size="${fontSize}" font-weight="800" fill="${fg}">${label}</text></svg>`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+}
+
+let logoFallbackBound = false;
+
+export function initLogoFallbackHandler() {
+  if (logoFallbackBound) return;
+  logoFallbackBound = true;
+  document.addEventListener(
+    "error",
+    (evt) => {
+      const target = evt.target;
+      if (!target || target.tagName !== "IMG") return;
+      const rawSrc = target.getAttribute("src") || "";
+      const isLogoClass = /\bticker-logo-(xs|sm|md|lg)\b/.test(target.className || "");
+      const match = rawSrc.match(/^\/api\/v1\/logo\/([^/?#]+)/i);
+      if (!isLogoClass && !match) return;
+      const sym = decodeURIComponent((match && match[1]) || target.getAttribute("alt") || "").trim().toUpperCase();
+      if (!sym) return;
+
+      const state = target.dataset.logoRetry || "";
+      if (state === "done") return;
+      if (state !== "1") {
+        target.dataset.logoRetry = "1";
+        target.dataset.logoOrigSym = sym;
+        setTimeout(() => {
+          if (!target.isConnected || target.dataset.logoRetry !== "1") return;
+          if ((target.dataset.logoOrigSym || "") !== sym) return;
+          target.src = `/api/v1/logo/${encodeURIComponent(sym)}?v=2&r=1`;
+        }, 1200);
+        return;
+      }
+      target.dataset.logoRetry = "done";
+      target.src = buildLogoFallbackDataUri(sym);
+    },
+    true
+  );
 }
 
 const COMPANY_LOWER_WORDS = new Set(["of", "and", "the", "in", "for", "de", "du", "la", "van", "von"]);

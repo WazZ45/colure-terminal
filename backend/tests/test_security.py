@@ -449,9 +449,9 @@ def test_robots_txt_svg_logo_sandbox_and_delete_rate_limit(monkeypatch: pytest.M
     assert client.post("/api/v1/auth/delete-account", json={"password": "x"}).status_code == 404
     reset_rate_limits()
     ip_hdr = {"X-Forwarded-For": "198.51.100.244"}
-    for _ in range(90):
+    for _ in range(300):
         r = client.get("/api/v1/logo/ZZZZ", headers=ip_hdr)
         assert r.status_code == 200
-    r91 = client.get("/api/v1/logo/ZZZZ", headers=ip_hdr)
-    assert r91.status_code == 429
-    assert int(r91.headers["retry-after"]) >= 1
+    r301 = client.get("/api/v1/logo/ZZZZ", headers=ip_hdr)
+    assert r301.status_code == 429
+    assert int(r301.headers["retry-after"]) >= 1

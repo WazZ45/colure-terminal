@@ -494,6 +494,8 @@ export function renderEarningsReport(report) {
   $("hero-ticker").textContent = report.ticker;
   const heroLogoEl = $("hero-logo-img");
   if (heroLogoEl) {
+    delete heroLogoEl.dataset.logoRetry;
+    delete heroLogoEl.dataset.logoOrigSym;
     heroLogoEl.src = logoUrl(report.ticker);
     heroLogoEl.alt = report.ticker;
     heroLogoEl.classList.remove("hidden");

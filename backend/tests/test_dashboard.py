@@ -1278,7 +1278,8 @@ def test_company_logo_proxy_validation_and_svg_fallback(monkeypatch: pytest.Monk
     assert r_svg.status_code == 200
     assert r_svg.headers["content-type"].startswith("image/svg+xml")
     assert b"NVDA" in r_svg.content
-    assert "max-age=604800" in r_svg.headers.get("cache-control", "")
+    assert "max-age=300" in r_svg.headers.get("cache-control", "")
+    assert "sandbox" in r_svg.headers.get("content-security-policy", "")
 
     logos_api._clear_logo_cache()
     monkeypatch.setattr(logos_api, "_fetch_upstream_logo_png", lambda _sym: FAKE_PNG_BYTES)
@@ -1286,6 +1287,58 @@ def test_company_logo_proxy_validation_and_svg_fallback(monkeypatch: pytest.Monk
     assert r_png.status_code == 200
     assert r_png.headers["content-type"] == "image/png"
     assert r_png.content == FAKE_PNG_BYTES
+    assert "max-age=604800" in r_png.headers.get("cache-control", "")
+
+
+def test_logo_visibility_normalization_and_frontend_fallback() -> None:
+    """Verify white-on-transparent logos get a dark slate backdrop and frontend fallback is wired."""
+    import io
+    from PIL import Image, ImageDraw
+    import app.api.v1.logos as logos_api
+
+    def _to_png(im: Image.Image) -> bytes:
+        buf = io.BytesIO()
+        im.save(buf, format="PNG")
+        return buf.getvalue()
+
+    # 1. White-on-transparent logo (e.g., Boeing BA FMP asset) -> normalized_dark
+    white_im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    ImageDraw.Draw(white_im).rectangle([12, 12, 52, 52], fill=(255, 255, 255, 255))
+    status_w, norm_bytes = logos_api._classify_and_normalize_png(_to_png(white_im))
+    assert status_w == "normalized_dark"
+    with Image.open(io.BytesIO(norm_bytes)) as norm_im:
+        comp = Image.alpha_composite(
+            Image.new("RGBA", norm_im.size, (255, 255, 255, 255)),
+            norm_im.convert("RGBA"),
+        ).convert("RGB")
+        px = comp.tobytes()
+        dark_pixels = sum(
+            1
+            for i in range(0, len(px), 3)
+            if (0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2]) < 100
+        )
+        assert dark_pixels > 0
+
+    # 2. Normal colored logo -> visible unchanged
+    color_im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    ImageDraw.Draw(color_im).rectangle([12, 12, 52, 52], fill=(220, 38, 38, 255))
+    color_png = _to_png(color_im)
+    status_c, out_c = logos_api._classify_and_normalize_png(color_png)
+    assert status_c == "visible"
+    assert out_c == color_png
+
+    # 3. Empty transparent logo -> empty
+    empty_im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    status_e, _ = logos_api._classify_and_normalize_png(_to_png(empty_im))
+    assert status_e == "empty"
+
+    # 4. Frontend cache-busting and error fallback wiring
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    utils_js = (static_dir / "js" / "utils.js").read_text(encoding="utf-8")
+    app_js = (static_dir / "app.js").read_text(encoding="utf-8")
+    assert "?v=2" in utils_js
+    assert "export function initLogoFallbackHandler(" in utils_js
+    assert "initLogoFallbackHandler();" in app_js
 
 
 def test_market_wide_earnings_calendar_parser_and_endpoint(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
