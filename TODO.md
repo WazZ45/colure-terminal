@@ -17,6 +17,7 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
 
 ## 2. Yeni Özellikler & Büyüme
 - [ ] **İki hisseyi yan yana kıyaslama (`NVDA vs AMD`):** Implied move, tarihsel gerçekleşen hareket, gap davranışı ve EPS beat oranını tek ekranda karşılaştır.
+- [ ] **Senaryo simülatörünü geliştir:** Mevcut IV crush & straddle simülatörünü (`backend/app/static/js/simulator.js`) daha kapsamlı senaryo ve görselleştirme özellikleriyle geliştir.
 - [x] **Mobil PWA desteği:** `manifest.webmanifest` + `/sw.js` + `apple-touch-icon` eklendi; telefondan "Ana Ekrana Ekle" deneyimi iyileştirildi.
 
 ---

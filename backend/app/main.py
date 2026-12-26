@@ -449,6 +449,23 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
             headers={"ETag": etag, "Cache-Control": cache_ctrl, "Vary": "Accept-Encoding"},
         )
 
+    @instance.api_route("/favicon.ico", methods=["GET", "HEAD"], include_in_schema=False)
+    def serve_favicon() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "icons" / "favicon.ico",
+            media_type="image/x-icon",
+            headers={"Cache-Control": "public, max-age=86400, s-maxage=604800"},
+        )
+
+    @instance.api_route("/apple-touch-icon.png", methods=["GET", "HEAD"], include_in_schema=False)
+    @instance.api_route("/apple-touch-icon-precomposed.png", methods=["GET", "HEAD"], include_in_schema=False)
+    def serve_apple_touch_icon() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "icons" / "apple-touch-icon.png",
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400, s-maxage=604800"},
+        )
+
     @instance.get("/manifest.webmanifest", include_in_schema=False)
     def serve_webmanifest() -> FileResponse:
         return FileResponse(
@@ -469,6 +486,13 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
         )
 
     instance.mount("/static", RevalidatingStaticFiles(directory=str(STATIC_DIR)), name="static")
+
+    @instance.head("/", include_in_schema=False)
+    def serve_dashboard_head() -> Response:
+        return Response(
+            status_code=200,
+            headers={"Cache-Control": "no-cache", "Vary": "CF-IPCountry"},
+        )
 
     @instance.get("/", include_in_schema=False)
     def serve_dashboard(

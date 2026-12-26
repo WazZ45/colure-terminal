@@ -792,3 +792,26 @@ def test_i18n_js_geo_lang_and_navigator_fallback_present() -> None:
     idx_geo = i18n_src.index("dataset?.geoLang")
     idx_nav = i18n_src.index("navigator.language")
     assert idx_url < idx_ls < idx_geo < idx_nav
+
+
+def test_root_icons_and_head_root_routes() -> None:
+    from app.main import app
+
+    client = TestClient(app)
+
+    for method in ("GET", "HEAD"):
+        r_fav = client.request(method, "/favicon.ico", headers={"Accept-Encoding": "gzip"})
+        assert r_fav.status_code == 200
+        assert r_fav.headers.get("content-type", "").startswith("image/x-icon")
+        assert "public" in r_fav.headers.get("cache-control", "")
+        assert "content-encoding" not in {k.lower() for k in r_fav.headers}
+
+        for path in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):
+            r_icon = client.request(method, path, headers={"Accept-Encoding": "gzip"})
+            assert r_icon.status_code == 200
+            assert r_icon.headers.get("content-type", "").startswith("image/png")
+            assert "content-encoding" not in {k.lower() for k in r_icon.headers}
+
+    r_head = client.head("/")
+    assert r_head.status_code == 200
+    assert "cf-ipcountry" in r_head.headers.get("vary", "").lower()
