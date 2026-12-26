@@ -468,8 +468,13 @@ def create_app(*, disable_docs: bool | None = None) -> FastAPI:
             media_type="text/plain",
         )
 
+    @instance.head("/health", include_in_schema=False)
+    def health_check_head() -> Response:
+        return Response(status_code=200, headers={"Cache-Control": "no-store"})
+
     @instance.get("/health", response_model=HealthResponse, tags=["System"])
-    def health_check() -> HealthResponse:
+    def health_check(response: Response) -> HealthResponse:
+        response.headers["Cache-Control"] = "no-store"
         warmup = get_warmup_status()
         cache_remote = False
         cache_hit_rate: float | None = None
