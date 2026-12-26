@@ -146,10 +146,10 @@ def build_editorial_hook(
     implied_clause = f" — options price ±{display_implied:.1f}%" if display_implied is not None else ""
 
     if val_tag == "Rich" and display_implied is not None and avg_real is not None:
-        return f"Options priced Rich at ±{display_implied:.1f}% vs ±{float(avg_real):.1f}% historical avg move"
+        return f"Implied move above history at ±{display_implied:.1f}% vs ±{float(avg_real):.1f}% historical avg"
 
     if val_tag == "Cheap" and display_implied is not None and avg_real is not None:
-        return f"Options priced Cheap at ±{display_implied:.1f}% vs ±{float(avg_real):.1f}% historical avg move"
+        return f"Implied move below history at ±{display_implied:.1f}% vs ±{float(avg_real):.1f}% historical avg"
 
     if beat_rate is not None and float(beat_rate) >= 85.0 and gap_dn_n >= max(5, int(n * 0.65)):
         return f"{float(beat_rate):.0f}% EPS beat rate, yet {gap_dn_n} of {n} gapped down{implied_clause}"
@@ -327,6 +327,11 @@ def render_card_html(report: Mapping[str, Any] | Any) -> str:
     straddle_pct = opt.get("straddle_pct")
     post_iv = opt.get("post_earnings_atm_iv")
     val_tag = str(opt.get("valuation_vs_history") or "N/A")
+    val_display = {
+        "Rich": "Above Avg",
+        "Cheap": "Below Avg",
+        "Fair": "In Line",
+    }.get(val_tag, val_tag)
 
     val_class = {
         "Rich": "tag-rich",
@@ -911,7 +916,7 @@ def render_card_html(report: Mapping[str, Any] | Any) -> str:
         <div class="implied-hero">
           <div class="ih-top">
             <span class="ih-label">{implied_label}</span>
-            <span class="tag {val_class}">{html.escape(val_tag)}</span>
+            <span class="tag {val_class}">{html.escape(val_display)}</span>
           </div>
           <div class="ih-value mono">{implied_display_str}</div>
           <div class="ih-sub mono">{html.escape(iv_sub)}</div>

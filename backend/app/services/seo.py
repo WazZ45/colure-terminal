@@ -160,10 +160,10 @@ def build_seo_context(
 
     if norm_tab == "radar":
         canonical = f"{clean_base}/radar"
-        title = "Catalyst Radar — Options Pricing Anomalies & Earnings Scorecard — Colure"
+        title = "Catalyst Radar — Implied vs. Historical Volatility & Earnings Scorecard — Colure"
         desc = (
-            "Daily US equity catalyst radar highlighting overpriced (Rich) and underpriced (Cheap) "
-            "earnings options, behavioral streaks, next macro VIX regime pulse, and recent expected-vs-actual scorecard."
+            "Daily US equity catalyst radar comparing options-implied moves above and below "
+            "historical averages, behavioral streaks, next macro VIX regime pulse, and recent expected-vs-actual scorecard."
         )
         return SeoPageMeta(
             title=title,
@@ -178,7 +178,7 @@ def build_seo_context(
                 page_url=canonical,
                 name="Colure Catalyst Radar & Earnings Scorecard",
                 description=desc,
-                keywords=["catalyst radar", "options implied move", "rich cheap options", "earnings scorecard", "Colure"],
+                keywords=["catalyst radar", "options implied move", "implied vs realized volatility", "earnings scorecard", "Colure"],
             ),
         )
 

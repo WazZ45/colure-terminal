@@ -421,6 +421,7 @@
   padding: 1px 5px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
+  white-space: nowrap;
 }
 
 .val-rich {

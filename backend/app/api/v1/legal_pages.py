@@ -109,8 +109,8 @@ def _build_page_content(
                         "Yatırım Tavsiyesi Değildir (SPK / SEC Uyarısı)",
                         (
                             "Colure; geçmiş bilanço tepkileri, makroekonomik olay çalışmaları, "
-                            "beklenen/gerçekleşen hareket oranları (<em>Pahalı / Adil / Ucuz</em> — "
-                            "<em>Rich / Fair / Cheap</em>) ve teorik Black-Scholes opsiyon modellerini yalnızca "
+                            "beklenen/gerçekleşen hareket oranları (<em>Ort. Üstü / Ortalama / Ort. Altı</em> — "
+                            "<em>Above Avg / In Line / Below Avg</em>) ve teorik Black-Scholes opsiyon modellerini yalnızca "
                             "ücretsiz, tarihsel, istatistiksel ve eğitimsel araştırma aracı olarak sunar. "
                             "Bu sitede yer alan hiçbir içerik, Sermaye Piyasası Kurulu (SPK) mevzuatı veya "
                             "ABD Menkul Kıymetler ve Borsa Komisyonu (SEC) düzenlemeleri kapsamında yatırım "
@@ -321,7 +321,7 @@ def _build_page_content(
                     "No Investment Advice (SEC / SPK Disclaimer)",
                     (
                         "Colure provides historical earnings statistics, macroeconomic event studies, "
-                        "implied vs. realized move ratios (<em>Rich / Fair / Cheap</em>), and theoretical "
+                        "implied vs. realized move ratios (<em>Above Avg / In Line / Below Avg</em>), and theoretical "
                         "Black-Scholes options models strictly as free, purely historical and statistical "
                         "informational and educational research tools. Nothing on this site constitutes "
                         "investment, legal, or tax advice, nor a recommendation to buy, sell, or hold any "

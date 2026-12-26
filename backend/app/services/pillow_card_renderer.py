@@ -774,11 +774,11 @@ def render_earnings_card_png_pillow(
         if avg_real_f is not None and avg_real_f > 0:
             prem = ((display_implied_f - avg_real_f) / avg_real_f) * 100.0
             if val_tag == "Rich":
-                m1_sub, m1_sub_col = f"Rich vs. history ({prem:+.0f}%)", pal["neg"]
+                m1_sub, m1_sub_col = f"Above hist. avg ({prem:+.0f}%)", pal["neg"]
             elif val_tag == "Cheap":
-                m1_sub, m1_sub_col = f"Cheap vs. history ({prem:+.0f}%)", pal["pos"]
+                m1_sub, m1_sub_col = f"Below hist. avg ({prem:+.0f}%)", pal["pos"]
             else:
-                m1_sub, m1_sub_col = f"Fair vs. history ({prem:+.0f}%)", pal["muted"]
+                m1_sub, m1_sub_col = f"In line w/ history ({prem:+.0f}%)", pal["muted"]
         else:
             m1_sub, m1_sub_col = "Options-implied earnings move", pal["muted"]
     else:
@@ -1330,7 +1330,7 @@ def render_radar_card_png_pillow(
     else:
         macro_line = "No upcoming major macro releases in current window"
 
-    right_summary_parts = [f"Rich {rich_count}", f"Cheap {cheap_count}"]
+    right_summary_parts = [f"Above Avg {rich_count}", f"Below Avg {cheap_count}"]
     if avg_move_ratio is not None:
         right_summary_parts.append(f"Scorecard {float(avg_move_ratio):.2f}×")
     right_summary = "  ·  ".join(right_summary_parts)
@@ -1376,9 +1376,9 @@ def render_radar_card_png_pillow(
 
         if not items:
             empty_msg = (
-                "No overpriced options in current window"
+                "No above-average implied moves in current window"
                 if is_rich
-                else "No underpriced options in current window"
+                else "No below-average implied moves in current window"
             )
             _draw_text_vcenter(draw, (x1 + x2) / 2.0, 760, empty_msg, _get_font("sans_reg", 24), pal["muted"], anchor_x="m")
             return
@@ -1427,8 +1427,8 @@ def render_radar_card_png_pillow(
             prem = float(it.get("premium_pct") or 0.0)
             _draw_text_vcenter(draw, x2, ry_mid, f"{prem:+.0f}%", _get_font("mono_bold", 32), accent, anchor_x="r")
 
-    _draw_editorial_col(pad_x, mid_x - 48, "Overpriced Options (Rich)", rich_count, rich_items, is_rich=True)
-    _draw_editorial_col(mid_x + 48, content_right, "Underpriced Options (Cheap)", cheap_count, cheap_items, is_rich=False)
+    _draw_editorial_col(pad_x, mid_x - 48, "Implied Above Hist. Avg", rich_count, rich_items, is_rich=True)
+    _draw_editorial_col(mid_x + 48, content_right, "Implied Below Hist. Avg", cheap_count, cheap_items, is_rich=False)
 
     # --- 4. Quiet Editorial Footer ---
     _draw_editorial_footer(

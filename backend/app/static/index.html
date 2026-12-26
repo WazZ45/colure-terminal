@@ -151,7 +151,7 @@
 
         <div id="radar-empty" class="radar-empty-panel hidden">
           <h2 class="panel-title" data-i18n="radar.empty_title">Radar cache is warming up</h2>
-          <p class="radar-sub" data-i18n="radar.empty_desc">Open any ticker or browse the Screener to populate live earnings studies and options anomalies.</p>
+          <p class="radar-sub" data-i18n="radar.empty_desc">Open any ticker or browse the Screener to populate earnings studies and implied move comparisons.</p>
           <button type="button" id="radar-goto-screener-btn" class="radar-btn" data-i18n="radar.empty_cta">Open Screener</button>
         </div>
 
@@ -163,9 +163,9 @@
               <span id="radar-kpi-upcoming-sub" class="radar-kpi-sub">—</span>
             </div>
             <div class="radar-kpi-card">
-              <span class="radar-kpi-lbl" data-i18n="radar.kpi_split">Rich / Cheap Split</span>
+              <span class="radar-kpi-lbl" data-i18n="radar.kpi_split">Above / Below Avg</span>
               <span id="radar-kpi-split" class="radar-kpi-val mono">—</span>
-              <span id="radar-kpi-split-sub" class="radar-kpi-sub" data-i18n="radar.kpi_split_sub">Overpriced vs underpriced</span>
+              <span id="radar-kpi-split-sub" class="radar-kpi-sub" data-i18n="radar.kpi_split_sub">Implied vs. historical avg</span>
             </div>
             <div class="radar-kpi-card">
               <span class="radar-kpi-lbl" data-i18n="radar.kpi_ratio">Avg Move / Expected</span>
@@ -184,22 +184,22 @@
           <div id="radar-window-fallback-note" class="radar-fallback-banner hidden"></div>
 
           <div id="radar-anomalies-grid" class="radar-anomalies-grid">
-            <section id="radar-rich-panel" class="radar-panel" aria-label="Overpriced Options">
+            <section id="radar-rich-panel" class="radar-panel" aria-label="Implied Above Historical Average">
               <div class="radar-panel-head">
                 <div class="radar-panel-title-group">
-                  <h2 class="panel-title" data-i18n="radar.rich_title">Overpriced Options</h2>
-                  <span class="radar-panel-sub" data-i18n="radar.rich_sub">Implied move above historical average</span>
+                  <h2 class="panel-title" data-i18n="radar.rich_title">Above Historical Avg</h2>
+                  <span class="radar-panel-sub" data-i18n="radar.rich_sub">Implied move ≥ 1.15× historical average</span>
                 </div>
                 <span id="radar-rich-count" class="radar-panel-count mono"></span>
               </div>
               <div id="radar-rich-list" class="radar-edge-list"></div>
             </section>
 
-            <section id="radar-cheap-panel" class="radar-panel" aria-label="Underpriced Options">
+            <section id="radar-cheap-panel" class="radar-panel" aria-label="Implied Below Historical Average">
               <div class="radar-panel-head">
                 <div class="radar-panel-title-group">
-                  <h2 class="panel-title" data-i18n="radar.cheap_title">Underpriced Options</h2>
-                  <span class="radar-panel-sub" data-i18n="radar.cheap_sub">Implied move below historical average</span>
+                  <h2 class="panel-title" data-i18n="radar.cheap_title">Below Historical Avg</h2>
+                  <span class="radar-panel-sub" data-i18n="radar.cheap_sub">Implied move ≤ 0.85× historical average</span>
                 </div>
                 <span id="radar-cheap-count" class="radar-panel-count mono"></span>
               </div>
@@ -621,7 +621,7 @@
               aria-controls="pro-metrics-grid"
             >
               <span class="pro-strip-badge mono" data-i18n="earnings.pro.badge">PRO QUANT</span>
-              <span id="pro-strip-preview" class="pro-strip-preview mono">Loading behavioral signals...</span>
+              <span id="pro-strip-preview" class="pro-strip-preview mono">Loading historical metrics...</span>
               <span class="pro-strip-action">
                 <span id="pro-metrics-toggle-label">Details</span>
                 <svg class="pro-chevron" width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true">
@@ -1356,12 +1356,12 @@
               <button type="button" class="seg-btn active" data-filter="all" data-i18n="screener.filter.all">All</button>
               <button type="button" class="seg-btn" data-filter="mega_cap" data-i18n="screener.filter.mega_cap">Mega Cap</button>
               <button type="button" class="seg-btn" data-filter="high_growth" data-i18n="screener.filter.high_growth">High Growth</button>
-              <button type="button" class="seg-btn" data-filter="value_pe" data-i18n="screener.filter.value_pe">Value P/E</button>
+              <button type="button" class="seg-btn" data-filter="value_pe" data-i18n="screener.filter.value_pe">Low P/E</button>
               <button type="button" class="seg-btn" data-filter="high_margin" data-i18n="screener.filter.high_margin">High Margin</button>
               <button type="button" class="seg-btn" data-filter="upcoming_14d" data-i18n="screener.filter.upcoming_14d">Next 14D</button>
-              <button type="button" class="seg-btn" data-filter="rich" data-i18n="screener.filter.rich">Rich</button>
-              <button type="button" class="seg-btn" data-filter="fair" data-i18n="screener.filter.fair">Fair</button>
-              <button type="button" class="seg-btn" data-filter="cheap" data-i18n="screener.filter.cheap">Cheap</button>
+              <button type="button" class="seg-btn" data-filter="rich" data-i18n="screener.filter.rich">Above Avg</button>
+              <button type="button" class="seg-btn" data-filter="fair" data-i18n="screener.filter.fair">In Line</button>
+              <button type="button" class="seg-btn" data-filter="cheap" data-i18n="screener.filter.cheap">Below Avg</button>
               <button type="button" class="seg-btn" data-filter="momentum" data-i18n="screener.filter.momentum">Momentum</button>
               <button type="button" class="seg-btn" data-filter="mean-rev" data-i18n="screener.filter.mean_rev">Mean-Rev</button>
             </div>
@@ -1607,12 +1607,12 @@
                 </label>
 
                 <label class="screener-facet" data-cat="catalyst">
-                  <span class="screener-facet-lbl" data-i18n="screener.facet.valuation">Options Val</span>
-                  <select id="screener-valuation-filter" class="screener-facet-select" aria-label="Filter by options valuation vs history">
+                  <span class="screener-facet-lbl" data-i18n="screener.facet.valuation">Implied vs Avg</span>
+                  <select id="screener-valuation-filter" class="screener-facet-select" aria-label="Filter by implied move vs historical average">
                     <option value="" data-i18n="screener.opt.any">Any</option>
-                    <option value="rich" data-i18n="screener.filter.rich">Rich</option>
-                    <option value="fair" data-i18n="screener.filter.fair">Fair</option>
-                    <option value="cheap" data-i18n="screener.filter.cheap">Cheap</option>
+                    <option value="rich" data-i18n="screener.filter.rich">Above Avg</option>
+                    <option value="fair" data-i18n="screener.filter.fair">In Line</option>
+                    <option value="cheap" data-i18n="screener.filter.cheap">Below Avg</option>
                   </select>
                 </label>
 
@@ -1716,7 +1716,7 @@
                   <th class="sortable" data-sort="days_until_earnings" data-i18n-lead="screener.col.next_earn" tabindex="0" aria-sort="none">NEXT EARN<span class="sort-ind mono" aria-hidden="true"></span></th>
                   <th class="sortable num" data-sort="implied_move_pct" data-i18n-lead="screener.col.implied" tabindex="0" aria-sort="none">IMPLIED<span class="sort-ind mono" aria-hidden="true"></span></th>
                   <th class="sortable num" data-sort="avg_realized_move_pct" data-i18n-lead="screener.col.realized" tabindex="0" aria-sort="none">REALIZED<span class="sort-ind mono" aria-hidden="true"></span></th>
-                  <th class="sortable" data-sort="valuation_vs_history" data-i18n-lead="screener.col.pricing" tabindex="0" aria-sort="none">PRICING<span class="sort-ind mono" aria-hidden="true"></span></th>
+                  <th class="sortable" data-sort="valuation_vs_history" data-i18n-lead="screener.col.pricing" tabindex="0" aria-sort="none">VS AVG<span class="sort-ind mono" aria-hidden="true"></span></th>
                   <th class="sortable num" data-sort="revenue_yoy_pct" data-i18n-lead="screener.col.rev_yoy" tabindex="0" aria-sort="none">REV YOY<span class="sort-ind mono" aria-hidden="true"></span></th>
                   <th class="sortable num" data-sort="eps_beat_rate_pct" data-i18n-lead="screener.col.beat" tabindex="0" aria-sort="none">BEAT %<span class="sort-ind mono" aria-hidden="true"></span></th>
                   <th class="sortable num" data-sort="up_rate_pct" data-i18n-lead="screener.col.up" tabindex="0" aria-sort="none">UP %<span class="sort-ind mono" aria-hidden="true"></span></th>
@@ -2086,7 +2086,7 @@
         <div id="legal-panel-terms" class="legal-panel" role="tabpanel">
           <div class="legal-section">
             <h4 data-i18n="legal.terms_h1">No Investment Advice (SEC / SPK Disclaimer)</h4>
-            <p data-i18n="legal.terms_p1">Colure is a free informational and research analytics platform providing historical earnings statistics, macroeconomic event studies, implied vs. realized move ratios (Rich/Fair/Cheap), and theoretical options models strictly as historical and statistical tools. Nothing on this site constitutes investment, legal, or tax advice under SEC or SPK regulations, nor a recommendation to buy or sell any security.</p>
+            <p data-i18n="legal.terms_p1">Colure is a free informational and research analytics platform providing historical earnings statistics, macroeconomic event studies, implied vs. realized move ratios (Above Avg/In Line/Below Avg), and theoretical options models strictly as historical and statistical tools. Nothing on this site constitutes investment, legal, or tax advice under SEC or SPK regulations, nor a recommendation to buy or sell any security.</p>
           </div>
           <div class="legal-section">
             <h4 data-i18n="legal.terms_h2">Data Accuracy &amp; Market Delays</h4>

@@ -172,7 +172,7 @@ def test_render_card_html_full_report() -> None:
     assert "AVGO" in html_out
     assert "$182.45" in html_out
     assert "±6.45%" in html_out
-    assert "Rich" in html_out
+    assert "Above Avg" in html_out
     assert "<svg" in html_out
     assert "2026-09-03" in html_out
     assert "2026-06-04" in html_out
@@ -232,7 +232,9 @@ def test_render_card_html_v2_editorial_hook_and_rust_greeks() -> None:
         "engine": "rust",
     }
     html_out = render_card_html(report)
-    assert "Options priced Rich at ±6.5% vs ±5.3% historical avg move" in html_out
+    assert "Implied move above history at ±6.5% vs ±5.3% historical avg" in html_out
+    assert ">Above Avg<" in html_out
+    assert ">Rich<" not in html_out
     assert "STRADDLE DAILY THETA BURN" in html_out
     assert "-$2.45/day" in html_out
     assert ">RUST<" in html_out
@@ -484,9 +486,9 @@ def test_static_dashboard_v2_2_screener_and_deep_linking() -> None:
     assert 'id="screener-filter-pills"' in index_html
     for filt, label in (
         ("all", "All"),
-        ("rich", "Rich"),
-        ("fair", "Fair"),
-        ("cheap", "Cheap"),
+        ("rich", "Above Avg"),
+        ("fair", "In Line"),
+        ("cheap", "Below Avg"),
         ("momentum", "Momentum"),
         ("mean-rev", "Mean-Rev"),
     ):
@@ -508,7 +510,7 @@ def test_static_dashboard_v2_2_screener_and_deep_linking() -> None:
         "NEXT EARN",
         "IMPLIED",
         "REALIZED",
-        "PRICING",
+        "VS AVG",
         "BEAT %",
         "UP %",
         "FOLLOW-THRU",

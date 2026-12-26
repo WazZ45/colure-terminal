@@ -1,6 +1,6 @@
 /* Colure — Formula-Safe CSV Export (Earnings, Macro, Screener, Watchlist) */
 
-import { t } from "./i18n.js";
+import { t, tValuation } from "./i18n.js";
 import { getFilteredSortedScreenerItems } from "./screener.js";
 import { state } from "./state.js";
 import { isFiniteNum, showToast } from "./utils.js";
@@ -146,7 +146,7 @@ export function exportScreenerCsv() {
     "ATM IV %",
     "Avg Realized %",
     "Median Realized %",
-    "Pricing",
+    "Implied vs Avg",
     "Exceed Rate %",
     "Quarterly Rev ($M)",
     "Net Income ($M)",
@@ -183,7 +183,7 @@ export function exportScreenerCsv() {
     isFiniteNum(item.atm_iv_pct) ? Number(item.atm_iv_pct) : "",
     isFiniteNum(item.avg_realized_move_pct) ? Number(item.avg_realized_move_pct) : "",
     isFiniteNum(item.median_realized_move_pct) ? Number(item.median_realized_move_pct) : "",
-    item.valuation_vs_history ?? "",
+    item.valuation_vs_history ? tValuation(item.valuation_vs_history) : "",
     isFiniteNum(item.exceed_rate_pct) ? Number(item.exceed_rate_pct) : "",
     isFiniteNum(item.latest_revenue_musd) ? Number(item.latest_revenue_musd) : "",
     isFiniteNum(item.net_income_musd) ? Number(item.net_income_musd) : "",

@@ -145,7 +145,10 @@ def test_terms_page_contains_spk_sec_disclaimer_and_valuation_ratios() -> None:
     en_body = client.get("/terms?lang=en").text
     assert "SEC" in en_body
     assert "SPK" in en_body
-    assert "Rich / Fair / Cheap" in en_body
+    assert "Above Avg / In Line / Below Avg" in en_body
+    assert "Rich / Fair / Cheap" not in en_body
+    assert "Pahalı" not in en_body
+    assert "Ucuz" not in en_body
     assert "not" in en_body.lower() and "investment" in en_body.lower()
     assert "Black-Scholes" in en_body
     assert "18" in en_body
@@ -155,12 +158,53 @@ def test_terms_page_contains_spk_sec_disclaimer_and_valuation_ratios() -> None:
     tr_body = client.get("/terms?lang=tr").text
     assert "SPK" in tr_body
     assert "SEC" in tr_body
-    assert "Pahalı / Adil / Ucuz" in tr_body
-    assert "Rich / Fair / Cheap" in tr_body
+    assert "Ort. Üstü / Ortalama / Ort. Altı" in tr_body
+    assert "Above Avg / In Line / Below Avg" in tr_body
+    assert "Pahalı" not in tr_body
+    assert "Ucuz" not in tr_body
+    assert "Rich / Fair / Cheap" not in tr_body
     assert "yatırım" in tr_body.lower()
     assert "18" in tr_body
     assert "Türkiye Cumhuriyeti" in tr_body
     assert "Muhammet Mehmet Sağlam" not in tr_body
+
+
+def test_no_evaluative_or_advisory_pricing_labels_in_user_facing_files() -> None:
+    forbidden = (
+        "Pahalı",
+        "PAHALI",
+        "Ucuz",
+        "UCUZ",
+        "Overpriced",
+        "Underpriced",
+        "Options Priced Rich",
+        "Options Priced Cheap",
+        "Options priced Rich",
+        "Options priced Cheap",
+        "Opsiyonlar Pahalı",
+        "Opsiyonlar Ucuz",
+        "Rich vs. history",
+        "Cheap vs. history",
+        "Rich / Cheap",
+        "top edge",
+        "behavioral signals",
+        "Tarihsel sinyaller",
+    )
+    targets = (
+        STATIC_DIR / "index.html",
+        STATIC_DIR / "js" / "i18n.js",
+        BACKEND_APP_DIR / "services" / "pillow_card_renderer.py",
+        BACKEND_APP_DIR / "services" / "card_renderer.py",
+        BACKEND_APP_DIR / "services" / "seo.py",
+        BACKEND_APP_DIR / "api" / "v1" / "legal_pages.py",
+    )
+    offenders: list[str] = []
+    for path in targets:
+        text = path.read_text(encoding="utf-8")
+        for needle in forbidden:
+            if needle in text:
+                offenders.append(f"{path.relative_to(BACKEND_APP_DIR)} contains {needle!r}")
+    assert offenders == [], f"Evaluative/advisory wording found: {offenders}"
 
 
 # ---------------------------------------------------------------------------
