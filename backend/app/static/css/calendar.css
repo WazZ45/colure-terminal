@@ -71,9 +71,37 @@
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 
-.cal-nav-today {
-  font-size: 11px;
+.cal-nav-today-btn {
+  appearance: none;
+  height: 28px;
   padding: 0 10px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-input);
+  border: 1px solid var(--border);
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.cal-nav-today-btn:hover {
+  background-color: var(--bg-surface-2);
+  color: var(--text-primary);
+  border-color: var(--border-strong);
+}
+
+.cal-nav-today-btn.hidden {
+  display: none;
+}
+
+.cal-nav-today-ico {
+  font-size: 12px;
+  line-height: 1;
 }
 
 .cal-nav-btn:hover {

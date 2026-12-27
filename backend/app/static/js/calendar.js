@@ -257,6 +257,7 @@ export function stepCalendarRange(dir) {
   } else {
     state.calendarAnchorDate = toIsoDate(new Date(Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() + dir, 1)));
   }
+  state.calendarSelectedDate = "";
   state.calendarDaySearch = "";
   state.calendarDrawerOpen = false;
   syncUrlState("replace");
@@ -414,9 +415,35 @@ export function renderCalendar(isFetchingRange = false) {
   const months = FULL_MONTHS[lang] || FULL_MONTHS.en;
   const wkHeaders = WEEKDAYS_SHORT[lang] || WEEKDAYS_SHORT.en;
   const todayIso = getTodayIso();
+  const todayLandingIso = getNearestWeekdayIso(todayIso);
+  const todayLandingDate = parseIsoDate(todayLandingIso);
   const spec = getVisibleGridSpec(state.calendarAnchorDate || todayIso, state.calendarMode);
   const { anchor, days, activeMonth } = spec;
   const byDate = buildDateMap();
+
+  const isCurrentPeriod =
+    state.calendarMode === "week"
+      ? todayLandingIso >= spec.startIso && todayLandingIso <= spec.endIso
+      : anchor.getUTCFullYear() === todayLandingDate.getUTCFullYear() &&
+        anchor.getUTCMonth() === todayLandingDate.getUTCMonth();
+  $("calendar-today-btn")?.classList.toggle("hidden", isCurrentPeriod);
+
+  if (
+    !state.calendarSelectedDate ||
+    state.calendarSelectedDate < spec.startIso ||
+    state.calendarSelectedDate > spec.endIso
+  ) {
+    const candidateDays =
+      state.calendarMode === "month"
+        ? days.filter((d) => d.getUTCMonth() === activeMonth)
+        : days;
+    const firstActive = candidateDays.find((d) => {
+      const b = byDate.get(toIsoDate(d));
+      return b && b.macro.length + b.bmo.length + b.amc.length + b.tbd.length > 0;
+    });
+    const fallbackDay = firstActive || candidateDays[0];
+    state.calendarSelectedDate = fallbackDay ? toIsoDate(fallbackDay) : spec.startIso;
+  }
 
   if (titleEl) {
     if (state.calendarMode === "week" && days.length >= 5) {

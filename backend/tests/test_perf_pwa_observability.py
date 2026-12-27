@@ -914,3 +914,25 @@ def test_index_html_modulepreload_links_match_existing_static_modules() -> None:
         assert href.startswith("/static/"), f"Unexpected modulepreload href: {href}"
         rel = href.removeprefix("/static/")
         assert (STATIC_DIR / rel).is_file(), f"Missing preloaded static module: {href}"
+
+
+def test_calendar_today_button_and_inspector_sync_regression() -> None:
+    index_html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    i18n_src = (STATIC_DIR / "js" / "i18n.js").read_text(encoding="utf-8")
+    cal_src = (STATIC_DIR / "js" / "calendar.js").read_text(encoding="utf-8")
+
+    nav_start = index_html.index('<div class="cal-nav-group">')
+    nav_end = index_html.index("</div>", nav_start)
+    nav_group = index_html[nav_start:nav_end]
+    assert 'id="calendar-today-btn"' not in nav_group
+    assert 'id="calendar-today-btn" class="cal-nav-today-btn hidden"' in index_html
+    assert 'data-i18n="cal.today"' in index_html
+
+    assert '"cal.today": "Back to Today"' in i18n_src
+    assert '"cal.today": "Bugüne dön"' in i18n_src
+    assert '"radar.col_hit": "Exceed"' in i18n_src
+    assert '"Hit > Imp"' not in i18n_src
+
+    assert '$("calendar-today-btn")?.classList.toggle("hidden", isCurrentPeriod);' in cal_src
+    assert 'state.calendarSelectedDate = "";' in cal_src
+    assert "state.calendarSelectedDate < spec.startIso" in cal_src

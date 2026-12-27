@@ -422,10 +422,10 @@
 .radar-edge-head,
 .radar-edge-row {
   display: grid;
-  grid-template-columns: minmax(135px, 1.35fr) 64px 146px 42px 48px 84px;
+  grid-template-columns: minmax(135px, 1.35fr) 64px 140px 44px 62px 84px;
   align-items: center;
   gap: 10px;
-  min-width: 560px;
+  min-width: 575px;
 }
 
 .radar-edge-head {
@@ -437,6 +437,7 @@
   color: var(--text-muted);
   background-color: var(--bg-base);
   border-bottom: 1px solid var(--border);
+  white-space: nowrap;
 }
 
 .radar-edge-head .num {
