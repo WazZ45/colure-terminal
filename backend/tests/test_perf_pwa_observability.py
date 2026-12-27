@@ -831,3 +831,86 @@ def test_health_status_radar_and_retry_regression() -> None:
 
     assert "checkHealth(1)" in app_src
     assert "checkHealth(0)" not in app_src
+
+
+def test_calendar_export_lookup_hits_live_upcoming_and_cal_day_prefixes(tmp_path: Path) -> None:
+    from datetime import date, timedelta
+    from app.api.v1.calendar_export import _lookup_cached_schedule
+    from app.services.earnings_service import us_market_today
+
+    future_up = (us_market_today() + timedelta(days=14)).isoformat()
+    future_cal = (us_market_today() + timedelta(days=21)).isoformat()
+
+    cache = SQLiteCache(tmp_path / "ics.sqlite3", database_url="")
+    try:
+        cache.set(
+            "upcoming:d60:w100",
+            {
+                "items": [
+                    {
+                        "ticker": "NVDA",
+                        "earnings_date": future_up,
+                        "session": "AMC",
+                        "eps_estimate": 1.25,
+                    }
+                ]
+            },
+            ttl_seconds=60,
+        )
+        cache.set(
+            f"cal_day:{future_cal}",
+            {
+                "items": [
+                    {
+                        "ticker": "ACME",
+                        "earnings_date": future_cal,
+                        "session": "BMO",
+                        "company_name": "Acme Corp.",
+                        "eps_estimate": 0.42,
+                    }
+                ]
+            },
+            ttl_seconds=60,
+        )
+
+        up_info = _lookup_cached_schedule(cache, "NVDA")
+        assert up_info["earnings_date"] == date.fromisoformat(future_up)
+        assert up_info["session"] == "AMC"
+        assert up_info["eps_estimate"] == pytest.approx(1.25)
+
+        cal_info = _lookup_cached_schedule(cache, "ACME")
+        assert cal_info["earnings_date"] == date.fromisoformat(future_cal)
+        assert cal_info["session"] == "BMO"
+        assert cal_info["company_name"] == "Acme Corp."
+        assert cal_info["eps_estimate"] == pytest.approx(0.42)
+    finally:
+        cache.close()
+
+
+def test_privacy_page_discloses_cf_ipcountry_en_and_tr() -> None:
+    from app.main import app
+
+    client = TestClient(app)
+    for lang in ("en", "tr"):
+        resp = client.get(f"/privacy?lang={lang}")
+        assert resp.status_code == 200
+        assert "CF-IPCountry" in resp.text
+
+
+def test_index_html_modulepreload_links_match_existing_static_modules() -> None:
+    import re
+    from app.main import app
+
+    client = TestClient(app)
+    resp = client.get("/")
+    assert resp.status_code == 200
+
+    hrefs = re.findall(r'<link\s+rel="modulepreload"\s+href="([^"]+)"', resp.text)
+    assert len(hrefs) >= 26
+    assert "/static/app.js" in hrefs
+    assert "/static/js/radar.js" in hrefs
+    assert "/static/js/i18n.js" in hrefs
+    for href in hrefs:
+        assert href.startswith("/static/"), f"Unexpected modulepreload href: {href}"
+        rel = href.removeprefix("/static/")
+        assert (STATIC_DIR / rel).is_file(), f"Missing preloaded static module: {href}"

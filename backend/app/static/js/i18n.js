@@ -718,7 +718,7 @@ export const MESSAGES = {
     "legal.privacy_h1": "No User Accounts — Local Browser Storage Only",
     "legal.privacy_p1": "Colure does not offer registration, sign-in, or server-side user storage. No email addresses, names, passwords, session cookies, or user profiles are collected or stored in any database. Theme, language, pro-metrics panel, and Quick Watch selections remain inside your browser storage.",
     "legal.privacy_h2": "Transient Network Delivery, Rate Limiting & Optional Diagnostics",
-    "legal.privacy_p2": "Standard HTTPS/TLS delivery and abuse protection are handled by Cloudflare (TLS/WAF/DDoS) and Render (HTTP hosting), which process transient connection metadata (including IP address). Application-level rate-limit counters stay strictly in memory for up to 60 seconds and are never written to disk or database. Optional Sentry error diagnostics are disabled unless SENTRY_DSN is configured (send_default_pii=False). Zero advertising trackers or web analytics are used.",
+    "legal.privacy_p2": "Standard HTTPS/TLS delivery and abuse protection are handled by Cloudflare (TLS/WAF/DDoS) and Render (HTTP hosting), which process transient connection metadata (including IP address). Application-level rate-limit counters stay strictly in memory for up to 60 seconds and are never written to disk or database. Optional Sentry error diagnostics are disabled unless SENTRY_DSN is configured (send_default_pii=False). Zero advertising trackers or web analytics are used. To select the initial interface language (Turkish for Türkiye, English elsewhere), the application transiently reads Cloudflare’s two-letter country header (CF-IPCountry) in memory without logging or storing it.",
     "legal.privacy_h3": "Your Rights (KVKK Article 11 & GDPR)",
     "legal.privacy_p3": "You retain your statutory rights under KVKK Article 11 and GDPR. Contact {email} with any privacy inquiry, or lodge a complaint with the Turkish Personal Data Protection Authority (KVKK Kurumu) or your relevant EU supervisory authority.",
     "legal.cookies_h1": "Zero Application HTTP Cookies Set",
@@ -727,7 +727,7 @@ export const MESSAGES = {
     "legal.cookies_p2": "Your theme, language, pro-metrics panel preference, and Quick Watch pins are stored directly in your browser storage. The optional PWA Service Worker (/sw.js) caches only static UI assets and bypasses all /api/v1/* and /health endpoints.",
     "legal.cookies_h3": "Self-Hosted Fonts & Public Data Attribution",
     "legal.cookies_p3": "Interface typography and company logos are served same-origin from Colure’s server with zero direct browser requests to external font CDNs or logo hosts. Cloudflare provides edge DNS/WAF security without Web Analytics. Historical statements and 8-K filings reference official U.S. SEC regulatory filings, macro series reference FRED, and prices/options reference public market feeds.",
-    "legal.updated": "Last updated: December 26, 2026",
+    "legal.updated": "Last updated: December 27, 2026",
     "legal.open_page": "Open standalone page ↗",
 
     // SEO Page Titles, Viral Sharing & Calendar (.ics) Export
@@ -1581,7 +1581,7 @@ export const MESSAGES = {
     "legal.privacy_h1": "Üyelik Sistemi Yok — Yerel Tarayıcı Tercihleri",
     "legal.privacy_p1": "Colure’da hesap oluşturma, giriş yapma veya sunucu tarafında kullanıcı verisi saklama özelliği bulunmaz. E-posta, isim, parola, oturum çerezi veya kullanıcı profili toplanmaz. Tema, dil, pro metrik paneli ve Hızlı İzleme seçimleriniz yalnızca tarayıcınızın yerel belleğinde tutulur.",
     "legal.privacy_h2": "Geçici Ağ İletimi, Hız Sınırlama ve İsteğe Bağlı Tanılama",
-    "legal.privacy_p2": "Standart HTTPS/TLS iletimi ve kötüye kullanım koruması kapsamında Cloudflare (TLS/WAF/DDoS) ve Render (HTTP barındırma) geçici bağlantı üst verilerini (IP adresi dahil) işler. Uygulama düzeyinde hız sınırlama sayaçları diske veya veritabanına yazılmadan yalnızca bellekte en fazla 60 saniye tutulur. İsteğe bağlı Sentry hata tanılama aracı SENTRY_DSN yapılandırılmadıkça kapalıdır (send_default_pii=False). Reklam izleyicisi veya web analizi yoktur.",
+    "legal.privacy_p2": "Standart HTTPS/TLS iletimi ve kötüye kullanım koruması kapsamında Cloudflare (TLS/WAF/DDoS) ve Render (HTTP barındırma) geçici bağlantı üst verilerini (IP adresi dahil) işler. Uygulama düzeyinde hız sınırlama sayaçları diske veya veritabanına yazılmadan yalnızca bellekte en fazla 60 saniye tutulur. İsteğe bağlı Sentry hata tanılama aracı SENTRY_DSN yapılandırılmadıkça kapalıdır (send_default_pii=False). Reklam izleyicisi veya web analizi yoktur. İlk arayüz dilini belirlemek için (Türkiye için Türkçe, diğer ülkeler için İngilizce) uygulama Cloudflare’in iki harfli ülke kodu başlığını (CF-IPCountry) yalnızca anlık olarak okur; kaydetmez ve günlüğe yazmaz.",
     "legal.privacy_h3": "KVKK Madde 11 ve GDPR Kapsamındaki Haklarınız",
     "legal.privacy_p3": "KVKK Madde 11 ve GDPR kapsamında bilgi talep etme ve şikâyette bulunma haklarınız saklıdır. Her türlü başvurunuz için {email} adresine ulaşabilir veya Kişisel Verileri Koruma Kurumu’na (KVKK) / yetkili AB denetleyici otoritesine başvurabilirsiniz.",
     "legal.cookies_h1": "Uygulama Katmanında HTTP Çerezi Kullanılmaz",
@@ -1590,7 +1590,7 @@ export const MESSAGES = {
     "legal.cookies_p2": "Tema, dil, pro metrik paneli tercihi ve Hızlı İzleme seçimleriniz doğrudan tarayıcınızda saklanır. İsteğe bağlı PWA Service Worker (/sw.js) yalnızca statik arayüz dosyalarını önbelleğe alır; tüm /api/v1/* ve /health uçlarını bypass eder.",
     "legal.cookies_h3": "Yerel Yazı Tipleri ve Kamuya Açık Veri Kaynakları",
     "legal.cookies_p3": "Arayüz yazı tipleri ve şirket logoları doğrudan Colure sunucusundan aynı kaynaktan sunulur (harici font CDN veya logo sunucusuna doğrudan tarayıcı isteği yoktur). Cloudflare Web Analytics kapalıdır. Geçmiş bildirimler resmi ABD SEC şirket bildirimlerinden, makro seriler FRED’den, fiyat ve opsiyonlar halka açık piyasa akışlarından beslenir.",
-    "legal.updated": "Son güncelleme: 26 Aralık 2026",
+    "legal.updated": "Son güncelleme: 27 Aralık 2026",
     "legal.open_page": "Tam sayfayı aç ↗",
 
     // SEO Sayfa Başlıkları, Paylaşım ve Takvim (.ics) Dışa Aktarımı

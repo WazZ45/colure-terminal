@@ -170,6 +170,21 @@ def _parse_iso_date(raw: Any) -> date | None:
         return None
 
 
+def _get_prefix_entries(cache: SQLiteCache, prefix: str) -> dict[str, Any]:
+    """Batch-read cached entries for a prefix, falling back cleanly for minimal test fakes."""
+    batch_reader = getattr(cache, "get_by_prefix", None)
+    if callable(batch_reader):
+        raw = batch_reader(prefix, allow_stale=True)
+        return {
+            key: value[0] if isinstance(value, tuple) and value else value
+            for key, value in raw.items()
+        }
+    return {
+        key: cache.get(key, allow_stale=True)
+        for key in cache.list_keys_by_prefix(prefix)
+    }
+
+
 def _lookup_cached_schedule(cache: SQLiteCache, sym: str) -> dict[str, Any]:
     """Check cached upcoming/calendar/report entries for next earnings metadata without network I/O."""
     info: dict[str, Any] = {
@@ -183,34 +198,11 @@ def _lookup_cached_schedule(cache: SQLiteCache, sym: str) -> dict[str, Any]:
     }
     today_et = us_market_today()
 
-    # 1. Cached upcoming earnings lists (include BMO/AMC session + eps_estimate)
-    for key in cache.list_keys_by_prefix("earnings:upcoming:"):
-        payload = cache.get(key, allow_stale=True)
-        items = payload.get("items") if isinstance(payload, dict) else None
-        if not isinstance(items, list):
-            continue
-        for item in items:
-            if not isinstance(item, dict):
-                continue
-            if str(item.get("ticker") or "").strip().upper() != sym:
-                continue
-            dt = _parse_iso_date(item.get("earnings_date"))
-            if dt is not None and dt >= today_et:
-                info["earnings_date"] = dt
-                sess = str(item.get("session") or "").strip().upper()
-                if sess in _VALID_SESSIONS:
-                    info["session"] = sess
-                if item.get("eps_estimate") is not None:
-                    info["eps_estimate"] = float(item["eps_estimate"])
-                break
-        if info["earnings_date"] is not None:
-            break
-
-    # 2. Cached Nasdaq daily calendar entries (if not yet found)
-    if info["earnings_date"] is None:
-        best_dt: date | None = None
-        for key in sorted(cache.list_keys_by_prefix("calendar:nasdaq:")):
-            payload = cache.get(key, allow_stale=True)
+    # 1. Cached upcoming earnings lists (live + legacy prefixes; include BMO/AMC session + eps_estimate)
+    for prefix in ("upcoming:", "earnings:upcoming:"):
+        entries = _get_prefix_entries(cache, prefix)
+        for key in sorted(entries):
+            payload = entries[key]
             items = payload.get("items") if isinstance(payload, dict) else None
             if not isinstance(items, list):
                 continue
@@ -220,16 +212,45 @@ def _lookup_cached_schedule(cache: SQLiteCache, sym: str) -> dict[str, Any]:
                 if str(item.get("ticker") or "").strip().upper() != sym:
                     continue
                 dt = _parse_iso_date(item.get("earnings_date"))
-                if dt is not None and dt >= today_et and (best_dt is None or dt < best_dt):
-                    best_dt = dt
+                if dt is not None and dt >= today_et:
                     info["earnings_date"] = dt
                     sess = str(item.get("session") or "").strip().upper()
                     if sess in _VALID_SESSIONS:
                         info["session"] = sess
-                    if item.get("company_name"):
-                        info["company_name"] = str(item["company_name"])
                     if item.get("eps_estimate") is not None:
                         info["eps_estimate"] = float(item["eps_estimate"])
+                    break
+            if info["earnings_date"] is not None:
+                break
+        if info["earnings_date"] is not None:
+            break
+
+    # 2. Cached Nasdaq daily calendar entries (live + legacy prefixes; if not yet found)
+    if info["earnings_date"] is None:
+        best_dt: date | None = None
+        for prefix in ("cal_day:", "calendar:nasdaq:"):
+            entries = _get_prefix_entries(cache, prefix)
+            for key in sorted(entries):
+                payload = entries[key]
+                items = payload.get("items") if isinstance(payload, dict) else None
+                if not isinstance(items, list):
+                    continue
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    if str(item.get("ticker") or "").strip().upper() != sym:
+                        continue
+                    dt = _parse_iso_date(item.get("earnings_date"))
+                    if dt is not None and dt >= today_et and (best_dt is None or dt < best_dt):
+                        best_dt = dt
+                        info["earnings_date"] = dt
+                        sess = str(item.get("session") or "").strip().upper()
+                        if sess in _VALID_SESSIONS:
+                            info["session"] = sess
+                        if item.get("company_name"):
+                            info["company_name"] = str(item["company_name"])
+                        if item.get("eps_estimate") is not None:
+                            info["eps_estimate"] = float(item["eps_estimate"])
 
     # 3. Cached earnings report (enriches implied move, avg realized move, company name, or fallback date)
     for key in (f"earnings:{sym}:q12", *cache.list_keys_by_prefix(f"earnings:{sym}:q")):

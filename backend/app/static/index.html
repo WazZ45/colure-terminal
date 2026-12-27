@@ -18,6 +18,32 @@
   <link rel="preload" href="/static/fonts/plus-jakarta-sans-400-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="/static/fonts/ibm-plex-mono-400-latin.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="/static/styles.css" />
+  <link rel="modulepreload" href="/static/app.js" />
+  <link rel="modulepreload" href="/static/js/calendar.js" />
+  <link rel="modulepreload" href="/static/js/cards.js" />
+  <link rel="modulepreload" href="/static/js/charts.js" />
+  <link rel="modulepreload" href="/static/js/constants.js" />
+  <link rel="modulepreload" href="/static/js/csv.js" />
+  <link rel="modulepreload" href="/static/js/earnings.js" />
+  <link rel="modulepreload" href="/static/js/fundamentals.js" />
+  <link rel="modulepreload" href="/static/js/health.js" />
+  <link rel="modulepreload" href="/static/js/i18n.js" />
+  <link rel="modulepreload" href="/static/js/ics.js" />
+  <link rel="modulepreload" href="/static/js/legal.js" />
+  <link rel="modulepreload" href="/static/js/macro.js" />
+  <link rel="modulepreload" href="/static/js/nav.js" />
+  <link rel="modulepreload" href="/static/js/palette.js" />
+  <link rel="modulepreload" href="/static/js/radar.js" />
+  <link rel="modulepreload" href="/static/js/ribbon.js" />
+  <link rel="modulepreload" href="/static/js/router.js" />
+  <link rel="modulepreload" href="/static/js/screener.js" />
+  <link rel="modulepreload" href="/static/js/simulator.js" />
+  <link rel="modulepreload" href="/static/js/state.js" />
+  <link rel="modulepreload" href="/static/js/theme.js" />
+  <link rel="modulepreload" href="/static/js/url.js" />
+  <link rel="modulepreload" href="/static/js/utils.js" />
+  <link rel="modulepreload" href="/static/js/watchlist.js" />
+  <link rel="modulepreload" href="/static/js/watchlist_workspace.js" />
 </head>
 <body>
   <div class="app-shell">
@@ -2115,7 +2141,7 @@
           </div>
           <div class="legal-section">
             <h4 id="legal-privacy-h2" data-i18n="legal.privacy_h2">Transient Network Delivery, Rate Limiting &amp; Optional Diagnostics</h4>
-            <p id="legal-privacy-p2" data-i18n="legal.privacy_p2">Standard HTTPS/TLS delivery and abuse protection are handled by Cloudflare (TLS/WAF/DDoS) and Render (HTTP hosting), which process transient connection metadata (including IP address). Application-level rate-limit counters stay strictly in memory for up to 60 seconds and are never written to disk or database. Optional Sentry error diagnostics are disabled unless SENTRY_DSN is configured (send_default_pii=False). Zero advertising trackers or web analytics are used.</p>
+            <p id="legal-privacy-p2" data-i18n="legal.privacy_p2">Standard HTTPS/TLS delivery and abuse protection are handled by Cloudflare (TLS/WAF/DDoS) and Render (HTTP hosting), which process transient connection metadata (including IP address). Application-level rate-limit counters stay strictly in memory for up to 60 seconds and are never written to disk or database. Optional Sentry error diagnostics are disabled unless SENTRY_DSN is configured (send_default_pii=False). Zero advertising trackers or web analytics are used. To select the initial interface language (Turkish for Türkiye, English elsewhere), the application transiently reads Cloudflare’s two-letter country header (CF-IPCountry) in memory without logging or storing it.</p>
           </div>
           <div class="legal-section">
             <h4 id="legal-privacy-h3" data-i18n="legal.privacy_h3">Your Rights (KVKK Article 11 &amp; GDPR)</h4>
@@ -2139,7 +2165,7 @@
         </div>
 
         <div class="legal-footer-row">
-          <div class="legal-updated" data-i18n="legal.updated">Last updated: December 26, 2026</div>
+          <div class="legal-updated" data-i18n="legal.updated">Last updated: December 27, 2026</div>
           <a id="legal-standalone-link" class="legal-standalone-link" href="/terms" target="_blank" rel="noopener noreferrer" data-i18n="legal.open_page">Open standalone page ↗</a>
         </div>
       </div>

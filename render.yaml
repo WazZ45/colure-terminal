@@ -46,11 +46,13 @@ services:
         value: "https://colureterminal.com,https://www.colureterminal.com"
       - key: DISABLE_DOCS
         value: "1"
-      # Render terminates TLS at 1 reverse proxy hop. If Cloudflare Orange Cloud
-      # proxies in front of Render, enable `TRUST_CLOUDFLARE_HEADER="1"` (after
-      # locking origin access) or set `TRUSTED_PROXY_HOPS="2"`.
+      # Render terminates TLS at 1 reverse proxy hop. With Cloudflare Orange Cloud
+      # proxying in front of Render, there are 2 hops: keep `TRUST_CLOUDFLARE_HEADER="0"`
+      # while `.onrender.com` remains directly reachable and use `TRUSTED_PROXY_HOPS="2"`
+      # so each client IP gets its own rate-limit bucket instead of sharing a Cloudflare PoP.
+      # Once origin access is locked strictly to Cloudflare, you may enable `TRUST_CLOUDFLARE_HEADER="1"`.
       - key: TRUSTED_PROXY_HOPS
-        value: "1"
+        value: "2"
       - key: TRUST_CLOUDFLARE_HEADER
         value: "0"
 

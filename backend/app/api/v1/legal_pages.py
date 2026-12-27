@@ -18,7 +18,7 @@ DEFAULT_CONTACT_EMAIL = "contact@colureterminal.com"
 DEFAULT_PUBLIC_BASE_URL = "https://colureterminal.com"
 DEFAULT_SOURCE_REPO_URL = "https://github.com/WazZ45/colure-terminal"
 DEFAULT_DATA_CONTROLLER = ""
-CURRENT_LEGAL_VERSION = "2026-12-26"
+CURRENT_LEGAL_VERSION = "2026-12-27"
 
 _FAVICON_DATA_URI = (
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
@@ -94,7 +94,7 @@ def _build_page_content(
             "privacy": "Gizlilik &amp; KVKK",
             "cookies": "Çerezler &amp; Veri",
             "back": "← Platforma Dön",
-            "updated": f"Son güncelleme: 26 Aralık 2026 (v{CURRENT_LEGAL_VERSION})",
+            "updated": f"Son güncelleme: 27 Aralık 2026 (v{CURRENT_LEGAL_VERSION})",
             "footer_note": "Colure — Bilanço ve Makro Analiz Platformu · Yalnızca bilgilendirme amaçlıdır.",
             "contact_label": "İletişim",
         }
@@ -225,7 +225,10 @@ def _build_page_content(
                             "diske veya veritabanına yazılmadan yalnızca bellekte en fazla 60 saniye tutulur. "
                             "İsteğe bağlı hata tanılama aracı <strong>Sentry</strong>, <code>SENTRY_DSN</code> "
                             "yapılandırılmadıkça kapalıdır ve açık olduğunda <code>send_default_pii=False</code> "
-                            "ayarıyla çalışır. Reklam izleyicisi, web analizi veya harici font CDN/logo sunucusu isteği yoktur."
+                            "ayarıyla çalışır. Reklam izleyicisi, web analizi veya harici font CDN/logo sunucusu isteği yoktur. "
+                            "İlk arayüz dilini belirlemek için (Türkiye için Türkçe, diğer ülkeler için İngilizce) "
+                            "uygulama Cloudflare’in iki harfli ülke kodu başlığını (<code>CF-IPCountry</code>) "
+                            "yalnızca anlık olarak okur; kaydetmez ve günlüğe yazmaz."
                         ),
                     ),
                     (
@@ -307,7 +310,7 @@ def _build_page_content(
         "privacy": "Privacy &amp; KVKK",
         "cookies": "Cookies &amp; Data",
         "back": "← Back to App",
-        "updated": f"Last updated: December 26, 2026 (v{CURRENT_LEGAL_VERSION})",
+        "updated": f"Last updated: December 27, 2026 (v{CURRENT_LEGAL_VERSION})",
         "footer_note": "Colure — Institutional Earnings &amp; Macro Analytics · Informational analytics only.",
         "contact_label": "Contact",
     }
@@ -431,7 +434,10 @@ def _build_page_content(
                         "memory for up to 60 seconds and are never written to disk or database. Optional error "
                         "diagnostics via <strong>Sentry</strong> are disabled unless <code>SENTRY_DSN</code> "
                         "is configured and run with <code>send_default_pii=False</code> when enabled. Zero "
-                        "advertising trackers, web analytics, or direct third-party font/logo browser requests are used."
+                        "advertising trackers, web analytics, or direct third-party font/logo browser requests are used. "
+                        "To select the initial interface language (Turkish for Türkiye, English elsewhere), "
+                        "the application transiently reads Cloudflare’s two-letter country header "
+                        "(<code>CF-IPCountry</code>) in memory without logging or storing it."
                     ),
                 ),
                 (
