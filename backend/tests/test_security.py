@@ -232,13 +232,21 @@ def _assert_security_headers(resp) -> None:
     assert "blob:" in csp
     assert "frame-ancestors 'none'" in csp
 
-    # Ensure script-src never permits 'unsafe-inline'
+    # Ensure script-src permits Cloudflare Web Analytics beacon and never permits 'unsafe-inline'
     script_directive = next(
         (part.strip() for part in csp.split(";") if part.strip().startswith("script-src")),
         "",
     )
+    assert "https://static.cloudflareinsights.com" in script_directive
     assert "'unsafe-inline'" not in script_directive
     assert "'unsafe-eval'" not in script_directive
+
+    connect_directive = next(
+        (part.strip() for part in csp.split(";") if part.strip().startswith("connect-src")),
+        "",
+    )
+    assert "'self'" in connect_directive
+    assert "https://cloudflareinsights.com" in connect_directive
 
 
 def test_app_security_headers_on_root_health_and_static() -> None:

@@ -936,3 +936,18 @@ def test_calendar_today_button_and_inspector_sync_regression() -> None:
     assert '$("calendar-today-btn")?.classList.toggle("hidden", isCurrentPeriod);' in cal_src
     assert 'state.calendarSelectedDate = "";' in cal_src
     assert "state.calendarSelectedDate < spec.startIso" in cal_src
+
+
+def test_privacy_and_cookies_disclose_cloudflare_web_analytics_en_and_tr() -> None:
+    from app.main import app
+
+    client = TestClient(app)
+    for slug in ("/privacy", "/cookies"):
+        for lang in ("en", "tr"):
+            resp = client.get(f"{slug}?lang={lang}")
+            assert resp.status_code == 200
+            assert "Cloudflare Web Analytics" in resp.text
+            assert "Cloudflare Web Analytics is disabled" not in resp.text
+            assert "Cloudflare Web Analytics kapalıdır" not in resp.text
+    for lang in ("en", "tr"):
+        assert "CF-IPCountry" in client.get(f"/privacy?lang={lang}").text

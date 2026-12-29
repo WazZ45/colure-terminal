@@ -18,7 +18,7 @@ DEFAULT_CONTACT_EMAIL = "contact@colureterminal.com"
 DEFAULT_PUBLIC_BASE_URL = "https://colureterminal.com"
 DEFAULT_SOURCE_REPO_URL = "https://github.com/WazZ45/colure-terminal"
 DEFAULT_DATA_CONTROLLER = ""
-CURRENT_LEGAL_VERSION = "2026-12-27"
+CURRENT_LEGAL_VERSION = "2026-12-29"
 
 _FAVICON_DATA_URI = (
     "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E"
@@ -94,7 +94,7 @@ def _build_page_content(
             "privacy": "Gizlilik &amp; KVKK",
             "cookies": "Çerezler &amp; Veri",
             "back": "← Platforma Dön",
-            "updated": f"Son güncelleme: 27 Aralık 2026 (v{CURRENT_LEGAL_VERSION})",
+            "updated": f"Son güncelleme: 29 Aralık 2026 (v{CURRENT_LEGAL_VERSION})",
             "footer_note": "Colure — Bilanço ve Makro Analiz Platformu · Yalnızca bilgilendirme amaçlıdır.",
             "contact_label": "İletişim",
         }
@@ -225,7 +225,10 @@ def _build_page_content(
                             "diske veya veritabanına yazılmadan yalnızca bellekte en fazla 60 saniye tutulur. "
                             "İsteğe bağlı hata tanılama aracı <strong>Sentry</strong>, <code>SENTRY_DSN</code> "
                             "yapılandırılmadıkça kapalıdır ve açık olduğunda <code>send_default_pii=False</code> "
-                            "ayarıyla çalışır. Reklam izleyicisi, web analizi veya harici font CDN/logo sunucusu isteği yoktur. "
+                            "ayarıyla çalışır. Toplu ziyaretçi ve sayfa performans istatistikleri için çerez "
+                            "kullanmayan, kişisel profil oluşturmayan ve siteler arası izleme yapmayan "
+                            "<strong>Cloudflare Web Analytics</strong> kullanılır. Reklam izleyicisi veya "
+                            "harici font CDN/logo sunucusu isteği yoktur. "
                             "İlk arayüz dilini belirlemek için (Türkiye için Türkçe, diğer ülkeler için İngilizce) "
                             "uygulama Cloudflare’in iki harfli ülke kodu başlığını (<code>CF-IPCountry</code>) "
                             "yalnızca anlık olarak okur; kaydetmez ve günlüğe yazmaz."
@@ -252,8 +255,9 @@ def _build_page_content(
             "eyebrow": "ÇEREZLER &amp; VERİ KAYNAKLARI",
             "heading": "Çerez Politikası ve Kamuya Açık Veri Kaynakları",
             "lead": (
-                "Colure gizlilik odaklı bir mimari benimser: reklam çerezi, web analizi takipçisi, "
-                "harici font CDN isteği veya üçüncü taraf izleme betiği kullanılmaz."
+                "Colure gizlilik odaklı bir mimari benimser: reklam çerezi, üçüncü taraf pazarlama takipçisi "
+                "veya harici font CDN isteği kullanılmaz; ziyaretçi ölçümü yalnızca çerezsiz Cloudflare Web Analytics "
+                "ile toplu düzeyde yapılır."
             ),
             "sections": [
                 (
@@ -264,7 +268,8 @@ def _build_page_content(
                         "uç güvenliği / WAF / bot koruması ise hizmeti otomatik kötüye kullanıma karşı "
                         "korumak için gerektiğinde yalnızca zorunlu teknik güvenlik çerezleri "
                         "(ör. <code>__cf_bm</code> veya <code>cf_clearance</code>) oluşturabilir. "
-                        "Reklam çerezi, pazarlama pikseli veya analiz takipçisi yoktur."
+                        "Reklam çerezi, pazarlama pikseli veya kullanıcı profili oluşturan izleme çerezi yoktur; "
+                        "toplu trafik ölçümü için çerezsiz Cloudflare Web Analytics kullanılır."
                     ),
                 ),
                 (
@@ -281,8 +286,9 @@ def _build_page_content(
                     "Yerel Yazı Tipleri (Self-Hosted) ve Uç Güvenlik",
                     (
                         "Arayüz yazı tipleri doğrudan Colure sunucusundan (self-hosted) sunulur; tarayıcınız "
-                        "harici bir yazı tipi CDN’ine istek göndermez. <strong>Cloudflare</strong> yalnızca "
-                        "DNS, HTTPS/TLS ve DDoS/WAF uç güvenliği sağlar; Cloudflare Web Analytics kapalıdır."
+                        "harici bir yazı tipi CDN’ine istek göndermez. <strong>Cloudflare</strong>; DNS, "
+                        "HTTPS/TLS, DDoS/WAF uç güvenliği ve çerezsiz, toplu "
+                        "<strong>Cloudflare Web Analytics</strong> ölçümü sağlar."
                     ),
                 ),
                 (
@@ -310,7 +316,7 @@ def _build_page_content(
         "privacy": "Privacy &amp; KVKK",
         "cookies": "Cookies &amp; Data",
         "back": "← Back to App",
-        "updated": f"Last updated: December 27, 2026 (v{CURRENT_LEGAL_VERSION})",
+        "updated": f"Last updated: December 29, 2026 (v{CURRENT_LEGAL_VERSION})",
         "footer_note": "Colure — Institutional Earnings &amp; Macro Analytics · Informational analytics only.",
         "contact_label": "Contact",
     }
@@ -433,8 +439,10 @@ def _build_page_content(
                         "to serve requests securely. Application-level rate-limit counters exist strictly in "
                         "memory for up to 60 seconds and are never written to disk or database. Optional error "
                         "diagnostics via <strong>Sentry</strong> are disabled unless <code>SENTRY_DSN</code> "
-                        "is configured and run with <code>send_default_pii=False</code> when enabled. Zero "
-                        "advertising trackers, web analytics, or direct third-party font/logo browser requests are used. "
+                        "is configured and run with <code>send_default_pii=False</code> when enabled. "
+                        "Aggregate traffic and page-performance metrics are measured via cookie-free "
+                        "<strong>Cloudflare Web Analytics</strong>, which does not build user profiles or track "
+                        "across sites. Zero advertising trackers or direct third-party font/logo browser requests are used. "
                         "To select the initial interface language (Turkish for Türkiye, English elsewhere), "
                         "the application transiently reads Cloudflare’s two-letter country header "
                         "(<code>CF-IPCountry</code>) in memory without logging or storing it."
@@ -460,8 +468,8 @@ def _build_page_content(
         "eyebrow": "COOKIES &amp; DATA ATTRIBUTION",
         "heading": "Cookies &amp; Public Data Attribution",
         "lead": (
-            "Colure uses a minimal, privacy-first footprint with zero advertising cookies, web analytics "
-            "beacons, external font CDN requests, or cross-site tracking scripts."
+            "Colure uses a minimal, privacy-first footprint with zero advertising cookies, external font CDN "
+            "requests, or cross-site tracking scripts; aggregate traffic metrics use cookie-free Cloudflare Web Analytics."
         ),
         "sections": [
             (
@@ -471,8 +479,9 @@ def _build_page_content(
                     "sets zero session or tracking cookies. <strong>Cloudflare</strong> edge security / "
                     "WAF / bot protection may set strictly necessary technical security cookies "
                     "(such as <code>__cf_bm</code> or <code>cf_clearance</code>) when required to protect "
-                    "the service against automated abuse. We do not use advertising cookies, analytics "
-                    "beacons, or tracking scripts."
+                    "the service against automated abuse. We do not use advertising cookies, marketing pixels, "
+                    "or cross-site tracking scripts; aggregate traffic measurement relies solely on "
+                    "cookie-free Cloudflare Web Analytics."
                 ),
             ),
             (
@@ -489,7 +498,7 @@ def _build_page_content(
                 (
                     "Interface typography is self-hosted directly on Colure’s server with zero external font "
                     "CDN requests. <strong>Cloudflare</strong> provides edge DNS, HTTPS/TLS, and DDoS/WAF "
-                    "protection; Cloudflare Web Analytics is disabled."
+                    "protection, and cookie-free, aggregate <strong>Cloudflare Web Analytics</strong>."
                 ),
             ),
             (

@@ -29,8 +29,8 @@ Bu dosya, sonraki iterasyonlarda yapılacak teknik cilaları, yeni özellikleri 
 - [ ] **Render üretim ayarları:**
   - `REQUIRE_PERSISTENT_DB=1` (Neon PostgreSQL kullanılıyorsa) ve `DISABLE_DOCS=1` kontrolü.
   - Trafik artınca soğuk başlangıcı tamamen bitirmek için `plan: starter` (veya VPS) geçişi.
-- [ ] **İzleme & analitik:**
-  - Gizlilik dostu analitik (Plausible / Umami) ve `/health` için uptime monitörü (Better Stack / UptimeRobot).
+- [x] **İzleme & analitik:**
+  - Çerezsiz Cloudflare Web Analytics için CSP izni ve `/privacy` + `/cookies` bilgilendirmesi eklendi; `/health` için uptime monitörü aktif (ileride gerekirse Plausible / Umami değerlendirilebilir).
 
 ---
 

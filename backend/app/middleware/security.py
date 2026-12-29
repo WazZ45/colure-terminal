@@ -26,14 +26,15 @@ Send = Callable[[Message], Awaitable[None]]
 
 # Pragmatic CSP compatible with self-hosted fonts, inline <svg>, blob:/data: PNG previews
 # & client-side CSV downloads, inline style attributes (skeleton bars/tooltips),
-# and same-origin /static/* scripts without requiring 'unsafe-inline' for scripts.
+# same-origin /static/* scripts, and Cloudflare Web Analytics' cookie-free beacon
+# (static.cloudflareinsights.com), without requiring 'unsafe-inline' or 'unsafe-eval' for scripts.
 DEFAULT_CSP_POLICY = (
     "default-src 'self'; "
-    "script-src 'self'; "
+    "script-src 'self' https://static.cloudflareinsights.com; "
     "style-src 'self' 'unsafe-inline'; "
     "font-src 'self' data:; "
     "img-src 'self' data: blob:; "
-    "connect-src 'self'; "
+    "connect-src 'self' https://cloudflareinsights.com; "
     "object-src 'none'; "
     "base-uri 'self'; "
     "frame-ancestors 'none'; "
