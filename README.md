@@ -19,7 +19,7 @@ Generated in-process in ~80 ms with pure-Python Pillow (`<12 MB` RAM, zero headl
 
 ## Six Integrated Workspaces
 1. **Catalyst Radar** (`/radar`) — Zero-latency daily overview highlighting overpriced (*Rich*) vs. underpriced (*Cheap*) earnings options, behavioral streaks, next macro event VIX regime pulse, recent expected-vs-actual scorecard, and shareable 2400×1350 Radar snapshot PNG cards.
-2. **Earnings Memory** (`/earnings/{ticker}`) — Multi-quarter historical earnings reactions (BMO/AMC aligned), Black-Scholes options implied move vs. realized volatility (*Rich / Fair / Cheap*), Gap & Go / Fade rates, ATM Greeks, SEC EDGAR XBRL fundamentals, and one-click `.ics` + retina PNG card sharing.
+2. **Earnings Memory** (`/earnings/{ticker}`) — Multi-quarter historical earnings reactions (BMO/AMC aligned), Black-Scholes options implied move vs. realized volatility (*Above Avg / In Line / Below Avg*), Gap & Go / Fade rates, ATM Greeks, SEC EDGAR XBRL fundamentals, and one-click `.ics` + retina PNG card sharing.
 3. **Macro Catalysts** (`/macro/{event_type}`) — Historical **FOMC, CPI, NFP, and PCE** event studies across major ETFs/indices (`SPY`, `QQQ`, `TLT`, `GLD`, `IWM`, etc.) with look-ahead-free `T-1` VIX regime filters, Day-1 / 5D / 20D drift, and macro data cards.
 4. **Screener** (`/screener`) — Cross-sectional 5,700+ US equity & earnings catalyst screener with sector/valuation/margin/implied-move filters and instant ticker drill-down.
 5. **Calendar** (`/calendar`) — Unified upcoming earnings & macro release calendar with day inspector and `.ics` calendar export.
