@@ -138,6 +138,7 @@ All market, SEC EDGAR, and FRED data sources are keyless. For a reliable, persis
 | `LOG_LEVEL` | `INFO` | Minimum log level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
 | `SENTRY_DSN` | `https://...@sentry.io/...` | Optional Sentry DSN for error tracking & tracing (disabled when unset) |
 | `SENTRY_TRACES_SAMPLE_RATE` | `0.05` | Transaction tracing sample rate (`0.0`–`1.0`) when `SENTRY_DSN` is set |
+| `CF_WEB_ANALYTICS_TOKEN` | *(optional)* | Optional Cloudflare Web Analytics token for cookie-free SPA beacon injection |
 
 ## Security, Contributing & Roadmap
 - **Security Policy:** See [SECURITY.md](SECURITY.md) for responsible disclosure and built-in hardening details.

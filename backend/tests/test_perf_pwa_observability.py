@@ -951,3 +951,36 @@ def test_privacy_and_cookies_disclose_cloudflare_web_analytics_en_and_tr() -> No
             assert "Cloudflare Web Analytics kapalıdır" not in resp.text
     for lang in ("en", "tr"):
         assert "CF-IPCountry" in client.get(f"/privacy?lang={lang}").text
+
+
+def test_cf_web_analytics_beacon_injection_env_gated_and_sanitized(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.main import app
+
+    client = TestClient(app)
+
+    monkeypatch.delenv("CF_WEB_ANALYTICS_TOKEN", raising=False)
+    r_off = client.get("/")
+    assert r_off.status_code == 200
+    assert "beacon.min.js" not in r_off.text
+
+    monkeypatch.setenv("CF_WEB_ANALYTICS_TOKEN", "testtoken1234567890")
+    expected_tag = (
+        '<script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
+        'data-cf-beacon=\'{"token": "testtoken1234567890"}\'></script>'
+    )
+    for route in ("/", "/radar"):
+        resp = client.get(route)
+        assert resp.status_code == 200
+        assert expected_tag in resp.text
+
+    r_privacy = client.get("/privacy?lang=en")
+    assert r_privacy.status_code == 200
+    assert "<script" not in r_privacy.text.lower()
+
+    monkeypatch.setenv("CF_WEB_ANALYTICS_TOKEN", 'bad"><script>alert(1)</script>')
+    r_bad = client.get("/")
+    assert r_bad.status_code == 200
+    assert "beacon.min.js" not in r_bad.text
+    assert "alert(1)" not in r_bad.text

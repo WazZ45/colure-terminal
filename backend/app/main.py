@@ -9,6 +9,7 @@ import hashlib
 import html
 import logging
 import os
+import re
 import threading
 from typing import AsyncIterator
 
@@ -298,6 +299,16 @@ def _resolve_geo_lang(request: Request) -> str:
     return ""
 
 
+_CF_BEACON_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{8,128}$")
+
+
+def _get_cf_web_analytics_token() -> str:
+    token = os.getenv("CF_WEB_ANALYTICS_TOKEN", "").strip()
+    if token and _CF_BEACON_TOKEN_RE.fullmatch(token):
+        return token
+    return ""
+
+
 def _serve_spa_page(
     request: Request,
     *,
@@ -352,6 +363,13 @@ def _serve_spa_page(
             '<html lang="en" data-theme="light" data-geo-lang="en">',
             1,
         )
+    cf_beacon_token = _get_cf_web_analytics_token()
+    if cf_beacon_token:
+        beacon_tag = (
+            '  <script defer src="https://static.cloudflareinsights.com/beacon.min.js" '
+            f'data-cf-beacon=\'{{"token": "{cf_beacon_token}"}}\'></script>\n'
+        )
+        rendered = rendered.replace("</body>", f"{beacon_tag}</body>", 1)
     etag = f'W/"{hashlib.sha256(rendered.encode("utf-8")).hexdigest()[:16]}"'
     inm = request.headers.get("if-none-match", "")
     strong_target = etag.removeprefix("W/")
