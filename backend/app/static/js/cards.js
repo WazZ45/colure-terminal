@@ -5,27 +5,54 @@ import { $, state } from "./state.js";
 import { getCanonicalShareUrl } from "./url.js";
 import { copyTextToClipboard, fmtAbsPm, fmtPctInt, fmtSigned, isFiniteNum, showToast } from "./utils.js";
 
-export function buildRadarCardUrl(download = false) {
+let modalCardLang = null;
+
+function resolveCardLang(override = null) {
+  const candidate = override ?? state.lang;
+  return String(candidate || "").trim().toLowerCase() === "tr" ? "tr" : "en";
+}
+
+function isCardModalOpen() {
+  const modal = $("card-modal");
+  return Boolean(modal && !modal.classList.contains("hidden"));
+}
+
+function syncModalCardLangButtons(lang) {
+  const clean = resolveCardLang(lang);
+  document.querySelectorAll("#modal-card-lang-toggle .lang-btn").forEach((btn) => {
+    const active = btn.dataset.cardLang === clean;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-pressed", active ? "true" : "false");
+  });
+}
+
+export function buildRadarCardUrl(download = false, langOverride = null) {
+  const lang = resolveCardLang(langOverride);
   const params = new URLSearchParams({
     window_days: String(state.radarWindowDays ?? 14),
     quarters: String(state.quarters || 12),
     scorecard_days: "45",
     theme: state.theme === "dark" ? "dark" : "light",
+    lang,
     download: download ? "true" : "false",
   });
   return `/api/v1/radar/card.png?${params.toString()}`;
 }
 
-function getRadarCardFilename() {
+function getRadarCardFilename(langOverride = null) {
   const w = Number(state.radarWindowDays ?? 14);
   const label = w === 0 ? "all" : `${w}d`;
-  return `colure_radar_${label}_card.png`;
+  return resolveCardLang(langOverride) === "tr"
+    ? `colure_radar_${label}_card_tr.png`
+    : `colure_radar_${label}_card.png`;
 }
 
-export function buildMacroCardUrl(download = false) {
+export function buildMacroCardUrl(download = false, langOverride = null) {
+  const lang = resolveCardLang(langOverride);
   const params = new URLSearchParams({
     asset: state.macroAsset,
     theme: state.theme === "dark" ? "dark" : "light",
+    lang,
   });
   const vMinEl = $("macro-vix-min");
   const vMaxEl = $("macro-vix-max");
@@ -38,6 +65,30 @@ export function buildMacroCardUrl(download = false) {
   if (vMax !== "") params.set("vix_max", vMax);
   params.set("download", download ? "true" : "false");
   return `/api/v1/macro/${encodeURIComponent(state.macroEvent)}/card.png?${params.toString()}`;
+}
+
+function getMacroCardFilename(langOverride = null) {
+  return resolveCardLang(langOverride) === "tr"
+    ? `${state.macroEvent}_${state.macroAsset}_macro_card_tr.png`
+    : `${state.macroEvent}_${state.macroAsset}_macro_card.png`;
+}
+
+function buildEarningsCardUrl(ticker, download = false, langOverride = null) {
+  const safeTicker = encodeURIComponent(String(ticker || "").replace(/[^A-Za-z0-9._-]/g, ""));
+  const quartersQ = encodeURIComponent(state.quarters);
+  const themeQ = encodeURIComponent(state.theme === "dark" ? "dark" : "light");
+  const langQ = encodeURIComponent(resolveCardLang(langOverride));
+  if (download) {
+    return `/api/v1/earnings/${safeTicker}/card.png?download=true&quarters=${quartersQ}&theme=${themeQ}&lang=${langQ}`;
+  }
+  return `/api/v1/earnings/${safeTicker}/card.png?quarters=${quartersQ}&theme=${themeQ}&lang=${langQ}`;
+}
+
+function getEarningsCardFilename(ticker, langOverride = null) {
+  const cleanTicker = String(ticker || "").replace(/[^A-Za-z0-9._-]/g, "");
+  return resolveCardLang(langOverride) === "tr"
+    ? `${cleanTicker}_earnings_card_tr.png`
+    : `${cleanTicker}_earnings_card.png`;
 }
 
 export function buildShareSummaryText() {
@@ -143,17 +194,18 @@ export function openShareOnX() {
 export async function copyCardPngToClipboard(btnEl = null) {
   if (btnEl && btnEl.dataset.copying === "true") return false;
 
+  const effectiveLang = isCardModalOpen() ? resolveCardLang(modalCardLang) : resolveCardLang(state.lang);
   let cardUrl = "";
   if (state.activeTab === "radar") {
     if (!state.radarData || !Number(state.radarData?.summary?.studied_tickers || 0)) return false;
-    cardUrl = buildRadarCardUrl(false);
+    cardUrl = buildRadarCardUrl(false, effectiveLang);
   } else if (state.activeTab === "macro") {
     if (!state.currentMacroReport) return false;
-    cardUrl = buildMacroCardUrl(false);
+    cardUrl = buildMacroCardUrl(false, effectiveLang);
   } else {
     if (!state.currentReport) return false;
-    const ticker = String(state.currentReport.ticker || state.ticker).replace(/[^A-Za-z0-9._-]/g, "");
-    cardUrl = `/api/v1/earnings/${encodeURIComponent(ticker)}/card.png?quarters=${encodeURIComponent(state.quarters)}&theme=${encodeURIComponent(state.theme === "dark" ? "dark" : "light")}`;
+    const ticker = state.currentReport.ticker || state.ticker;
+    cardUrl = buildEarningsCardUrl(ticker, false, effectiveLang);
   }
 
   const labelEl = btnEl ? btnEl.querySelector("[data-share-label]") || btnEl : null;
@@ -242,11 +294,10 @@ export function syncTopbarCardActions() {
 
   if (dlBtn) {
     const ticker = (state.currentReport && state.currentReport.ticker) || state.ticker;
-    const safeTicker = encodeURIComponent(ticker);
-    const dlUrl = `/api/v1/earnings/${safeTicker}/card.png?download=true&quarters=${encodeURIComponent(state.quarters)}&theme=${encodeURIComponent(state.theme === "dark" ? "dark" : "light")}`;
+    const dlUrl = buildEarningsCardUrl(ticker, true, state.lang);
     if (earningsEnabled) {
       dlBtn.href = dlUrl;
-      dlBtn.setAttribute("download", `${ticker}_earnings_card.png`);
+      dlBtn.setAttribute("download", getEarningsCardFilename(ticker, state.lang));
       dlBtn.removeAttribute("tabindex");
     } else {
       dlBtn.setAttribute("href", "#");
@@ -266,10 +317,10 @@ export function syncTopbarCardActions() {
   }
 
   if (macroDlBtn) {
-    const dlUrl = buildMacroCardUrl(true);
+    const dlUrl = buildMacroCardUrl(true, state.lang);
     if (macroEnabled) {
       macroDlBtn.href = dlUrl;
-      macroDlBtn.setAttribute("download", `${state.macroEvent}_${state.macroAsset}_macro_card.png`);
+      macroDlBtn.setAttribute("download", getMacroCardFilename(state.lang));
       macroDlBtn.removeAttribute("tabindex");
     } else {
       macroDlBtn.setAttribute("href", "#");
@@ -311,22 +362,22 @@ export async function handleCardPngDownload(e, btnEl) {
   const isMacroBtn = btnEl.id === "macro-download-card-btn";
   const isEarningsBtn = btnEl.id === "download-card-btn";
   const isRadarBtn = btnEl.id === "radar-download-card-btn";
+  const isModalBtn = btnEl.id === "modal-download-link";
+  const targetLang = isModalBtn ? resolveCardLang(modalCardLang) : resolveCardLang(state.lang);
 
   if (isRadarBtn || (!isMacroBtn && !isEarningsBtn && state.activeTab === "radar")) {
     if (!state.radarData || !Number(state.radarData?.summary?.studied_tickers || 0)) return;
-    url = buildRadarCardUrl(true);
-    filename = getRadarCardFilename();
+    url = buildRadarCardUrl(true, targetLang);
+    filename = getRadarCardFilename(targetLang);
   } else if (isMacroBtn || (!isEarningsBtn && state.activeTab === "macro")) {
     if (!state.currentMacroReport) return;
-    url = buildMacroCardUrl(true);
-    filename = `${state.macroEvent}_${state.macroAsset}_macro_card.png`;
+    url = buildMacroCardUrl(true, targetLang);
+    filename = getMacroCardFilename(targetLang);
   } else if (isEarningsBtn || state.activeTab === "earnings") {
     if (!state.currentReport) return;
-    const ticker = String(state.currentReport.ticker || state.ticker).replace(/[^A-Za-z0-9._-]/g, "");
-    url = `/api/v1/earnings/${encodeURIComponent(ticker)}/card.png?download=true&quarters=${encodeURIComponent(
-      state.quarters
-    )}&theme=${encodeURIComponent(state.theme === "dark" ? "dark" : "light")}`;
-    filename = `${ticker}_earnings_card.png`;
+    const ticker = state.currentReport.ticker || state.ticker;
+    url = buildEarningsCardUrl(ticker, true, targetLang);
+    filename = getEarningsCardFilename(ticker, targetLang);
   } else if (!url || url === "#") {
     return;
   }
@@ -386,7 +437,11 @@ export async function handleCardPngDownload(e, btnEl) {
 }
 
 // --- PNG Card Preview & Viral Share Modal ---
-export function openCardModal() {
+function renderCardModalWithLang(cardLang) {
+  const cleanLang = resolveCardLang(cardLang);
+  modalCardLang = cleanLang;
+  syncModalCardLangButtons(cleanLang);
+
   let previewUrl;
   let dlUrl;
   let filename;
@@ -395,26 +450,24 @@ export function openCardModal() {
 
   if (state.activeTab === "radar") {
     if (!state.radarData || !Number(state.radarData?.summary?.studied_tickers || 0)) return;
-    previewUrl = buildRadarCardUrl(false);
-    dlUrl = buildRadarCardUrl(true);
-    filename = getRadarCardFilename();
+    previewUrl = buildRadarCardUrl(false, cleanLang);
+    dlUrl = buildRadarCardUrl(true, cleanLang);
+    filename = getRadarCardFilename(cleanLang);
     title = t("modal.radar_title");
     imgAlt = "Catalyst Radar PNG Card";
   } else if (state.activeTab === "macro") {
     if (!state.currentMacroReport) return;
-    previewUrl = buildMacroCardUrl(false);
-    dlUrl = buildMacroCardUrl(true);
-    filename = `${state.macroEvent}_${state.macroAsset}_macro_card.png`;
+    previewUrl = buildMacroCardUrl(false, cleanLang);
+    dlUrl = buildMacroCardUrl(true, cleanLang);
+    filename = getMacroCardFilename(cleanLang);
     title = t("modal.macro_title", { event: state.macroEvent, asset: state.macroAsset });
     imgAlt = `${state.macroEvent} ${state.macroAsset} Macro Catalyst PNG Card`;
   } else {
     if (!state.currentReport) return;
     const ticker = state.currentReport.ticker;
-    const safeTicker = encodeURIComponent(ticker);
-    const themeQ = encodeURIComponent(state.theme === "dark" ? "dark" : "light");
-    previewUrl = `/api/v1/earnings/${safeTicker}/card.png?quarters=${encodeURIComponent(state.quarters)}&theme=${themeQ}`;
-    dlUrl = `/api/v1/earnings/${safeTicker}/card.png?download=true&quarters=${encodeURIComponent(state.quarters)}&theme=${themeQ}`;
-    filename = `${ticker}_earnings_card.png`;
+    previewUrl = buildEarningsCardUrl(ticker, false, cleanLang);
+    dlUrl = buildEarningsCardUrl(ticker, true, cleanLang);
+    filename = getEarningsCardFilename(ticker, cleanLang);
     title = t("modal.earnings_title", { ticker });
     imgAlt = `${ticker} Earnings Memory PNG Card`;
   }
@@ -452,7 +505,32 @@ export function openCardModal() {
   img.src = previewUrl;
 }
 
+export function openCardModal() {
+  renderCardModalWithLang(resolveCardLang(state.lang));
+}
+
+export function retryCardModal() {
+  renderCardModalWithLang(resolveCardLang(modalCardLang ?? state.lang));
+}
+
+export function setModalCardLang(nextLang) {
+  const clean = resolveCardLang(nextLang);
+  if (clean === modalCardLang && isCardModalOpen()) return;
+  if (!isCardModalOpen()) {
+    modalCardLang = clean;
+    syncModalCardLangButtons(clean);
+    return;
+  }
+  renderCardModalWithLang(clean);
+}
+
+export function syncOpenCardModal(langOverride = null) {
+  if (!isCardModalOpen()) return;
+  renderCardModalWithLang(resolveCardLang(langOverride ?? modalCardLang ?? state.lang));
+}
+
 export function closeCardModal() {
+  modalCardLang = null;
   $("card-modal").classList.add("hidden");
   $("modal-img").removeAttribute("src");
 }

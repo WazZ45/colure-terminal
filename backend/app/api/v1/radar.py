@@ -83,6 +83,7 @@ def get_radar_card_png(
     quarters: int = Query(default=12, ge=1, le=20, description="Historical quarters bucket"),
     scorecard_days: int = Query(default=45, ge=7, le=180, description="Lookback window for recent earnings scorecard"),
     theme: str = Query(default="light", description="Card color theme ('light' or 'dark')"),
+    lang: str = Query(default="en", description="Card language ('en' or 'tr')"),
     download: bool = Query(default=False, description="Return Content-Disposition as attachment"),
     service: RadarService = Depends(get_radar_service),
 ) -> Response:
@@ -92,6 +93,7 @@ def get_radar_card_png(
         scorecard_days=scorecard_days,
     )
     clean_theme = "dark" if theme.strip().lower() == "dark" else "light"
+    clean_lang = "tr" if lang.strip().lower() == "tr" else "en"
     warming = is_warmup_in_progress()
     macro_fp = (
         (result.macro_pulse.event_type, result.macro_pulse.current_vix, result.macro_pulse.has_cached_study)
@@ -103,6 +105,7 @@ def get_radar_card_png(
         quarters,
         scorecard_days,
         clean_theme,
+        clean_lang,
         result.as_of,
         result.summary.studied_tickers,
         tuple((it.ticker, it.premium_pct) for it in result.rich_options),
@@ -120,7 +123,7 @@ def get_radar_card_png(
 
     if png_bytes is None:
         try:
-            png_bytes = render_radar_card_png_pillow(result.model_dump(), theme=clean_theme)
+            png_bytes = render_radar_card_png_pillow(result.model_dump(), theme=clean_theme, lang=clean_lang)
         except Exception as exc:
             logger.warning("Radar card PNG render failed: %s", exc)
             raise HTTPException(status_code=503, detail="Unable to render Catalyst Radar card.") from exc
@@ -132,7 +135,8 @@ def get_radar_card_png(
 
     disposition = "attachment" if download else "inline"
     win_label = "all" if window_days == 0 else f"{window_days}d"
-    filename = f"colure_radar_{win_label}_card.png"
+    lang_suffix = "_tr" if clean_lang == "tr" else ""
+    filename = f"colure_radar_{win_label}_card{lang_suffix}.png"
     cache_control = (
         "no-store"
         if (warming or result.summary.studied_tickers == 0)

@@ -71,6 +71,10 @@ def get_macro_card_png(
         default="light",
         description="Card color theme ('light' or 'dark')",
     ),
+    lang: str = Query(
+        default="en",
+        description="Card language ('en' or 'tr')",
+    ),
     refresh: bool = Query(
         default=False,
         description="Bypass cache and fetch fresh market data",
@@ -104,6 +108,7 @@ def get_macro_card_png(
         ) from exc
 
     clean_theme = "dark" if theme.strip().lower() == "dark" else "light"
+    clean_lang = "tr" if lang.strip().lower() == "tr" else "en"
     fred_fingerprint = tuple(sorted((k, v) for k, v in report.latest_fred_values.items()))
     png_key: tuple[Any, ...] = (
         report.event_type,
@@ -114,6 +119,7 @@ def get_macro_card_png(
         report.summary.events_analyzed,
         fred_fingerprint,
         clean_theme,
+        clean_lang,
     )
 
     png_bytes: bytes | None = None
@@ -128,11 +134,13 @@ def get_macro_card_png(
 
     if png_bytes is None:
         try:
-            # Keep 1-arg call when theme=='light' so existing unit-test monkeypatches stay compatible.
-            if clean_theme == "light":
+            # Keep 1-arg call when theme=='light' and lang=='en' so existing unit-test monkeypatches stay compatible.
+            if clean_theme == "light" and clean_lang == "en":
                 png_bytes = render_macro_card_png_bytes(report.model_dump())
-            else:
+            elif clean_lang == "en":
                 png_bytes = render_macro_card_png_bytes(report.model_dump(), theme=clean_theme)
+            else:
+                png_bytes = render_macro_card_png_bytes(report.model_dump(), theme=clean_theme, lang=clean_lang)
         except BrowserNotFoundError as exc:
             logger.warning("Macro card renderer browser unavailable: %s", exc)
             raise HTTPException(
@@ -155,7 +163,8 @@ def get_macro_card_png(
     disposition = "attachment" if download else "inline"
     ev_part = _safe_filename_part(report.event_type, "MACRO")
     asset_part = _safe_filename_part(report.asset, "ASSET")
-    filename = f"{ev_part}_{asset_part}_macro_card.png"
+    lang_suffix = "_tr" if clean_lang == "tr" else ""
+    filename = f"{ev_part}_{asset_part}_macro_card{lang_suffix}.png"
     headers = {
         "Content-Disposition": f'{disposition}; filename="{filename}"',
         "Cache-Control": "no-cache" if refresh else "public, max-age=300",

@@ -437,6 +437,17 @@
   gap: 6px;
 }
 
+.modal-card-lang-toggle {
+  flex-shrink: 0;
+  margin-right: 2px;
+}
+
+.modal-card-lang-toggle .lang-btn {
+  padding: 3px 8px;
+  font-size: 11px;
+  line-height: 1.25;
+}
+
 .share-action-btn,
 .ics-action-btn,
 .share-pill-btn {

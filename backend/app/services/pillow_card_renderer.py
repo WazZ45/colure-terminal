@@ -16,7 +16,7 @@ from io import BytesIO
 import math
 from pathlib import Path
 import re
-from typing import Any
+from typing import Any, Literal
 
 from PIL import Image, ImageDraw, ImageFont
 
@@ -152,31 +152,72 @@ def _normalize_report(report: Mapping[str, Any] | Any) -> dict[str, Any]:
     raise TypeError("report must be a mapping or Pydantic model")
 
 
-def _short_date(date_str: str) -> str:
+_TR_MONTHS: tuple[str, ...] = (
+    "",
+    "Oca",
+    "Şub",
+    "Mar",
+    "Nis",
+    "May",
+    "Haz",
+    "Tem",
+    "Ağu",
+    "Eyl",
+    "Eki",
+    "Kas",
+    "Ara",
+)
+
+_TR_MACRO_NAMES: dict[str, str] = {
+    "FOMC": "Fed Faiz Kararı (FOMC)",
+    "CPI": "ABD Tüketici Enflasyonu (TÜFE)",
+    "NFP": "ABD Tarım Dışı İstihdam (NFP)",
+    "PCE": "ABD PCE Fiyat Endeksi",
+}
+
+_TR_VIX_REGIMES: dict[str, str] = {
+    "low": "Düşük",
+    "normal": "Normal",
+    "elevated": "Yüksekçe",
+    "high": "Yüksek",
+}
+
+
+def _normalize_card_lang(lang: str | None) -> Literal["en", "tr"]:
+    return "tr" if str(lang or "").strip().lower() == "tr" else "en"
+
+
+def _na_str(lang: str) -> str:
+    return "—" if _normalize_card_lang(lang) == "tr" else "N/A"
+
+
+def _short_date(date_str: str, lang: str = "en") -> str:
     try:
         dt = datetime.strptime(date_str, "%Y-%m-%d")
+        if _normalize_card_lang(lang) == "tr":
+            return f"{_TR_MONTHS[dt.month]} '{dt.strftime('%y')}"
         return dt.strftime("%b '%y")
     except (TypeError, ValueError):
         return str(date_str)[:10]
 
 
-def _fmt_signed(val: float | None, suffix: str = "%", decimals: int = 1) -> str:
+def _fmt_signed(val: float | None, suffix: str = "%", decimals: int = 1, *, na: str = "N/A") -> str:
     if val is None:
-        return "N/A"
+        return na
     num = float(val)
     sign = "+" if num > 0 else ""
     return f"{sign}{num:.{decimals}f}{suffix}"
 
 
-def _fmt_abs_pm(val: float | None, suffix: str = "%", decimals: int = 2) -> str:
+def _fmt_abs_pm(val: float | None, suffix: str = "%", decimals: int = 2, *, na: str = "N/A") -> str:
     if val is None:
-        return "N/A"
+        return na
     return f"±{abs(float(val)):.{decimals}f}{suffix}"
 
 
-def _fmt_pct_int(val: float | None) -> str:
+def _fmt_pct_int(val: float | None, *, na: str = "N/A") -> str:
     if val is None:
-        return "N/A"
+        return na
     return f"{float(val):.0f}%"
 
 
@@ -496,11 +537,13 @@ def _draw_company_logo(
     )
 
 
-def _fmt_editorial_date(iso: str | None) -> str:
+def _fmt_editorial_date(iso: str | None, lang: str = "en") -> str:
     if not iso or iso == "TBD":
         return ""
     try:
         dt = datetime.strptime(str(iso), "%Y-%m-%d")
+        if _normalize_card_lang(lang) == "tr":
+            return f"{dt.day} {_TR_MONTHS[dt.month]} {dt.year}"
         return dt.strftime("%b %d, %Y")
     except ValueError:
         return str(iso)
@@ -518,15 +561,19 @@ def _draw_earnings_bar_chart(
     implied_move: float | None,
     *,
     palette: dict[str, RGB] | None = None,
+    lang: str = "en",
 ) -> None:
+    clean_lang = _normalize_card_lang(lang)
+    is_tr = clean_lang == "tr"
     pal = palette or _get_card_palette("light")
     x1, y1, x2, y2 = box
     if not events_chrono:
+        empty_txt = "Geçmiş bilanço verisi bulunamadı" if is_tr else "No historical earnings events available"
         _draw_text_vcenter(
             draw,
             (x1 + x2) / 2.0,
             (y1 + y2) / 2.0,
-            "No historical earnings events available",
+            empty_txt,
             _get_font("sans_reg", 30),
             pal["muted"],
             anchor_x="m",
@@ -664,7 +711,7 @@ def _draw_earnings_bar_chart(
         )
 
         if i in labeled_x:
-            q_lbl = _short_date(str(ev.get("earnings_date") or ""))
+            q_lbl = _short_date(str(ev.get("earnings_date") or ""), lang=clean_lang)
             _draw_text_vcenter(draw, cx, plot_b + 34.0, q_lbl, font_x, pal["secondary"], anchor_x="m")
 
 
@@ -689,16 +736,20 @@ def render_earnings_card_png_pillow(
     report: Mapping[str, Any] | Any,
     *,
     theme: str = "light",
+    lang: str = "en",
 ) -> bytes:
-    """Render a calm, Swiss-editorial 2400x1350 Earnings Memory PNG card (light or dark)."""
+    """Render a calm, Swiss-editorial 2400x1350 Earnings Memory PNG card (light/dark, EN/TR)."""
+    clean_lang = _normalize_card_lang(lang)
+    is_tr = clean_lang == "tr"
+    na = _na_str(clean_lang)
     pal = _get_card_palette(theme)
     data = _normalize_report(report)
-    raw_ticker = str(data.get("ticker") or "N/A").strip().upper()
+    raw_ticker = str(data.get("ticker") or na).strip().upper()
     company_name = _clean_company_name(data.get("company_name"))
     spot = data.get("spot_price")
     spot_f = float(spot) if spot is not None else None
-    spot_str = f"${spot_f:,.2f}" if spot_f is not None else "N/A"
-    as_of = str(data.get("as_of") or "N/A").strip()
+    spot_str = f"${spot_f:,.2f}" if spot_f is not None else na
+    as_of = str(data.get("as_of") or na).strip()
 
     s: dict[str, Any] = dict(data.get("summary") or {})
     opt: dict[str, Any] = dict(data.get("options_implied") or {})
@@ -709,10 +760,13 @@ def render_earnings_card_png_pillow(
     total_iv_move = opt.get("total_expiry_implied_move_pct")
     display_implied = pure_iv_move if pure_iv_move is not None else total_iv_move
     display_implied_f = float(display_implied) if display_implied is not None else None
-    implied_title = "PURE IMPLIED MOVE" if pure_iv_move is not None else "IMPLIED MOVE"
+    if is_tr:
+        implied_title = "SAF BEKLENEN HAREKET" if pure_iv_move is not None else "BEKLENEN HAREKET"
+    else:
+        implied_title = "PURE IMPLIED MOVE" if pure_iv_move is not None else "IMPLIED MOVE"
 
     next_earn_raw = str(opt.get("next_earnings_date") or "").strip()
-    next_earn_fmt = _fmt_editorial_date(next_earn_raw)
+    next_earn_fmt = _fmt_editorial_date(next_earn_raw, lang=clean_lang)
     val_tag = str(opt.get("valuation_vs_history") or "N/A")
 
     avg_real = s.get("avg_realized_move_pct")
@@ -739,13 +793,14 @@ def render_earnings_card_png_pillow(
     content_right = CARD_WIDTH - pad_x
 
     # --- 1. Flat Masthead (y = 68..218) ---
+    as_of_lbl = f"Veri: {as_of}" if is_tr else f"As of {as_of}"
     _draw_company_logo(img, draw, raw_ticker, pad_x, 76, 84, 20, logo_png=logo_png, palette=pal)
 
     f_spot = _get_font("mono_bold", 58)
     f_asof = _get_font("mono_reg", 21)
-    right_col_w = max(draw.textlength(spot_str, font=f_spot), draw.textlength(f"As of {as_of}", font=f_asof)) + 40
+    right_col_w = max(draw.textlength(spot_str, font=f_spot), draw.textlength(as_of_lbl, font=f_asof)) + 40
     _draw_text_vcenter(draw, content_right, 98, spot_str, f_spot, pal["ink"], anchor_x="r")
-    _draw_text_vcenter(draw, content_right, 148, f"As of {as_of}", f_asof, pal["muted"], anchor_x="r")
+    _draw_text_vcenter(draw, content_right, 148, as_of_lbl, f_asof, pal["muted"], anchor_x="r")
 
     tx = pad_x + 108
     f_sym = _get_font("sans_bold", 62)
@@ -768,8 +823,11 @@ def render_earnings_card_png_pillow(
 
     sub_parts: list[str] = []
     if next_earn_fmt:
-        sub_parts.append(f"Next earnings {next_earn_fmt}")
-    sub_parts.append(f"{n} quarters analyzed" if n else "Earnings reaction history")
+        sub_parts.append(f"Sonraki bilanço {next_earn_fmt}" if is_tr else f"Next earnings {next_earn_fmt}")
+    if is_tr:
+        sub_parts.append(f"{n} çeyrek analizi" if n else "Geçmiş bilanço tepkileri")
+    else:
+        sub_parts.append(f"{n} quarters analyzed" if n else "Earnings reaction history")
     _draw_text_vcenter(
         draw,
         tx,
@@ -792,41 +850,60 @@ def render_earnings_card_png_pillow(
         if avg_real_f is not None and avg_real_f > 0:
             prem = ((display_implied_f - avg_real_f) / avg_real_f) * 100.0
             if val_tag == "Rich":
-                m1_sub, m1_sub_col = f"Above hist. avg ({prem:+.0f}%)", pal["neg"]
+                m1_sub = f"Geçmiş ort. üstü ({prem:+.0f}%)" if is_tr else f"Above hist. avg ({prem:+.0f}%)"
+                m1_sub_col = pal["neg"]
             elif val_tag == "Cheap":
-                m1_sub, m1_sub_col = f"Below hist. avg ({prem:+.0f}%)", pal["pos"]
+                m1_sub = f"Geçmiş ort. altı ({prem:+.0f}%)" if is_tr else f"Below hist. avg ({prem:+.0f}%)"
+                m1_sub_col = pal["pos"]
             else:
-                m1_sub, m1_sub_col = f"In line w/ history ({prem:+.0f}%)", pal["muted"]
+                m1_sub = f"Geçmişle uyumlu ({prem:+.0f}%)" if is_tr else f"In line w/ history ({prem:+.0f}%)"
+                m1_sub_col = pal["muted"]
         else:
-            m1_sub, m1_sub_col = "Options-implied earnings move", pal["muted"]
+            m1_sub = "Opsiyon kaynaklı beklenen hareket" if is_tr else "Options-implied earnings move"
+            m1_sub_col = pal["muted"]
     else:
-        m1_val, m1_col, m1_sub, m1_sub_col = "N/A", pal["dim"], "Options chain unavailable", pal["muted"]
+        m1_val = na
+        m1_col = pal["dim"]
+        m1_sub = "Opsiyon zinciri bulunamadı" if is_tr else "Options chain unavailable"
+        m1_sub_col = pal["muted"]
 
     # Col 2: Avg Realized Move
-    m2_val = f"±{avg_real_f:.1f}%" if avg_real_f is not None else "N/A"
+    m2_val = f"±{avg_real_f:.1f}%" if avg_real_f is not None else na
     m2_sub_parts: list[str] = []
     if med_real is not None:
-        m2_sub_parts.append(f"Median ±{float(med_real):.1f}%")
+        m2_sub_parts.append(f"Medyan ±{float(med_real):.1f}%" if is_tr else f"Median ±{float(med_real):.1f}%")
     if peak_v is not None:
-        m2_sub_parts.append(f"Peak ±{peak_v:.1f}%")
-    m2_sub = "  ·  ".join(m2_sub_parts) if m2_sub_parts else "No realized moves"
+        m2_sub_parts.append(f"Zirve ±{peak_v:.1f}%" if is_tr else f"Peak ±{peak_v:.1f}%")
+    m2_sub = "  ·  ".join(m2_sub_parts) if m2_sub_parts else ("Gerçekleşen hareket yok" if is_tr else "No realized moves")
 
     # Col 3: Exceeded Implied (or EPS Beat Rate)
     beat_val = s.get("eps_beat_rate_pct")
-    beat_txt = f"{float(beat_val):.0f}% EPS beat" if beat_val is not None else ""
-    if display_implied_f is not None and n > 0:
-        m3_lbl = "EXCEEDED IMPLIED"
-        m3_val = f"{exceed_pct}%"
-        m3_sub = f"{exceed_count} of {n} quarters" + (f"  ·  {beat_txt}" if beat_txt else "")
+    if is_tr:
+        beat_txt = f"%{float(beat_val):.0f} EPS üstü" if beat_val is not None else ""
     else:
-        m3_lbl = "EPS BEAT RATE"
-        m3_val = f"{float(beat_val):.0f}%" if beat_val is not None else "N/A"
-        m3_sub = f"Up rate {up_pct}% ({up_days}/{n})" if n else "No quarterly history"
+        beat_txt = f"{float(beat_val):.0f}% EPS beat" if beat_val is not None else ""
+    if display_implied_f is not None and n > 0:
+        m3_lbl = "BEKLENTİYİ AŞMA" if is_tr else "EXCEEDED IMPLIED"
+        m3_val = f"%{exceed_pct}" if is_tr else f"{exceed_pct}%"
+        if is_tr:
+            m3_sub = f"{exceed_count}/{n} çeyrek" + (f"  ·  {beat_txt}" if beat_txt else "")
+        else:
+            m3_sub = f"{exceed_count} of {n} quarters" + (f"  ·  {beat_txt}" if beat_txt else "")
+    else:
+        m3_lbl = "EPS BAŞARI ORANI" if is_tr else "EPS BEAT RATE"
+        if beat_val is not None:
+            m3_val = f"%{float(beat_val):.0f}" if is_tr else f"{float(beat_val):.0f}%"
+        else:
+            m3_val = na
+        if n:
+            m3_sub = f"Pozitif %{up_pct} ({up_days}/{n})" if is_tr else f"Up rate {up_pct}% ({up_days}/{n})"
+        else:
+            m3_sub = "Çeyreklik veri yok" if is_tr else "No quarterly history"
 
     # Col 4: Avg 5D Drift
     d5_val = s.get("avg_drift_5d_pct")
     d20_val = s.get("avg_drift_20d_pct")
-    m4_val = _fmt_signed(d5_val, "%", 1)
+    m4_val = _fmt_signed(d5_val, "%", 1, na=na)
     m4_col = (
         pal["pos"]
         if (d5_val is not None and float(d5_val) > 0)
@@ -834,16 +911,16 @@ def render_earnings_card_png_pillow(
     )
     m4_sub_parts: list[str] = []
     if d20_val is not None:
-        m4_sub_parts.append(f"20D {_fmt_signed(d20_val, '%', 1)}")
+        m4_sub_parts.append(f"20G {_fmt_signed(d20_val, '%', 1, na=na)}" if is_tr else f"20D {_fmt_signed(d20_val, '%', 1, na=na)}")
     if n:
-        m4_sub_parts.append(f"Up {up_pct}%")
-    m4_sub = "  ·  ".join(m4_sub_parts) if m4_sub_parts else "Post-earnings drift"
+        m4_sub_parts.append(f"Pozitif %{up_pct}" if is_tr else f"Up {up_pct}%")
+    m4_sub = "  ·  ".join(m4_sub_parts) if m4_sub_parts else ("Bilanço sonrası seyir" if is_tr else "Post-earnings drift")
 
     metrics = [
         (implied_title, m1_val, m1_col, m1_sub, m1_sub_col),
-        ("AVG REALIZED MOVE", m2_val, pal["ink"], m2_sub, pal["muted"]),
+        ("ORT. GERÇEKLEŞEN" if is_tr else "AVG REALIZED MOVE", m2_val, pal["ink"], m2_sub, pal["muted"]),
         (m3_lbl, m3_val, pal["ink"], m3_sub, pal["muted"]),
-        ("AVG 5D DRIFT", m4_val, m4_col, m4_sub, pal["muted"]),
+        ("ORT. 5G SEYİR" if is_tr else "AVG 5D DRIFT", m4_val, m4_col, m4_sub, pal["muted"]),
     ]
     for i, (lbl, val, vcol, sub, scol) in enumerate(metrics):
         mx = pad_x + i * col_w + (36 if i > 0 else 0)
@@ -869,7 +946,7 @@ def render_earnings_card_png_pillow(
         draw,
         pad_x,
         470,
-        "Historical Day-1 Earnings Moves",
+        "Geçmiş 1. Gün Bilanço Tepkileri" if is_tr else "Historical Day-1 Earnings Moves",
         _get_font("sans_bold", 29),
         pal["ink"],
         anchor_x="l",
@@ -878,17 +955,19 @@ def render_earnings_card_png_pillow(
     f_leg = _get_font("sans_reg", 20)
     lx = content_right
     if display_implied_f is not None and display_implied_f > 0:
-        leg_iv = f"±{display_implied_f:.1f}% Implied Move"
+        leg_iv = f"±{display_implied_f:.1f}% Beklenen" if is_tr else f"±{display_implied_f:.1f}% Implied Move"
         _draw_text_vcenter(draw, lx, 470, leg_iv, f_leg, pal["secondary"], anchor_x="r")
         lx -= draw.textlength(leg_iv, font=f_leg) + 12
         draw.line([(lx - 26, 470), (lx, 470)], fill=pal["amber"], width=4)
         lx -= 54
-    _draw_text_vcenter(draw, lx, 470, "Negative", f_leg, pal["secondary"], anchor_x="r")
-    lx -= draw.textlength("Negative", font=f_leg) + 10
+    neg_lbl = "Negatif" if is_tr else "Negative"
+    pos_lbl = "Pozitif" if is_tr else "Positive"
+    _draw_text_vcenter(draw, lx, 470, neg_lbl, f_leg, pal["secondary"], anchor_x="r")
+    lx -= draw.textlength(neg_lbl, font=f_leg) + 10
     draw.ellipse([lx - 14, 463, lx, 477], fill=pal["neg"])
     lx -= 40
-    _draw_text_vcenter(draw, lx, 470, "Positive", f_leg, pal["secondary"], anchor_x="r")
-    lx -= draw.textlength("Positive", font=f_leg) + 10
+    _draw_text_vcenter(draw, lx, 470, pos_lbl, f_leg, pal["secondary"], anchor_x="r")
+    lx -= draw.textlength(pos_lbl, font=f_leg) + 10
     draw.ellipse([lx - 14, 463, lx, 477], fill=pal["pos"])
 
     _draw_earnings_bar_chart(
@@ -897,14 +976,16 @@ def render_earnings_card_png_pillow(
         events_chrono,
         display_implied_f,
         palette=pal,
+        lang=clean_lang,
     )
 
     # --- 4. Quiet Editorial Footer ---
-    _draw_editorial_footer(
-        draw,
-        f"colureterminal.com/earnings/{raw_ticker}  ·  Historical earnings reaction & Black-Scholes implied move  ·  Not investment advice",
-        pal,
+    footer_note = (
+        f"colureterminal.com/earnings/{raw_ticker}  ·  Geçmiş bilanço tepkisi ve opsiyon beklentisi  ·  Yatırım tavsiyesi değildir"
+        if is_tr
+        else f"colureterminal.com/earnings/{raw_ticker}  ·  Historical earnings reaction & Black-Scholes implied move  ·  Not investment advice"
     )
+    _draw_editorial_footer(draw, footer_note, pal)
     return _encode_png(img)
 
 
@@ -920,15 +1001,23 @@ def _draw_macro_bar_chart(
     *,
     is_bps: bool,
     palette: dict[str, RGB] | None = None,
+    lang: str = "en",
 ) -> None:
+    clean_lang = _normalize_card_lang(lang)
+    is_tr = clean_lang == "tr"
     pal = palette or _get_card_palette("light")
     x1, y1, x2, y2 = box
     if not events_chrono:
+        empty_txt = (
+            "Seçilen filtreyle eşleşen makro veri bulunamadı"
+            if is_tr
+            else "No historical macro events match the selected filter"
+        )
         _draw_text_vcenter(
             draw,
             (x1 + x2) / 2.0,
             (y1 + y2) / 2.0,
-            "No historical macro events match the selected filter",
+            empty_txt,
             _get_font("sans_reg", 30),
             pal["muted"],
             anchor_x="m",
@@ -1061,7 +1150,7 @@ def _draw_macro_bar_chart(
             stroke_fill=pal["bg"],
         )
 
-        d_lbl = _short_date(str(ev.get("event_date") or ""))
+        d_lbl = _short_date(str(ev.get("event_date") or ""), lang=clean_lang)
         _draw_text_vcenter(draw, cx, plot_b + 34.0, d_lbl, font_date, pal["secondary"], anchor_x="m")
 
 
@@ -1069,16 +1158,24 @@ def render_macro_card_png_pillow(
     report: Mapping[str, Any] | Any,
     *,
     theme: str = "light",
+    lang: str = "en",
 ) -> bytes:
-    """Render a calm, Swiss-editorial 2400x1350 Macro Catalyst PNG card (light or dark)."""
+    """Render a calm, Swiss-editorial 2400x1350 Macro Catalyst PNG card (light/dark, EN/TR)."""
     from app.services.macro_card_renderer import _format_vix_regime
 
+    clean_lang = _normalize_card_lang(lang)
+    is_tr = clean_lang == "tr"
+    na = _na_str(clean_lang)
     pal = _get_card_palette(theme)
     data = _normalize_report(report)
     raw_event_type = str(data.get("event_type") or "MACRO").strip().upper()
-    raw_event_name = str(data.get("event_name") or raw_event_type).strip()
+    raw_event_name = (
+        _TR_MACRO_NAMES.get(raw_event_type, str(data.get("event_name") or raw_event_type).strip())
+        if is_tr
+        else str(data.get("event_name") or raw_event_type).strip()
+    )
     raw_asset = str(data.get("asset") or "SPY").strip().upper()
-    raw_as_of = str(data.get("as_of") or "N/A").strip()
+    raw_as_of = str(data.get("as_of") or na).strip()
 
     is_bps = str(data.get("unit") or "").lower() == "bps" or raw_asset == "US10Y"
     u_suf = " bps" if is_bps else "%"
@@ -1110,8 +1207,12 @@ def render_macro_card_png_pillow(
     drift_5d_val = summary.get("avg_drift_5d_pct")
 
     vix_samples = [float(e["vix_prior_close"]) for e in events if e.get("vix_prior_close") is not None]
-    avg_vix_str = f"Avg T-1 VIX {sum(vix_samples) / len(vix_samples):.1f}" if vix_samples else "T-1 VIX N/A"
-    regime_note = vix_pill_text if vix_pill_text is not None else "All VIX regimes"
+    if is_tr:
+        avg_vix_str = f"Ort. T-1 VIX {sum(vix_samples) / len(vix_samples):.1f}" if vix_samples else "T-1 VIX —"
+        regime_note = vix_pill_text if vix_pill_text is not None else "Tüm VIX rejimleri"
+    else:
+        avg_vix_str = f"Avg T-1 VIX {sum(vix_samples) / len(vix_samples):.1f}" if vix_samples else "T-1 VIX N/A"
+        regime_note = vix_pill_text if vix_pill_text is not None else "All VIX regimes"
 
     img = Image.new("RGB", (CARD_WIDTH, CARD_HEIGHT), pal["bg"])
     draw = ImageDraw.Draw(img)
@@ -1122,7 +1223,7 @@ def render_macro_card_png_pillow(
     # --- 1. Flat Masthead (y = 68..218) ---
     f_asof = _get_font("mono_reg", 21)
     f_brand = _get_font("sans_bold", 38)
-    asof_txt = f"As of {raw_as_of}"
+    asof_txt = f"Veri: {raw_as_of}" if is_tr else f"As of {raw_as_of}"
     right_col_w = max(draw.textlength("colure.", font=f_brand), draw.textlength(asof_txt, font=f_asof)) + 40
     _draw_text_vcenter(draw, content_right, 96, "colure.", f_brand, pal["ink"], anchor_x="r")
     _draw_text_vcenter(draw, content_right, 150, asof_txt, f_asof, pal["muted"], anchor_x="r")
@@ -1146,7 +1247,8 @@ def render_macro_card_png_pillow(
                 anchor_x="l",
             )
 
-    sub_line = f"{regime_note}  ·  {avg_vix_str}  ·  {total_events} releases"
+    rel_unit = f"{total_events} açıklama" if is_tr else f"{total_events} releases"
+    sub_line = f"{regime_note}  ·  {avg_vix_str}  ·  {rel_unit}"
     _draw_text_vcenter(draw, pad_x, 150, sub_line, _get_font("sans_reg", 22), pal["muted"], anchor_x="l")
 
     draw.line([(pad_x, 218), (content_right, 218)], fill=pal["divider"], width=2)
@@ -1154,21 +1256,38 @@ def render_macro_card_png_pillow(
     # --- 2. Four Flat Headline Metrics Directly on Canvas (y = 248..396) ---
     col_w = (CARD_WIDTH - 2 * pad_x) / 4.0
 
-    m1_lbl = "AVG ABS MOVE (BPS)" if is_bps else "AVG ABS MOVE"
-    m1_val = _fmt_abs_pm(avg_abs_val, u_suf, u_dec)
-    m1_sub = f"Median {_fmt_signed(med_move_val, u_suf, u_dec)}  ·  {total_events} releases"
+    if is_tr:
+        m1_lbl = "ORT. MUTLAK HAREKET (BPS)" if is_bps else "ORT. MUTLAK HAREKET"
+        m1_sub = f"Medyan {_fmt_signed(med_move_val, u_suf, u_dec, na=na)}  ·  {total_events} açıklama"
+        m2_lbl = "ORT. 1. GÜN HAREKETİ"
+        m2_sub = "Kapanıştan kapanışa tepki"
+        m3_lbl = "FAİZ ARTIŞ ORANI" if is_bps else "POZİTİF ORAN"
+        m3_val = f"%{float(up_rate_val):.0f}" if up_rate_val is not None else na
+        if events:
+            m3_sub = f"{up_count}/{len(events)} faiz artışı" if is_bps else f"{up_count}/{len(events)} pozitif kapanış"
+        else:
+            m3_sub = "Filtrede açıklama yok"
+        m4_lbl = "ORT. 5G SEYİR"
+        m4_sub = "Açıklama sonrası T0 → T+5 kapanış"
+    else:
+        m1_lbl = "AVG ABS MOVE (BPS)" if is_bps else "AVG ABS MOVE"
+        m1_sub = f"Median {_fmt_signed(med_move_val, u_suf, u_dec, na=na)}  ·  {total_events} releases"
+        m2_lbl = "AVG DAY-1 MOVE"
+        m2_sub = "Close-to-close reaction"
+        m3_lbl = "UP RATE"
+        m3_val = _fmt_pct_int(up_rate_val, na=na)
+        m3_sub = f"{up_count} of {len(events)} positive" if events else "No releases in filter"
+        m4_lbl = "AVG 5D DRIFT"
+        m4_sub = "Post-release T0 → T+5 close"
 
-    m2_val = _fmt_signed(avg_move_val, u_suf, u_dec)
+    m1_val = _fmt_abs_pm(avg_abs_val, u_suf, u_dec, na=na)
+    m2_val = _fmt_signed(avg_move_val, u_suf, u_dec, na=na)
     m2_col = (
         pal["pos"]
         if (avg_move_val is not None and float(avg_move_val) > 0)
         else (pal["neg"] if (avg_move_val is not None and float(avg_move_val) < 0) else pal["ink"])
     )
-
-    m3_val = _fmt_pct_int(up_rate_val)
-    m3_sub = f"{up_count} of {len(events)} positive" if events else "No releases in filter"
-
-    m4_val = _fmt_signed(drift_5d_val, u_suf, u_dec)
+    m4_val = _fmt_signed(drift_5d_val, u_suf, u_dec, na=na)
     m4_col = (
         pal["pos"]
         if (drift_5d_val is not None and float(drift_5d_val) > 0)
@@ -1177,9 +1296,9 @@ def render_macro_card_png_pillow(
 
     metrics = [
         (m1_lbl, m1_val, pal["amber"], m1_sub, pal["muted"]),
-        ("AVG DAY-1 MOVE", m2_val, m2_col, "Close-to-close reaction", pal["muted"]),
-        ("UP RATE", m3_val, pal["ink"], m3_sub, pal["muted"]),
-        ("AVG 5D DRIFT", m4_val, m4_col, "Post-release T0 → T+5 close", pal["muted"]),
+        (m2_lbl, m2_val, m2_col, m2_sub, pal["muted"]),
+        (m3_lbl, m3_val, pal["ink"], m3_sub, pal["muted"]),
+        (m4_lbl, m4_val, m4_col, m4_sub, pal["muted"]),
     ]
     for i, (lbl, val, vcol, sub, scol) in enumerate(metrics):
         mx = pad_x + i * col_w + (36 if i > 0 else 0)
@@ -1203,11 +1322,16 @@ def render_macro_card_png_pillow(
 
     # --- 3. Full-Width Hero Historical Macro Reaction Bar Chart (y = 446..1208) ---
     unit_hdr = "bps" if is_bps else "%"
+    chart_title = (
+        f"Geçmiş {raw_event_type} 1. Gün Tepkileri ({unit_hdr})"
+        if is_tr
+        else f"Historical {raw_event_type} Day-1 Reactions ({unit_hdr})"
+    )
     _draw_text_vcenter(
         draw,
         pad_x,
         470,
-        f"Historical {raw_event_type} Day-1 Reactions ({unit_hdr})",
+        chart_title,
         _get_font("sans_bold", 29),
         pal["ink"],
         anchor_x="l",
@@ -1216,15 +1340,21 @@ def render_macro_card_png_pillow(
     f_leg = _get_font("sans_reg", 20)
     lx = content_right
     if total_events > len(chart_events_recent):
-        span_txt = f"Latest {len(chart_events_recent)} of {total_events}"
+        span_txt = (
+            f"Son {len(chart_events_recent)} / {total_events} açıklama"
+            if is_tr
+            else f"Latest {len(chart_events_recent)} of {total_events}"
+        )
         _draw_text_vcenter(draw, lx, 470, span_txt, f_leg, pal["muted"], anchor_x="r")
         lx -= draw.textlength(span_txt, font=f_leg) + 38
-    _draw_text_vcenter(draw, lx, 470, "Negative", f_leg, pal["secondary"], anchor_x="r")
-    lx -= draw.textlength("Negative", font=f_leg) + 10
+    neg_lbl = "Negatif" if is_tr else "Negative"
+    pos_lbl = "Pozitif" if is_tr else "Positive"
+    _draw_text_vcenter(draw, lx, 470, neg_lbl, f_leg, pal["secondary"], anchor_x="r")
+    lx -= draw.textlength(neg_lbl, font=f_leg) + 10
     draw.ellipse([lx - 14, 463, lx, 477], fill=pal["neg"])
     lx -= 40
-    _draw_text_vcenter(draw, lx, 470, "Positive", f_leg, pal["secondary"], anchor_x="r")
-    lx -= draw.textlength("Positive", font=f_leg) + 10
+    _draw_text_vcenter(draw, lx, 470, pos_lbl, f_leg, pal["secondary"], anchor_x="r")
+    lx -= draw.textlength(pos_lbl, font=f_leg) + 10
     draw.ellipse([lx - 14, 463, lx, 477], fill=pal["pos"])
 
     _draw_macro_bar_chart(
@@ -1233,15 +1363,16 @@ def render_macro_card_png_pillow(
         chart_events_chrono,
         is_bps=is_bps,
         palette=pal,
+        lang=clean_lang,
     )
 
     # --- 4. Quiet Editorial Footer ---
-    _draw_editorial_footer(
-        draw,
-        f"colureterminal.com/macro/{raw_event_type}  ·  {raw_asset} historical macro catalyst reactions  ·  Not investment advice",
-        pal,
-        show_brand=False,
+    footer_note = (
+        f"colureterminal.com/macro/{raw_event_type}  ·  {raw_asset} geçmiş makro katalizör tepkileri  ·  Yatırım tavsiyesi değildir"
+        if is_tr
+        else f"colureterminal.com/macro/{raw_event_type}  ·  {raw_asset} historical macro catalyst reactions  ·  Not investment advice"
     )
+    _draw_editorial_footer(draw, footer_note, pal, show_brand=False)
     return _encode_png(img)
 
 
@@ -1250,22 +1381,30 @@ def render_macro_card_png_pillow(
 # ---------------------------------------------------------------------------
 
 
-def _fmt_radar_short_date(iso: str | None) -> str:
+def _fmt_radar_short_date(iso: str | None, lang: str = "en") -> str:
     if not iso or not isinstance(iso, str):
         return "—"
     parts = iso.split("-")
     if len(parts) != 3:
         return iso[:10]
+    if _normalize_card_lang(lang) == "tr":
+        return f"{parts[2]}.{parts[1]}"
     return f"{parts[1]}/{parts[2]}"
 
 
-def _fmt_radar_days(days_until: Any) -> str:
+def _fmt_radar_days(days_until: Any, lang: str = "en") -> str:
     if days_until is None:
         return "—"
     try:
         d = int(round(float(days_until)))
     except (TypeError, ValueError):
         return "—"
+    if _normalize_card_lang(lang) == "tr":
+        if d == 0:
+            return "Bugün"
+        if d < 0:
+            return f"{abs(d)}G önce"
+        return f"{d}G kaldı"
     if d == 0:
         return "TODAY"
     if d < 0:
@@ -1277,8 +1416,11 @@ def render_radar_card_png_pillow(
     radar: Mapping[str, Any] | Any,
     *,
     theme: str = "light",
+    lang: str = "en",
 ) -> bytes:
-    """Render a calm, Swiss-editorial 2400x1350 Catalyst Radar PNG card (light or dark)."""
+    """Render a calm, Swiss-editorial 2400x1350 Catalyst Radar PNG card (light/dark, EN/TR)."""
+    clean_lang = _normalize_card_lang(lang)
+    is_tr = clean_lang == "tr"
     pal = _get_card_palette(theme)
     data = _normalize_report(radar)
     as_of = str(data.get("as_of") or "—")
@@ -1302,55 +1444,72 @@ def render_radar_card_png_pillow(
     content_right = CARD_WIDTH - pad_x
 
     # --- 1. Flat Masthead (y = 66..196) ---
-    _draw_text_vcenter(draw, pad_x, 96, "Catalyst Radar", _get_font("sans_bold", 58), pal["ink"], anchor_x="l")
-    _draw_text_vcenter(
-        draw,
-        pad_x,
-        150,
-        "Options implied move vs. historical realized volatility",
-        _get_font("sans_reg", 24),
-        pal["secondary"],
-        anchor_x="l",
+    radar_title = "Katalizör Radarı" if is_tr else "Catalyst Radar"
+    radar_subtitle = (
+        "Opsiyon beklenen hareketi ve geçmiş gerçekleşen volatilite"
+        if is_tr
+        else "Options implied move vs. historical realized volatility"
     )
+    _draw_text_vcenter(draw, pad_x, 96, radar_title, _get_font("sans_bold", 58), pal["ink"], anchor_x="l")
+    _draw_text_vcenter(draw, pad_x, 150, radar_subtitle, _get_font("sans_reg", 24), pal["secondary"], anchor_x="l")
 
-    win_lbl = "All upcoming" if window_days == 0 else f"{window_days}D window"
+    if is_tr:
+        win_lbl = "Tüm yaklaşanlar" if window_days == 0 else f"{window_days}G penceresi"
+        meta_right = f"{win_lbl}  ·  {studied_tickers} hisse  ·  {as_of}"
+    else:
+        win_lbl = "All upcoming" if window_days == 0 else f"{window_days}D window"
+        meta_right = f"{win_lbl}  ·  {studied_tickers} stocks  ·  {as_of}"
     _draw_text_vcenter(draw, content_right, 96, "colure.", _get_font("sans_bold", 38), pal["ink"], anchor_x="r")
-    _draw_text_vcenter(
-        draw,
-        content_right,
-        150,
-        f"{win_lbl}  ·  {studied_tickers} stocks  ·  {as_of}",
-        _get_font("mono_reg", 21),
-        pal["muted"],
-        anchor_x="r",
-    )
+    _draw_text_vcenter(draw, content_right, 150, meta_right, _get_font("mono_reg", 21), pal["muted"], anchor_x="r")
 
     # --- 2. Quiet Inline Summary Strip (hairlines only, y = 200..268) ---
     draw.line([(pad_x, 200), (content_right, 200)], fill=pal["divider"], width=2)
     if macro_pulse is not None:
-        ev_name = str(macro_pulse.get("event_name") or macro_pulse.get("event_type") or "Macro")
-        cd_txt = _fmt_radar_days(macro_pulse.get("days_until")).capitalize()
+        ev_type_upper = str(macro_pulse.get("event_type") or "").strip().upper()
+        ev_name_raw = str(macro_pulse.get("event_name") or ev_type_upper or "Macro")
+        ev_name = _TR_MACRO_NAMES.get(ev_type_upper, ev_name_raw) if is_tr else ev_name_raw
+        cd_raw = _fmt_radar_days(macro_pulse.get("days_until"), lang=clean_lang)
+        cd_txt = cd_raw if is_tr else cd_raw.capitalize()
         rel_time = str(macro_pulse.get("release_time_et") or "").strip()
-        parts = [f"Next Macro: {ev_name}", f"{cd_txt} {rel_time}".strip()]
+        kicker = f"Sıradaki Makro: {ev_name}" if is_tr else f"Next Macro: {ev_name}"
+        parts = [kicker, f"{cd_txt} {rel_time}".strip()]
         cur_vix = macro_pulse.get("current_vix")
         if cur_vix is not None:
-            reg = str(macro_pulse.get("vix_regime") or "").capitalize()
-            parts.append(f"VIX {float(cur_vix):.1f}" + (f" ({reg})" if reg and reg != "Unknown" else ""))
+            reg_raw = str(macro_pulse.get("vix_regime") or "").strip().lower()
+            if is_tr:
+                reg_lbl = _TR_VIX_REGIMES.get(reg_raw, "")
+            else:
+                reg_lbl = reg_raw.capitalize() if reg_raw and reg_raw != "unknown" else ""
+            parts.append(f"VIX {float(cur_vix):.1f}" + (f" ({reg_lbl})" if reg_lbl else ""))
         if macro_pulse.get("has_cached_study"):
             reg_avg = macro_pulse.get("regime_avg_abs_pct") or macro_pulse.get("overall_avg_abs_pct")
             reg_up = macro_pulse.get("regime_up_rate_pct") or macro_pulse.get("overall_up_rate_pct")
             if reg_avg is not None:
-                stat_txt = f"SPY ±{float(reg_avg):.2f}% avg"
-                if reg_up is not None:
-                    stat_txt += f" ({float(reg_up):.0f}% up)"
+                if is_tr:
+                    stat_txt = f"SPY ort. ±{float(reg_avg):.2f}%"
+                    if reg_up is not None:
+                        stat_txt += f" (%{float(reg_up):.0f} pozitif)"
+                else:
+                    stat_txt = f"SPY ±{float(reg_avg):.2f}% avg"
+                    if reg_up is not None:
+                        stat_txt += f" ({float(reg_up):.0f}% up)"
                 parts.append(stat_txt)
         macro_line = "  ·  ".join(parts)
     else:
-        macro_line = "No upcoming major macro releases in current window"
+        macro_line = (
+            "Bu aralıkta yaklaşan büyük makro veri yok"
+            if is_tr
+            else "No upcoming major macro releases in current window"
+        )
 
-    right_summary_parts = [f"Above Avg {rich_count}", f"Below Avg {cheap_count}"]
-    if avg_move_ratio is not None:
-        right_summary_parts.append(f"Scorecard {float(avg_move_ratio):.2f}×")
+    if is_tr:
+        right_summary_parts = [f"Ort. Üstü {rich_count}", f"Ort. Altı {cheap_count}"]
+        if avg_move_ratio is not None:
+            right_summary_parts.append(f"Karne {float(avg_move_ratio):.2f}×")
+    else:
+        right_summary_parts = [f"Above Avg {rich_count}", f"Below Avg {cheap_count}"]
+        if avg_move_ratio is not None:
+            right_summary_parts.append(f"Scorecard {float(avg_move_ratio):.2f}×")
     right_summary = "  ·  ".join(right_summary_parts)
     f_rs = _get_font("mono_bold", 21)
     rs_w = draw.textlength(right_summary, font=f_rs)
@@ -1382,22 +1541,38 @@ def render_radar_card_png_pillow(
         accent = pal["neg"] if is_rich else pal["pos"]
         draw.ellipse([x1, 324, x1 + 14, 338], fill=accent)
         _draw_text_vcenter(draw, x1 + 28, 331, title, _get_font("sans_bold", 28), pal["ink"], anchor_x="l")
-        _draw_text_vcenter(draw, x2, 331, f"{count} total", _get_font("mono_reg", 20), pal["muted"], anchor_x="r")
+        cnt_txt = f"{count} hisse" if is_tr else f"{count} total"
+        _draw_text_vcenter(draw, x2, 331, cnt_txt, _get_font("mono_reg", 20), pal["muted"], anchor_x="r")
 
         hdr_y = 388
         f_col = _get_font("sans_bold", 16)
-        _draw_text_vcenter(draw, x1, hdr_y, "COMPANY", f_col, pal["muted"], anchor_x="l")
-        _draw_text_vcenter(draw, x1 + 430, hdr_y, "EARNINGS", f_col, pal["muted"], anchor_x="l")
-        _draw_text_vcenter(draw, x1 + 610, hdr_y, "IMPLIED / PAST", f_col, pal["muted"], anchor_x="l")
-        _draw_text_vcenter(draw, x2, hdr_y, "VS PAST", f_col, pal["muted"], anchor_x="r")
+        _draw_text_vcenter(draw, x1, hdr_y, "ŞİRKET" if is_tr else "COMPANY", f_col, pal["muted"], anchor_x="l")
+        _draw_text_vcenter(draw, x1 + 430, hdr_y, "BİLANÇO" if is_tr else "EARNINGS", f_col, pal["muted"], anchor_x="l")
+        _draw_text_vcenter(
+            draw,
+            x1 + 610,
+            hdr_y,
+            "BEKLENEN / GEÇMİŞ" if is_tr else "IMPLIED / PAST",
+            f_col,
+            pal["muted"],
+            anchor_x="l",
+        )
+        _draw_text_vcenter(draw, x2, hdr_y, "ORT. GÖRE" if is_tr else "VS PAST", f_col, pal["muted"], anchor_x="r")
         draw.line([(x1, 412), (x2, 412)], fill=pal["divider"], width=2)
 
         if not items:
-            empty_msg = (
-                "No above-average implied moves in current window"
-                if is_rich
-                else "No below-average implied moves in current window"
-            )
+            if is_tr:
+                empty_msg = (
+                    "Bu aralıkta ortalamanın üstünde beklenen hareket yok"
+                    if is_rich
+                    else "Bu aralıkta ortalamanın altında beklenen hareket yok"
+                )
+            else:
+                empty_msg = (
+                    "No above-average implied moves in current window"
+                    if is_rich
+                    else "No below-average implied moves in current window"
+                )
             _draw_text_vcenter(draw, (x1 + x2) / 2.0, 760, empty_msg, _get_font("sans_reg", 24), pal["muted"], anchor_x="m")
             return
 
@@ -1432,27 +1607,31 @@ def render_radar_card_png_pillow(
                 anchor_x="l",
             )
 
-            earn_dt = _fmt_radar_short_date(it.get("next_earnings_date"))
-            days_txt = _fmt_radar_days(it.get("days_until_earnings")).capitalize()
+            earn_dt = _fmt_radar_short_date(it.get("next_earnings_date"), lang=clean_lang)
+            days_raw = _fmt_radar_days(it.get("days_until_earnings"), lang=clean_lang)
+            days_txt = days_raw if is_tr else days_raw.capitalize()
             _draw_text_vcenter(draw, x1 + 430, ry_mid - 15, earn_dt, _get_font("mono_bold", 23), pal["ink"], anchor_x="l")
             _draw_text_vcenter(draw, x1 + 430, ry_mid + 20, days_txt, _get_font("sans_reg", 20), pal["muted"], anchor_x="l")
 
             imp = float(it.get("implied_move_pct") or 0.0)
             real = float(it.get("avg_realized_move_pct") or 0.0)
+            past_sub = f"geçmiş ort. ±{real:.1f}%" if is_tr else f"past avg ±{real:.1f}%"
             _draw_text_vcenter(draw, x1 + 610, ry_mid - 15, f"±{imp:.1f}%", _get_font("mono_bold", 25), pal["ink"], anchor_x="l")
-            _draw_text_vcenter(draw, x1 + 610, ry_mid + 20, f"past avg ±{real:.1f}%", _get_font("sans_reg", 20), pal["muted"], anchor_x="l")
+            _draw_text_vcenter(draw, x1 + 610, ry_mid + 20, past_sub, _get_font("sans_reg", 20), pal["muted"], anchor_x="l")
 
             prem = float(it.get("premium_pct") or 0.0)
             _draw_text_vcenter(draw, x2, ry_mid, f"{prem:+.0f}%", _get_font("mono_bold", 32), accent, anchor_x="r")
 
-    _draw_editorial_col(pad_x, mid_x - 48, "Implied Above Hist. Avg", rich_count, rich_items, is_rich=True)
-    _draw_editorial_col(mid_x + 48, content_right, "Implied Below Hist. Avg", cheap_count, cheap_items, is_rich=False)
+    left_col_title = "Geçmiş Ort. Üstünde" if is_tr else "Implied Above Hist. Avg"
+    right_col_title = "Geçmiş Ort. Altında" if is_tr else "Implied Below Hist. Avg"
+    _draw_editorial_col(pad_x, mid_x - 48, left_col_title, rich_count, rich_items, is_rich=True)
+    _draw_editorial_col(mid_x + 48, content_right, right_col_title, cheap_count, cheap_items, is_rich=False)
 
     # --- 4. Quiet Editorial Footer ---
-    _draw_editorial_footer(
-        draw,
-        "colureterminal.com/radar  ·  Options implied move vs. historical average  ·  Not investment advice",
-        pal,
-        show_brand=False,
+    radar_footer = (
+        "colureterminal.com/radar  ·  Opsiyon beklenen hareketi ve geçmiş ortalama  ·  Yatırım tavsiyesi değildir"
+        if is_tr
+        else "colureterminal.com/radar  ·  Options implied move vs. historical average  ·  Not investment advice"
     )
+    _draw_editorial_footer(draw, radar_footer, pal, show_brand=False)
     return _encode_png(img)

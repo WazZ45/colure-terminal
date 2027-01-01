@@ -521,3 +521,176 @@ def test_pillow_cards_embed_cached_logos_and_monogram_fallback() -> None:
         _assert_valid_retina_png(render_radar_card_png_pillow(radar_payload, theme="dark"))
     finally:
         logos_api._clear_logo_cache()
+
+
+# ---------------------------------------------------------------------------
+# 5. Bilingual (EN / TR) Card Localization Tests
+# ---------------------------------------------------------------------------
+
+
+def test_pillow_cards_turkish_localization_differs_from_english() -> None:
+    from app.services.pillow_card_renderer import render_radar_card_png_pillow
+
+    # Earnings: light & dark, with options, without options, empty
+    full_earn = _sample_earnings_report("NVDA", num_events=12, include_options=True, include_greeks=True)
+    en_earn_l = render_earnings_card_png_pillow(full_earn, theme="light", lang="en")
+    tr_earn_l = render_earnings_card_png_pillow(full_earn, theme="light", lang="tr")
+    _assert_valid_retina_png(tr_earn_l)
+    assert en_earn_l != tr_earn_l
+
+    tr_earn_d = render_earnings_card_png_pillow(full_earn, theme="dark", lang="tr")
+    _assert_valid_retina_png(tr_earn_d)
+    assert tr_earn_d != render_earnings_card_png_pillow(full_earn, theme="dark", lang="en")
+
+    _assert_valid_retina_png(
+        render_earnings_card_png_pillow(_sample_earnings_report("AAPL", num_events=6, include_options=False), lang="tr")
+    )
+    _assert_valid_retina_png(
+        render_earnings_card_png_pillow(_sample_earnings_report("EMPTY", num_events=0, include_options=False), lang="tr")
+    )
+
+    # Macro: SPY %, US10Y bps, VIX-filtered, empty
+    nfp_spy = _sample_macro_report("NFP", "SPY", unit="pct", num_events=18, vix_max=22.0)
+    en_macro = render_macro_card_png_pillow(nfp_spy, theme="dark", lang="en")
+    tr_macro = render_macro_card_png_pillow(nfp_spy, theme="dark", lang="tr")
+    _assert_valid_retina_png(tr_macro)
+    assert en_macro != tr_macro
+
+    _assert_valid_retina_png(
+        render_macro_card_png_pillow(_sample_macro_report("FOMC", "US10Y", unit="bps", num_events=12), lang="tr")
+    )
+    _assert_valid_retina_png(
+        render_macro_card_png_pillow(_sample_macro_report("CPI", "QQQ", unit="pct", num_events=0, vix_min=35.0), lang="tr")
+    )
+
+    # Radar: populated & empty, light & dark
+    radar_payload = {
+        "as_of": "2026-12-23",
+        "window_days": 14,
+        "summary": {
+            "studied_tickers": 2,
+            "upcoming_in_window": 2,
+            "rich_count": 1,
+            "cheap_count": 1,
+            "avg_move_ratio": 1.05,
+        },
+        "macro_pulse": {
+            "event_type": "NFP",
+            "event_name": "US Non-Farm Payrolls",
+            "days_until": 7,
+            "release_time_et": "08:30 ET",
+            "current_vix": 16.4,
+            "vix_regime": "normal",
+            "has_cached_study": True,
+            "regime_avg_abs_pct": 0.96,
+            "regime_up_rate_pct": 49.0,
+        },
+        "rich_options": [
+            {
+                "ticker": "NVDA",
+                "company_name": "NVIDIA Corp",
+                "next_earnings_date": "2027-01-05",
+                "days_until_earnings": 13,
+                "implied_move_pct": 9.5,
+                "avg_realized_move_pct": 6.2,
+                "premium_pct": 53.2,
+            }
+        ],
+        "cheap_options": [
+            {
+                "ticker": "AMD",
+                "company_name": "Advanced Micro Devices",
+                "next_earnings_date": "2027-01-06",
+                "days_until_earnings": 0,
+                "implied_move_pct": 4.8,
+                "avg_realized_move_pct": 7.5,
+                "premium_pct": -36.0,
+            }
+        ],
+    }
+    en_radar = render_radar_card_png_pillow(radar_payload, theme="light", lang="en")
+    tr_radar = render_radar_card_png_pillow(radar_payload, theme="light", lang="tr")
+    _assert_valid_retina_png(tr_radar)
+    assert en_radar != tr_radar
+    _assert_valid_retina_png(render_radar_card_png_pillow(radar_payload, theme="dark", lang="tr"))
+
+    empty_radar = {
+        "as_of": "2026-12-23",
+        "window_days": 0,
+        "summary": {"studied_tickers": 0, "rich_count": 0, "cheap_count": 0},
+        "macro_pulse": None,
+        "rich_options": [],
+        "cheap_options": [],
+    }
+    _assert_valid_retina_png(render_radar_card_png_pillow(empty_radar, theme="light", lang="tr"))
+
+
+def test_fastapi_card_endpoints_turkish_and_cache_isolation(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    from app.api.v1.radar import _clear_radar_png_cache, get_radar_service, router as radar_router
+    from app.services.radar_service import RadarService
+
+    monkeypatch.setenv("CATALYST_CARD_BACKEND", "pillow")
+    _clear_png_cache()
+    _clear_macro_png_cache()
+    _clear_radar_png_cache()
+
+    cache = SQLiteCache(tmp_path / "tr_cards.sqlite3")
+    earn_stub = _StubEarningsService(cache=cache)
+    macro_stub = _StubMacroService(cache=cache)
+    radar_stub = RadarService(earnings_service=earn_stub, macro_service=macro_stub)
+
+    test_app = FastAPI()
+    test_app.include_router(cards_router, prefix="/api/v1")
+    test_app.include_router(macro_cards_router, prefix="/api/v1")
+    test_app.include_router(radar_router, prefix="/api/v1")
+    test_app.dependency_overrides[get_earnings_service] = lambda: earn_stub
+    test_app.dependency_overrides[get_macro_service] = lambda: macro_stub
+    test_app.dependency_overrides[get_radar_service] = lambda: radar_stub
+
+    client = TestClient(test_app)
+    try:
+        # Earnings EN vs TR cache isolation & filename
+        r_e_en = client.get("/api/v1/earnings/NVDA/card.png")
+        r_e_tr = client.get("/api/v1/earnings/NVDA/card.png?lang=tr&download=true")
+        assert r_e_en.status_code == 200 and r_e_tr.status_code == 200
+        assert 'filename="NVDA_earnings_card.png"' in r_e_en.headers["content-disposition"]
+        assert 'attachment; filename="NVDA_earnings_card_tr.png"' == r_e_tr.headers["content-disposition"]
+        assert r_e_en.content != r_e_tr.content
+        _assert_valid_retina_png(r_e_tr.content)
+
+        # Macro EN vs TR cache isolation & filename
+        r_m_en = client.get("/api/v1/macro/FOMC/card.png?asset=SPY")
+        r_m_tr = client.get("/api/v1/macro/FOMC/card.png?asset=SPY&lang=tr&download=true")
+        assert r_m_en.status_code == 200 and r_m_tr.status_code == 200
+        assert 'filename="FOMC_SPY_macro_card.png"' in r_m_en.headers["content-disposition"]
+        assert 'attachment; filename="FOMC_SPY_macro_card_tr.png"' == r_m_tr.headers["content-disposition"]
+        assert r_m_en.content != r_m_tr.content
+        _assert_valid_retina_png(r_m_tr.content)
+
+        # Radar EN vs TR cache isolation & filename
+        r_r_en = client.get("/api/v1/radar/card.png?window_days=14")
+        r_r_tr = client.get("/api/v1/radar/card.png?window_days=14&lang=tr&download=true")
+        assert r_r_en.status_code == 200 and r_r_tr.status_code == 200
+        assert 'filename="colure_radar_14d_card.png"' in r_r_en.headers["content-disposition"]
+        assert 'attachment; filename="colure_radar_14d_card_tr.png"' == r_r_tr.headers["content-disposition"]
+        assert r_r_en.content != r_r_tr.content
+        _assert_valid_retina_png(r_r_tr.content)
+    finally:
+        _clear_png_cache()
+        _clear_macro_png_cache()
+        _clear_radar_png_cache()
+
+
+def test_static_modal_card_lang_toggle_wiring() -> None:
+    static_dir = Path(__file__).resolve().parents[1] / "app" / "static"
+    index_html = (static_dir / "index.html").read_text(encoding="utf-8")
+    cards_js = (static_dir / "js" / "cards.js").read_text(encoding="utf-8")
+    i18n_js = (static_dir / "js" / "i18n.js").read_text(encoding="utf-8")
+    assert 'id="modal-card-lang-toggle"' in index_html
+    assert 'data-card-lang="tr"' in index_html
+    assert "setModalCardLang" in cards_js
+    assert "syncOpenCardModal" in cards_js
+    assert i18n_js.count('"modal.card_lang_aria"') >= 2

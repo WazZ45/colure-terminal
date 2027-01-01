@@ -154,11 +154,15 @@ def build_seo_context(
     event: str | None = None,
     asset: str | None = None,
     quarters: str | None = None,
+    lang: str | None = None,
 ) -> SeoPageMeta:
     """Build strictly validated SEO metadata, canonical URL, OG tags, and JSON-LD."""
     clean_base = base_url.rstrip("/")
     q = parse_og_quarters(quarters)
-    default_img = f"{clean_base}/api/v1/radar/card.png"
+    is_tr_og = str(lang or "").strip().lower() == "tr"
+    og_lang_q = "?lang=tr" if is_tr_og else ""
+    og_lang_amp = "&lang=tr" if is_tr_og else ""
+    default_img = f"{clean_base}/api/v1/radar/card.png{og_lang_q}"
     default_canonical = f"{clean_base}/"
 
     norm_tab = (route_tab or tab or "").strip().lower()
@@ -176,7 +180,7 @@ def build_seo_context(
             canonical_url=canonical,
             og_title=title,
             og_description=desc,
-            og_image=f"{clean_base}/api/v1/radar/card.png",
+            og_image=f"{clean_base}/api/v1/radar/card.png{og_lang_q}",
             og_url=canonical,
             json_ld=_dataset_json_ld(
                 clean_base,
@@ -204,7 +208,7 @@ def build_seo_context(
                 f"Historical {ev} macro catalyst reactions, Day-1 moves, 5D drift, "
                 f"and prior-close VIX regime breakdown for {ast}."
             )
-            og_image = f"{clean_base}/api/v1/macro/{ev}/card.png?asset={quote(ast, safe='')}"
+            og_image = f"{clean_base}/api/v1/macro/{ev}/card.png?asset={quote(ast, safe='')}{og_lang_amp}"
             json_ld = _dataset_json_ld(
                 clean_base,
                 page_url=canonical,
@@ -304,7 +308,7 @@ def build_seo_context(
                 f"Historical {norm_ticker} earnings reactions, options implied move vs realized "
                 f"volatility, gap-and-fade rates, and ATM Greeks over {q} quarters."
             )
-            og_image = f"{clean_base}/api/v1/earnings/{quote(norm_ticker, safe='.-')}/card.png?quarters={q}"
+            og_image = f"{clean_base}/api/v1/earnings/{quote(norm_ticker, safe='.-')}/card.png?quarters={q}{og_lang_amp}"
             json_ld = _dataset_json_ld(
                 clean_base,
                 page_url=canonical,

@@ -329,6 +329,7 @@ def _serve_spa_page(
         event=event,
         asset=asset,
         quarters=quarters,
+        lang=request.query_params.get("lang"),
     )
     rendered = render_dashboard_html(index_html, meta)
     rendered = rewrite_asset_links(rendered, css_hash=css_hash)

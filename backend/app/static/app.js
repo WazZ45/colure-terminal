@@ -1,7 +1,7 @@
 /* Colure — Modular Vanilla ES Entry Point (Zero Build) */
 
 import { closeCalendarDrawer, jumpCalendarToday, loadCalendar, setCalendarFilter, setCalendarMinCap, setCalendarMode, stepCalendarRange } from "./js/calendar.js";
-import { closeCardModal, copyCardPngToClipboard, copyShareUrl, handleCardPngDownload, openCardModal, openShareOnX, syncTopbarCardActions } from "./js/cards.js";
+import { closeCardModal, copyCardPngToClipboard, copyShareUrl, handleCardPngDownload, openCardModal, openShareOnX, retryCardModal, setModalCardLang, syncTopbarCardActions } from "./js/cards.js";
 import { VALID_SCREENER_CATS, VALID_SCREENER_UNIVERSES, VALID_SCREENER_VIEWS, isValidCustomMacroAsset, isValidTickerSymbol } from "./js/constants.js";
 import { exportEarningsCsv, exportMacroCsv, exportScreenerCsv } from "./js/csv.js";
 import { bindEarningsTableSort, initProMetricsToggle, loadEarningsReport, loadUpcomingEarnings, renderEarningsChart, renderUpcomingList, setUpcomingFilter } from "./js/earnings.js";
@@ -368,6 +368,11 @@ function init() {
   // Card Preview & Viral Share Modal
   $("earnings-share-btn")?.addEventListener("click", openCardModal);
   $("macro-share-btn")?.addEventListener("click", openCardModal);
+  document.querySelectorAll("#modal-card-lang-toggle .lang-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (btn.dataset.cardLang) setModalCardLang(btn.dataset.cardLang);
+    });
+  });
   $("modal-copy-url-btn")?.addEventListener("click", () => copyShareUrl($("modal-copy-url-btn")));
   $("modal-copy-png-btn")?.addEventListener("click", () => copyCardPngToClipboard($("modal-copy-png-btn")));
   $("modal-share-x-btn")?.addEventListener("click", openShareOnX);
@@ -375,7 +380,7 @@ function init() {
   $("modal-backdrop")?.addEventListener("click", closeCardModal);
   const modalRetryBtn = $("modal-retry-btn");
   if (modalRetryBtn) {
-    modalRetryBtn.addEventListener("click", openCardModal);
+    modalRetryBtn.addEventListener("click", retryCardModal);
   }
 
   // Error Retry Buttons (Earnings, Fundamentals, Screener)

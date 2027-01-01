@@ -823,6 +823,32 @@ def test_dashboard_dynamic_open_graph_and_twitter_meta_tags() -> None:
         in html_xss
     )
 
+    # 4. ?lang=tr appends lang=tr to og:image across Earnings, Macro, and Radar routes
+    r_earn_tr = client.get("/earnings/NVDA?quarters=8&lang=tr")
+    assert r_earn_tr.status_code == 200
+    assert (
+        '<meta property="og:image" content="http://testserver/api/v1/earnings/NVDA/card.png?quarters=8&amp;lang=tr" />'
+        in r_earn_tr.text
+        or '<meta property="og:image" content="http://testserver/api/v1/earnings/NVDA/card.png?quarters=8&lang=tr" />'
+        in r_earn_tr.text
+    )
+
+    r_macro_tr = client.get("/macro/NFP?asset=SPY&lang=tr")
+    assert r_macro_tr.status_code == 200
+    assert (
+        '<meta property="og:image" content="http://testserver/api/v1/macro/NFP/card.png?asset=SPY&amp;lang=tr" />'
+        in r_macro_tr.text
+        or '<meta property="og:image" content="http://testserver/api/v1/macro/NFP/card.png?asset=SPY&lang=tr" />'
+        in r_macro_tr.text
+    )
+
+    r_radar_tr = client.get("/radar?lang=tr")
+    assert r_radar_tr.status_code == 200
+    assert (
+        '<meta property="og:image" content="http://testserver/api/v1/radar/card.png?lang=tr" />'
+        in r_radar_tr.text
+    )
+
     r_macro_xss = client.get("/?tab=macro&event=FOMC&asset=<script>alert(2)</script>")
     assert r_macro_xss.status_code == 200
     assert "<script>alert(2)</script>" not in r_macro_xss.text

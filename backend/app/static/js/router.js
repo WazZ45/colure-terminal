@@ -1,7 +1,7 @@
 /* Colure — Tab Switching & Deep-Link State Orchestration */
 
 import { loadCalendar, renderCalendar } from "./calendar.js";
-import { syncTopbarCardActions } from "./cards.js";
+import { syncOpenCardModal, syncTopbarCardActions } from "./cards.js";
 import { VALID_TABS } from "./constants.js";
 import { loadEarningsReport, loadUpcomingEarnings, renderEarningsReport, renderUpcomingList, setProMetricsExpanded } from "./earnings.js";
 import { renderFundamentals } from "./fundamentals.js";
@@ -46,6 +46,8 @@ export function syncDocumentTitle() {
 
 export function switchTheme(nextTheme, { persist = true } = {}) {
   applyTheme(nextTheme, { persist });
+  syncTopbarCardActions();
+  syncOpenCardModal();
   renderQuickWatch();
   if (state.currentReport) {
     renderEarningsReport(state.currentReport);
@@ -64,6 +66,7 @@ export function switchLanguage(nextLang, { persist = true, syncUrl = true } = {}
   syncLegalModalContent();
   renderMarketStatusClock();
   syncTopbarCardActions();
+  syncOpenCardModal(nextLang);
   renderQuickWatch();
   if (state.upcomingItems.length) {
     renderUpcomingList();
