@@ -609,21 +609,13 @@ class RadarService:
                         )
                     )
 
-        # Window filtering & fallback for Rich / Cheap anomalies
+        # Strict window filtering for Rich / Cheap anomalies (no silent fallback to all dates)
         window_fallback = False
         if window_days > 0:
             scoped = [
                 it for it in edge_candidates
                 if it.days_until_earnings is not None and 0 <= it.days_until_earnings <= window_days
             ]
-            if not scoped:
-                upcoming_all = [
-                    it for it in edge_candidates
-                    if it.days_until_earnings is not None and it.days_until_earnings >= 0
-                ]
-                scoped = upcoming_all if upcoming_all else edge_candidates
-                if scoped:
-                    window_fallback = True
         else:
             scoped = edge_candidates
 

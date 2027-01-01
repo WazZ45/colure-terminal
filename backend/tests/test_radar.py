@@ -281,15 +281,23 @@ def test_radar_rich_cheap_ranking_window_fallback_and_streaks(tmp_path: Path) ->
     assert streak_map["AMZN"] == "drift_5d"
     assert streak_map["AVGO"] in ("gap_go", "eps_beat", "green_run")
 
-    # Narrow window with no matches falls back automatically
+    # Narrow window with no matches stays strictly empty (no silent jump to all dates)
     cache_fb = SQLiteCache(tmp_path / "radar_fb.sqlite3")
     cache_fb.set("earnings:ORCL:q12", far_rich.model_dump(), ttl_seconds=3600)
-    fb_res = RadarService(
+    fb_svc = RadarService(
         earnings_service=EarningsService(cache=cache_fb, stale_while_revalidate=False),
         macro_service=msvc,
-    ).get_radar(window_days=7, quarters=12)
-    assert fb_res.window_fallback is True
-    assert [it.ticker for it in fb_res.rich_options] == ["ORCL"]
+    )
+    res_7 = fb_svc.get_radar(window_days=7, quarters=12)
+    assert res_7.window_fallback is False
+    assert res_7.rich_options == []
+    assert res_7.cheap_options == []
+    assert res_7.summary.upcoming_in_window == 0
+
+    res_60 = fb_svc.get_radar(window_days=60, quarters=12)
+    assert res_60.window_fallback is False
+    assert [it.ticker for it in res_60.rich_options] == ["ORCL"]
+    assert res_60.summary.upcoming_in_window == 1
 
 
 def test_radar_macro_pulse_vix_regime_and_scorecard_fallback(tmp_path: Path) -> None:

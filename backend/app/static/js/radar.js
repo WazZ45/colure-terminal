@@ -245,7 +245,7 @@ function renderAnomalyList(items, kind, scaleMax, windowDays = 0) {
     const win = Number(windowDays) || 0;
     let expandBtn = "";
     if (win > 0) {
-      const nextWin = win < 30 ? 30 : 0;
+      const nextWin = win < 14 ? 14 : win < 30 ? 30 : win < 60 ? 60 : 0;
       const btnLabel =
         nextWin > 0
           ? t("radar.empty_expand_days", { d: nextWin })
