@@ -15,6 +15,7 @@ import hashlib
 from io import BytesIO
 import math
 from pathlib import Path
+import re
 from typing import Any
 
 from PIL import Image, ImageDraw, ImageFont
@@ -667,6 +668,23 @@ def _draw_earnings_bar_chart(
             _draw_text_vcenter(draw, cx, plot_b + 34.0, q_lbl, font_x, pal["secondary"], anchor_x="m")
 
 
+_SEC_COMPANY_SUFFIX_RE = re.compile(
+    r"(?:\s*[/\\](?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|"
+    r"MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|PR|RI|SC|SD|TN|TX|UT|VT|VA|WA|"
+    r"WV|WI|WY|FI|CN|UK|BM|IE|CH|NL|LU|SG|HK|JP|AU|MX|BR|CL|ON|BC|QC|AB|NS|NB|NEW|OLD)"
+    r"[/\\]?)+\s*$",
+    re.IGNORECASE,
+)
+
+
+def _clean_company_name(raw: object) -> str:
+    text = str(raw or "").strip()
+    if not text:
+        return ""
+    cleaned = _SEC_COMPANY_SUFFIX_RE.sub("", text).rstrip(", ").strip()
+    return cleaned or text
+
+
 def render_earnings_card_png_pillow(
     report: Mapping[str, Any] | Any,
     *,
@@ -676,7 +694,7 @@ def render_earnings_card_png_pillow(
     pal = _get_card_palette(theme)
     data = _normalize_report(report)
     raw_ticker = str(data.get("ticker") or "N/A").strip().upper()
-    company_name = str(data.get("company_name") or "").strip()
+    company_name = _clean_company_name(data.get("company_name"))
     spot = data.get("spot_price")
     spot_f = float(spot) if spot is not None else None
     spot_str = f"${spot_f:,.2f}" if spot_f is not None else "N/A"
@@ -1391,7 +1409,7 @@ def render_radar_card_png_pillow(
                 draw.line([(x1, ry_top), (x2, ry_top)], fill=pal["grid"], width=2)
 
             sym = str(it.get("ticker") or "—").upper()
-            comp = str(it.get("company_name") or it.get("sector") or "").strip()
+            comp = _clean_company_name(it.get("company_name") or it.get("sector"))
             _draw_company_logo(
                 img,
                 draw,

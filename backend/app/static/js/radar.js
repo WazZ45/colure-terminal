@@ -240,9 +240,19 @@ function renderAnomalyRow(item, kind, scaleMax) {
   `;
 }
 
-function renderAnomalyList(items, kind, scaleMax) {
+function renderAnomalyList(items, kind, scaleMax, windowDays = 0) {
   if (!items.length) {
-    return `<div class="radar-list-empty">${escapeHtml(t(kind === "rich" ? "radar.rich_empty" : "radar.cheap_empty"))}</div>`;
+    const win = Number(windowDays) || 0;
+    let expandBtn = "";
+    if (win > 0) {
+      const nextWin = win < 30 ? 30 : 0;
+      const btnLabel =
+        nextWin > 0
+          ? t("radar.empty_expand_days", { d: nextWin })
+          : t("radar.empty_expand_all");
+      expandBtn = `<button type="button" class="radar-btn radar-empty-expand-btn" data-expand-window="${nextWin}">${escapeHtml(btnLabel)}</button>`;
+    }
+    return `<div class="radar-list-empty"><span>${escapeHtml(t(kind === "rich" ? "radar.rich_empty" : "radar.cheap_empty"))}</span>${expandBtn}</div>`;
   }
   const head = `
     <div class="radar-edge-head">
@@ -628,22 +638,37 @@ export function renderRadar() {
   renderMacroPulse(data.macro_pulse, data.upcoming_macro);
 
   // Rich & Cheap Anomalies (shared scale dense tables)
-  if ($("radar-rich-count")) $("radar-rich-count").textContent = String(richItems.length);
-  if ($("radar-cheap-count")) $("radar-cheap-count").textContent = String(cheapItems.length);
+  const richTotal = isFiniteNum(s.rich_count) ? Number(s.rich_count) : richItems.length;
+  const cheapTotal = isFiniteNum(s.cheap_count) ? Number(s.cheap_count) : cheapItems.length;
+  const activeWin = Number(data.window_days ?? state.radarWindowDays ?? 0);
+  if ($("radar-rich-count")) {
+    $("radar-rich-count").textContent =
+      richTotal > richItems.length ? `${richItems.length} / ${richTotal}` : String(richItems.length);
+  }
+  if ($("radar-cheap-count")) {
+    $("radar-cheap-count").textContent =
+      cheapTotal > cheapItems.length ? `${cheapItems.length} / ${cheapTotal}` : String(cheapItems.length);
+  }
 
   const richList = $("radar-rich-list");
   if (richList) {
-    richList.innerHTML = renderAnomalyList(richItems, "rich", globalMaxMove);
+    richList.innerHTML = renderAnomalyList(richItems, "rich", globalMaxMove, activeWin);
     richList.querySelectorAll(".radar-edge-row").forEach((btn) => {
       btn.addEventListener("click", () => openTickerStudy(btn.dataset.ticker));
+    });
+    richList.querySelectorAll(".radar-empty-expand-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setRadarWindow(Number(btn.dataset.expandWindow)));
     });
   }
 
   const cheapList = $("radar-cheap-list");
   if (cheapList) {
-    cheapList.innerHTML = renderAnomalyList(cheapItems, "cheap", globalMaxMove);
+    cheapList.innerHTML = renderAnomalyList(cheapItems, "cheap", globalMaxMove, activeWin);
     cheapList.querySelectorAll(".radar-edge-row").forEach((btn) => {
       btn.addEventListener("click", () => openTickerStudy(btn.dataset.ticker));
+    });
+    cheapList.querySelectorAll(".radar-empty-expand-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setRadarWindow(Number(btn.dataset.expandWindow)));
     });
   }
 

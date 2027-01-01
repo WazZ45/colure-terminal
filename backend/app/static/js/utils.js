@@ -115,8 +115,15 @@ function formatCompanySegment(seg, isFirst) {
   return `${lead}${low.charAt(0).toUpperCase()}${low.slice(1)}${core.slice(cleanCore.length)}${trail}`;
 }
 
+const SEC_COMPANY_SUFFIX_RE =
+  /(?:\s*[/\\](?:AL|AK|AZ|AR|CA|CO|CT|DE|DC|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|OH|OK|OR|PA|PR|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|FI|CN|UK|BM|IE|CH|NL|LU|SG|HK|JP|AU|MX|BR|CL|ON|BC|QC|AB|NS|NB|NEW|OLD)[/\\]?)+\s*$/i;
+
 export function fmtCompanyName(raw) {
-  const trimmed = String(raw ?? "").trim();
+  const trimmed = String(raw ?? "")
+    .trim()
+    .replace(SEC_COMPANY_SUFFIX_RE, "")
+    .replace(/,\s*$/, "")
+    .trim();
   if (!trimmed) return "";
   if (/[a-zçğıöşü]/.test(trimmed)) return trimmed;
   return trimmed

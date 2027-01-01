@@ -984,3 +984,31 @@ def test_cf_web_analytics_beacon_injection_env_gated_and_sanitized(
     assert r_bad.status_code == 200
     assert "beacon.min.js" not in r_bad.text
     assert "alert(1)" not in r_bad.text
+
+
+def test_sec_company_suffix_us_holidays_and_radar_empty_window_fixes() -> None:
+    from app.services.pillow_card_renderer import _clean_company_name
+
+    assert _clean_company_name("Bank of America Corp /de/") == "Bank of America Corp"
+    assert _clean_company_name("Wells Fargo & Company/Mn") == "Wells Fargo & Company"
+    assert _clean_company_name("Acme Holdings /NEW/") == "Acme Holdings"
+    assert _clean_company_name("Example Corp \\DE\\") == "Example Corp"
+    assert _clean_company_name("Novo Nordisk A/S") == "Novo Nordisk A/S"
+    assert _clean_company_name("AT&T Inc.") == "AT&T Inc."
+
+    utils_js = (STATIC_DIR / "js" / "utils.js").read_text(encoding="utf-8")
+    assert "SEC_COMPANY_SUFFIX_RE" in utils_js
+    fmt_idx = utils_js.index("export function fmtCompanyName(")
+    replace_idx = utils_js.index(".replace(SEC_COMPANY_SUFFIX_RE", fmt_idx)
+    early_ret_idx = utils_js.index("if (/[a-zçğıöşü]/.test(trimmed)) return trimmed;", fmt_idx)
+    assert replace_idx < early_ret_idx
+
+    health_js = (STATIC_DIR / "js" / "health.js").read_text(encoding="utf-8")
+    assert "export function isUsMarketHoliday(" in health_js
+    assert 't("market.desc.holiday")' in health_js
+
+    radar_js = (STATIC_DIR / "js" / "radar.js").read_text(encoding="utf-8")
+    assert "${richItems.length} / ${richTotal}" in radar_js
+    assert "${cheapItems.length} / ${cheapTotal}" in radar_js
+    assert "radar-empty-expand-btn" in radar_js
+    assert "setRadarWindow(Number(btn.dataset.expandWindow))" in radar_js
